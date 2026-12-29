@@ -488,11 +488,79 @@ async function openVisitModal(preselectId) {
   await loadPharmacies();
   fillList();
   if (typeof syncVisitPharmacy === 'function') syncVisitPharmacy();
+  if (typeof syncCodingGate === 'function') syncCodingGate();
 }
 
 $('#visit-btn').addEventListener('click', () => openVisitModal());
 $('#visit-photo-btn').addEventListener('click', () => $('#visit-photo').click());
 $('#visit-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#visit-photo-preview', (d) => (state.visitPhoto = d)));
+
+/* --------------------------- شرط التكويد قبل الزيارة --------------------------- */
+let codingPharmacy = null;
+let codingPhoto = null;
+
+function selectedPharmacy() {
+  const id = $('#visit-pharmacy').value;
+  if (id) return state.pharmacies.find((p) => p.id === id) || null;
+  const name = $('#visit-pharmacy-name').value.trim();
+  if (!name) return null;
+  return state.pharmacies.find((p) => p.name.trim() === name) || null;
+}
+
+function syncCodingGate() {
+  const box = $('#visit-code-box');
+  const text = $('#visit-code-text');
+  const btn = $('#visit-code-btn');
+  const save = $('#visit-save');
+  if (!box || !text || !btn) return;
+  const ph = selectedPharmacy();
+  codingPharmacy = ph;
+  if (!ph) { box.classList.add('hidden'); if (save) save.disabled = false; return; }
+  if (ph.coded) {
+    box.classList.remove('hidden', 'ok');
+    box.classList.add('ok');
+    text.textContent = ph.coded_by_me
+      ? 'الصيدلية متكوّدة — انت اللي كوّدتها ✓'
+      : 'الصيدلية متكوّدة من الشركة ✓';
+    btn.classList.add('hidden');
+    if (save) save.disabled = false;
+  } else {
+    box.classList.remove('hidden', 'ok');
+    text.textContent = 'الصيدلية دي مش متكوّدة — لازم تكويد الأول';
+    btn.classList.remove('hidden');
+    if (save) save.disabled = true;
+  }
+}
+
+$('#visit-code-btn').addEventListener('click', () => {
+  if (!codingPharmacy) return toast('اختار الصيدلية الأول');
+  codingPhoto = null;
+  $('#coding-ph-name').textContent = codingPharmacy.name;
+  $('#coding-note').value = '';
+  $('#coding-photo-preview').classList.add('hidden');
+  $('#coding-modal').classList.remove('hidden');
+});
+
+$('#coding-photo-btn').addEventListener('click', () => $('#coding-photo').click());
+$('#coding-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#coding-photo-preview', (d) => (codingPhoto = d)));
+
+$('#coding-save').addEventListener('click', async () => {
+  if (!codingPharmacy) return toast('اختار الصيدلية الأول');
+  if (!codingPhoto) return toast('صوّر يافطة الصيدلية الأول');
+  const btn = $('#coding-save');
+  btn.disabled = true;
+  try {
+    await api('/api/codings', {
+      method: 'POST',
+      body: { pharmacy_id: codingPharmacy.id, photo: codingPhoto, note: $('#coding-note').value },
+    });
+    $('#coding-modal').classList.add('hidden');
+    toast('الصيدلية اتكوّدت ✓ — تقدر تسجّل الزيارة دلوقتي');
+    await loadPharmacies();
+    syncCodingGate();
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
 
 $('#visit-save').addEventListener('click', async () => {
   const btn = $('#visit-save');

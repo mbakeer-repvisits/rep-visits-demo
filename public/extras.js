@@ -547,6 +547,7 @@ function syncVisitPharmacy() {
   const name = input.value.trim();
   const exact = state.pharmacies.find((p) => normName(p.name) === normName(name));
   $('#visit-pharmacy').value = exact ? exact.id : '';
+  if (typeof syncCodingGate === 'function') syncCodingGate();
   if (!name) { warn.classList.add('hidden'); return; }
   if (exact) { warn.classList.add('hidden'); return; }
   const near = similarPharmacy(name);
@@ -562,6 +563,7 @@ function syncVisitPharmacy() {
       input.value = near.name;
       $('#visit-pharmacy').value = near.id;
       warn.classList.add('hidden');
+      if (typeof syncCodingGate === 'function') syncCodingGate();
     });
     const nb = $('#add-new');
     if (nb) nb.addEventListener('click', () => {
@@ -857,6 +859,7 @@ function pickPhSug(i) {
   input.value = p.name;
   $('#visit-pharmacy').value = p.id;
   hidePhSug();
+  if (typeof syncCodingGate === 'function') syncCodingGate();
   const warn = $('#visit-ph-warn');
   if (warn) warn.classList.add('hidden');
   toast('اتختارت: ' + p.name);

@@ -402,6 +402,44 @@ function withSupplier(items) {
   }));
 }
 
+/* ------------------------------ التكويد ------------------------------ */
+/* الصيدلية تعتبر «متكوّدة» لو فيه تكويد: المندوب نفسه عمله، أو حد من الشركة عمله */
+
+function isCodedFor(pharmacyId, repId) {
+  if (!pharmacyId) return false;
+  return (db.codings || []).some(
+    (c) => c.pharmacy_id === pharmacyId && (c.by_company || c.rep_id === repId) && c.status !== 'cancelled'
+  );
+}
+
+function codingInfo(pharmacyId, repId) {
+  const list = (db.codings || []).filter((c) => c.pharmacy_id === pharmacyId && c.status !== 'cancelled');
+  const mine = list.find((c) => c.rep_id === repId && !c.by_company) || null;
+  const company = list.find((c) => c.by_company) || null;
+  return {
+    coded: !!mine || !!company,
+    mine: !!mine,
+    by_company: !!company,
+    coding: mine || company || null,
+  };
+}
+
+function seedCodings() {
+  if ((db.codings || []).length) return;
+  const reps = (db.users || []).filter((u) => u.role === 'rep');
+  const companyRep = reps[0] || null;
+  // صيدليتين اتكوّدوا من الشركة (ديمو) عشان الفرق يبان
+  for (const ph of (db.pharmacies || []).slice(0, 2)) {
+    db.codings.push({
+      id: id('cd'), pharmacy_id: ph.id, pharmacy_name: ph.name,
+      rep_id: companyRep ? companyRep.id : null, rep_name: companyRep ? companyRep.name : 'الشركة',
+      by_company: true, photo: null, note: 'تكويد من الشركة',
+      status: 'active', created_at: now(),
+    });
+  }
+  if (db.codings.length) console.log('[codings] اتزرع ' + db.codings.length + ' تكويد من الشركة');
+}
+
 /* أصناف العرض: بنطلّع الكلمات المميزة من نص العرض (زي «سنسوداين») ونجيب
    أصناف الكتالوج اللي اسمها فيها، بدل ما نعتمد على تحليل جملة كاملة. */
 const OFFER_STOP = new Set(['عرض', 'خصم', 'خصمك', 'علبه', 'علبة', 'زجاجه', 'زجاجة', 'اضافيه', 'إضافية', 'هديه',
@@ -481,11 +519,13 @@ function migrate() {
   }
   db.deals = db.deals || [];
   db.suppliers = db.suppliers || [];
+  db.codings = db.codings || [];
   db.notifications = db.notifications || [];
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
   seedSuppliers();
+  seedCodings();
   syncCatalogWithFile();
   saveDb();
 
@@ -1377,6 +1417,11 @@ const server = http.createServer(async (req, res) => {
           .map((x) => ({ ...x, distance_m: distanceM({ lat, lng }, x) }))
           .sort((a, b) => a.distance_m - b.distance_m);
       }
+      // حالة التكويد لكل صيدلية (المندوب نفسه أو من الشركة)
+      list = list.map((x) => {
+        const ci = codingInfo(x.id, me.id);
+        return { ...x, coded: ci.coded, coded_by_me: ci.mine, coded_by_company: ci.by_company };
+      });
       return send(res, 200, { pharmacies: list, geofence_m: GEOFENCE_M });
     }
 
@@ -1435,12 +1480,64 @@ const server = http.createServer(async (req, res) => {
         const ev = evaluateGeofence(me.id, { lat, lng }, false);
         if (ev.nearest && ev.distance_m <= GEOFENCE_M) ph = ev.nearest;
       }
+      // شرط التكويد: مينفعش تسجيل زيارة لصيدلية مش متكوّدة (بالمندوب نفسه أو من الشركة)
+      if (ph && !isCodedFor(ph.id, me.id)) {
+        return send(res, 409, {
+          error: 'الصيدلية دي مش متكوّدة — لازم تكويد الأول',
+          code: 'needs_coding',
+          pharmacy: { id: ph.id, name: ph.name },
+        });
+      }
       const v = addVisit(me.id, { pharmacy: ph, lat, lng, photo: savePhoto(b.photo, 'v'), note: b.note, source: b.source });
       if (b.suggestion_id) {
         const s = db.suggestions.find((x) => x.id === b.suggestion_id);
         if (s) { s.status = 'confirmed'; saveDb(); }
       }
       return send(res, 200, { visit: publicVisit(v) });
+    }
+
+    /* ------------------------------- التكويد ------------------------------- */
+    if (p === '/api/codings' && req.method === 'GET') {
+      const phId = q.get('pharmacy_id') || '';
+      let list = (db.codings || []).filter((c) => c.status !== 'cancelled');
+      if (phId) list = list.filter((c) => c.pharmacy_id === phId);
+      if (me.role !== 'admin') list = list.filter((c) => c.rep_id === me.id || c.by_company);
+      return send(res, 200, {
+        codings: list.map((c) => ({
+          id: c.id, pharmacy_id: c.pharmacy_id, pharmacy_name: c.pharmacy_name,
+          rep_name: c.rep_name, by_company: !!c.by_company, date: dateKey(new Date(c.created_at)),
+          time: timeLabel(c.created_at), photo: c.photo || null, note: c.note || '',
+        })),
+      });
+    }
+
+    if (p === '/api/codings' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 400, { error: 'اختار الصيدلية الأول' });
+      const byCompany = me.role === 'admin' || b.by_company === true;
+      const c = {
+        id: id('cd'), pharmacy_id: ph.id, pharmacy_name: ph.name,
+        rep_id: me.id, rep_name: me.name, by_company: byCompany,
+        photo: savePhoto(b.photo, 'cd'), note: String(b.note || '').trim(),
+        status: 'active', created_at: now(),
+      };
+      db.codings.push(c);
+      // لو الصيدلية كانت بانتظار الاعتماد، التكويد بيعتمدها
+      if (ph.status === 'pending') ph.status = 'approved';
+      saveDb();
+      return send(res, 200, { coding: { id: c.id, pharmacy_id: c.pharmacy_id, by_company: c.by_company } });
+    }
+
+    const cdCancel = /^\/api\/codings\/([\w]+)$/.exec(p);
+    if (cdCancel && req.method === 'DELETE') {
+      const c = (db.codings || []).find((x) => x.id === cdCancel[1]);
+      if (!c) return send(res, 404, { error: 'التكويد مش موجود' });
+      if (me.role !== 'admin' && c.rep_id !== me.id) return send(res, 403, { error: 'التكويد ده مش بتاعك' });
+      c.status = 'cancelled';
+      c.cancelled_at = now();
+      saveDb();
+      return send(res, 200, { ok: true });
     }
 
     /* -------------------------------- الشيفت ------------------------------- */
