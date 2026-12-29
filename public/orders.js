@@ -458,6 +458,23 @@ function addFreeItem(name) {
   toast('اتضاف كنص حر — راجعه قبل الإرسال');
 }
 
+/* ----------------------------- مسح النص ----------------------------- */
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest && e.target.closest('#ord-clear');
+  if (!btn) return;
+  const el = document.getElementById('ord-speech');
+  if (!el) return;
+  const hasText = (el.value || '').trim().length > 0;
+  if (!hasText) return toast('المربع فاضي أصلاً');
+  if ((ord.items || []).length && !confirm('في أصناف اتحددت في الطلب. تمسح النص بس من غير ما تشيل الأصناف؟')) return;
+  el.value = '';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  lastParsedText = '';
+  lastSeenText = '';
+  saveLocalDraft();
+  toast('اتمسح النص');
+});
+
 /* ----------------------------- تحويل النص ----------------------------- */
 /* تحويل تلقائي: بعد ما المندوب يخلص كلام/كتابة، الأصناف بتتحول لوحدها (كتابة أو مايك) */
 let lastParsedText = '';

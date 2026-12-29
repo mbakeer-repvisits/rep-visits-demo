@@ -547,3 +547,9 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:86px}
 #splash img{max-width:86vw;max-height:86vh;width:auto;height:auto}
 #splash.splash-out{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion: reduce){#splash{transition:none}}
+
+/* أزرار مربع النص: تحويل + مسح */
+.ord-text-actions{display:flex;gap:8px;align-items:stretch}
+.ord-text-actions .btn{flex:1 1 0;min-height:42px}
+.btn.danger-soft{background:#fdeeee;color:#c0392b;border:1px solid #f0c4c4;font-weight:700}
+.btn.danger-soft:active{background:#f9dede}
