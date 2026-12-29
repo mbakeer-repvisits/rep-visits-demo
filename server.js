@@ -424,7 +424,13 @@ function sameBranch(admin, user) {
 /* المشرف بيكتب كومنت/إشعار ويوجّهه: للكل، أو لمناديب فرع/منطقة، أو لمندوب، أو لصيدلية */
 
 function announcementFor(a, me) {
-  if (isAdmin(me)) return true;
+  if (isSuper(me)) return true;
+  if (isAdmin(me)) return (a.created_by === me.id);
+  // مندوب: لازم يكون في الفروع المستهدفة (لو الإشعار متحدد بفروع)
+  if (Array.isArray(a.target_branches) && a.target_branches.length) {
+    const mine = branchesOf(me);
+    if (!mine.some((b) => a.target_branches.includes(b))) return false;
+  }
   if (a.target_type === 'all') return true;
   if (a.target_type === 'rep') return a.target_id === me.id;
   if (a.target_type === 'area') return (me.area || '') === (a.target_name || '');
@@ -557,8 +563,8 @@ function migrate() {
   db.announcements = db.announcements || [];
   for (const u of db.users || []) {
     if (u.active === undefined) u.active = true;
-    if (u.role === 'admin' && !u.legacyAdmin) {
-      // المشرف القديم بقى مدير عام عشان يقدر يعمل مدراء
+    // المشرف التجريبي القديم (admin) بس هو اللي بيتحوّل مدير عام — مش أي مدير
+    if (u.username === 'admin' && u.role === 'admin' && !u.legacyAdmin) {
       u.role = 'super';
       u.legacyAdmin = true;
       if (!Array.isArray(u.branches) || !u.branches.length) u.branches = ['طنطا', 'المحلة', 'كفر الزيات'];
@@ -2455,9 +2461,28 @@ const server = http.createServer(async (req, res) => {
         if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
         targetId = ph.id; targetName = ph.name; targetLabel = 'الصيدلية: ' + ph.name;
       }
+      // المدير العادي: إشعاراته لفروعـه بس، ومش يقدر يبعت لمندوب فرع تاني
+      let targetBranches = [];
+      if (!isSuper(me)) {
+        targetBranches = branchesOf(me);
+        if (type === 'rep') {
+          const u = (db.users || []).find((x) => x.id === targetId);
+          if (!u || !sameBranch(me, u)) return send(res, 403, { error: 'المندوب ده مش في فرعك' });
+        }
+        if (type === 'pharmacy') {
+          // الصيدلية لازم تكون في منطقة من فروعه
+          const ph = db.pharmacies.find((x) => x.id === targetId);
+          if (ph && ph.area && !targetBranches.includes(ph.area)) return send(res, 403, { error: 'الصيدلية دي مش في فرعك' });
+        }
+        if (type === 'area') {
+          if (!targetBranches.includes(targetName)) return send(res, 403, { error: 'المنطقة دي مش فرعك' });
+        }
+        if (type === 'all') targetLabel = 'مناديب فرع: ' + targetBranches.join(', ');
+      }
       const a = {
         id: id('an'), text: text.slice(0, 600),
         target_type: type, target_id: targetId, target_name: targetName, target_label: targetLabel,
+        target_branches: targetBranches,
         created_by: me.id, created_by_name: me.name,
         status: 'active', seen_by: [], created_at: now(),
       };
@@ -2468,7 +2493,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/announcements' && req.method === 'GET') {
       const list = (db.announcements || [])
-        .filter((a) => a.status !== 'cancelled')
+        .filter((a) => a.status !== 'cancelled' && (isSuper(me) || a.created_by === me.id))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .slice(0, 60)
         .map((a) => ({
