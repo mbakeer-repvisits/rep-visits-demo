@@ -1208,7 +1208,7 @@ function filterLabel(params) {
   const phId = params.get('pharmacy_id');
   if (phId && phId !== 'all') {
     const ph = db.pharmacies.find((x) => x.id === phId);
-    parts.push('الصيدلية: ' + (ph ? ph.name : phId));
+    parts.push('العميل: ' + (ph ? ph.name : phId));
   }
   const st = params.get('status');
   if (st && st !== 'all') parts.push('الحالة: ' + (STATUS_LABEL[st] || st));
@@ -1542,7 +1542,7 @@ const server = http.createServer(async (req, res) => {
       // شرط التكويد: مينفعش تسجيل زيارة لصيدلية مش متكوّدة (بالمندوب نفسه أو من الشركة)
       if (ph && !isCodedFor(ph.id, me.id)) {
         return send(res, 409, {
-          error: 'الصيدلية دي مش متكوّدة — لازم تكويد الأول',
+          error: 'العميل مش مسجل من قبل',
           code: 'needs_coding',
           pharmacy: { id: ph.id, name: ph.name },
         });
@@ -1573,7 +1573,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/codings' && req.method === 'POST') {
       const b = await readBody(req);
       const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
-      if (!ph) return send(res, 400, { error: 'اختار الصيدلية الأول' });
+      if (!ph) return send(res, 400, { error: 'اختار العميل الأول' });
       const byCompany = isAdmin(me) || b.by_company === true;
       const c = {
         id: id('cd'), pharmacy_id: ph.id, pharmacy_name: ph.name,
@@ -1700,7 +1700,7 @@ const server = http.createServer(async (req, res) => {
     if (am && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const ph = db.pharmacies.find((x) => x.id === am[1]);
-      if (!ph) return send(res, 404, { error: 'الصيدلية مش موجودة' });
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
       ph.status = am[2] === 'approve' ? 'approved' : 'rejected';
       ph.reviewed_at = now();
       saveDb();
@@ -1892,7 +1892,7 @@ const server = http.createServer(async (req, res) => {
       const items = cleanItems(b.items);
       if (!items.length) return send(res, 400, { error: 'ضيف صنف واحد على الأقل' });
       const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
-      if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
+      if (!ph) return send(res, 400, { error: 'اختار العميل' });
       let visitId = null;
       if (b.visit_id) {
         const v = db.visits.find((x) => x.id === b.visit_id && x.rep_id === me.id);
@@ -2073,7 +2073,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/deals' && req.method === 'POST') {
       const b = await readBody(req);
       const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
-      if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
+      if (!ph) return send(res, 400, { error: 'اختار العميل' });
       const qty = Number(b.qty);
       if (!isFinite(qty) || qty <= 0) return send(res, 400, { error: 'الكمية غلط' });
       const result = b.result === 'refused' ? 'refused' : 'agreed';
@@ -2518,8 +2518,8 @@ const server = http.createServer(async (req, res) => {
         targetLabel = 'منطقة: ' + targetName;
       } else if (type === 'pharmacy') {
         const ph = db.pharmacies.find((x) => x.id === b.target_id);
-        if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
-        targetId = ph.id; targetName = ph.name; targetLabel = 'الصيدلية: ' + ph.name;
+        if (!ph) return send(res, 400, { error: 'اختار العميل' });
+        targetId = ph.id; targetName = ph.name; targetLabel = 'العميل: ' + ph.name;
       }
       // المدير العادي: إشعاراته لفروعـه بس، ومش يقدر يبعت لمندوب فرع تاني
       let targetBranches = [];
@@ -2532,7 +2532,7 @@ const server = http.createServer(async (req, res) => {
         if (type === 'pharmacy') {
           // الصيدلية لازم تكون في منطقة من فروعه
           const ph = db.pharmacies.find((x) => x.id === targetId);
-          if (ph && ph.area && !targetBranches.includes(ph.area)) return send(res, 403, { error: 'الصيدلية دي مش في فرعك' });
+          if (ph && ph.area && !targetBranches.includes(ph.area)) return send(res, 403, { error: 'العميل ده مش في فرعك' });
         }
         if (type === 'area') {
           if (!targetBranches.includes(targetName)) return send(res, 403, { error: 'المنطقة دي مش فرعك' });
@@ -2596,7 +2596,7 @@ const server = http.createServer(async (req, res) => {
     const pendM = /^\/api\/pharmacies\/([\w]+)\/pending$/.exec(p);
     if (pendM && req.method === 'GET') {
       const ph = db.pharmacies.find((x) => x.id === pendM[1]);
-      if (!ph) return send(res, 404, { error: 'الصيدلية مش موجودة' });
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
       const lines = [];
       for (const o of db.orders) {
         if (o.pharmacy_id !== ph.id) continue;

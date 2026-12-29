@@ -76,7 +76,7 @@ $('#of-visit').addEventListener('click', async () => {
   } catch (e) { /* تجاهل */ }
 });
 
-/* ------------------- طلبية عرض: صيدلية بس والباقي لوحده ------------------- */
+/* ------------------- طلبية عرض: عميل بس والباقي لوحده ------------------- */
 let ofPickerItems = [];
 
 function showOfPhSug() {
@@ -88,7 +88,7 @@ function showOfPhSug() {
   const { list, note, any } = suggestPharmacies(typed);
   if (!any) { box.classList.add('hidden'); ofPickerItems = []; return; }
   ofPickerItems = list.map((x) => x.p);
-  box.innerHTML = '<div class="ps-note">' + (note || 'اختار الصيدلية من اللي موجود') + '</div>' +
+  box.innerHTML = '<div class="ps-note">' + (note || 'اختار العميل من اللي موجود') + '</div>' +
     list.map((x, i) => `
       <button type="button" data-ofph="${i}">
         <div class="ps-name">${escapeHtml(x.p.name)}</div>
@@ -546,7 +546,7 @@ function initSpeech() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpeech);
 else initSpeech();
 
-/* ------------------ اسم الصيدلية الحر + تحذير التشابه ------------------ */
+/* ------------------ اسم العميل الحر + تحذير التشابه ------------------ */
 function normName(s) {
   return String(s || '')
     .replace(/[\u064B-\u0652]/g, '')
@@ -583,10 +583,10 @@ function syncVisitPharmacy() {
   const near = similarPharmacy(name);
   if (near) {
     warn.classList.remove('hidden');
-    warn.innerHTML = `<div>الاسم قريب من <b>${escapeHtml(near.name)}</b> — هو نفسه ولا صيدلية جديدة؟</div>
+    warn.innerHTML = `<div>الاسم قريب من <b>${escapeHtml(near.name)}</b> — هو نفسه ولا عميل جديدة؟</div>
       <div class="warn-actions">
         <button class="btn ghost small" id="use-near" type="button">هو نفسه — استخدم ${escapeHtml(near.name)}</button>
-        <button class="btn ghost small" id="add-new" type="button">لأ، صيدلية جديدة</button>
+        <button class="btn ghost small" id="add-new" type="button">لأ، عميل جديدة</button>
       </div>`;
     const b = $('#use-near');
     if (b) b.addEventListener('click', () => {
@@ -599,11 +599,11 @@ function syncVisitPharmacy() {
     if (nb) nb.addEventListener('click', () => {
       $('#visit-pharmacy').value = '';
       warn.classList.add('hidden');
-      toast('هتتضاف كصيدلية جديدة مع حفظ الزيارة');
+      toast('هتتضاف كعميل جديدة مع حفظ الزيارة');
     });
   } else {
     warn.classList.remove('hidden');
-    warn.innerHTML = 'الصيدلية دي مش في القايمة — هتتضاف كصيدلية جديدة «بانتظار الاعتماد» مع حفظ الزيارة.';
+    warn.innerHTML = 'العميل دي مش في القايمة — هتتضاف كعميل جديدة «بانتظار الاعتماد» مع حفظ الزيارة.';
   }
 }
 
@@ -623,7 +623,7 @@ document.addEventListener('focusin', (e) => {
 /* ------------------------------ مودال الديل ------------------------------ */
 function openDealModal() {
   const visitName = $('#visit-pharmacy-name') ? $('#visit-pharmacy-name').value.trim() : '';
-  if (!visitName) { toast('اكتب اسم الصيدلية الأول'); return; }
+  if (!visitName) { toast('اكتب اسم العميل الأول'); return; }
   $('#deal-modal').classList.remove('hidden');
   $('#deal-speech').value = '';
   $('#deal-item').value = '';
@@ -707,7 +707,7 @@ $('#deal-parse').addEventListener('click', async () => {
   finally { btn.disabled = false; }
 });
 
-/* ------------------ أوتوكومبليت اسم الصيدلية في شاشة الزيارة ------------------ */
+/* ------------------ أوتوكومبليت اسم العميل في شاشة الزيارة ------------------ */
 function phDistM(a, b) {
   if (!a || !b || a.lat == null || b.lat == null) return null;
   const R = 6371000;
@@ -751,7 +751,7 @@ function hidePhSug() {
   phSugIdx = -1;
 }
 
-/** يقترح صيدليات: أقرب ٥ جغرافيًا + الأسماء المطابقة جزئيًا، مرتبة بالتشابه */
+/** يقترح عملاء: أقرب ٥ جغرافيًا + الأسماء المطابقة جزئيًا، مرتبة بالتشابه */
 function showPhSug() {
   const input = $('#visit-pharmacy-name');
   const box = $('#visit-ph-sug');
@@ -769,7 +769,7 @@ function showPhSug() {
   }).filter((x) => x.contains || x.sim >= 0.55);
 
   if (!scored.length) {
-    box.innerHTML = '<div class="ps-empty">مفيش صيدلية بالاسم ده — تقدر تكتبها كصيدلية جديدة</div>';
+    box.innerHTML = '<div class="ps-empty">مفيش عميل بالاسم ده — تقدر تكتبها كعميل جديدة</div>';
     box.classList.remove('hidden');
     phSugItems = [];
     return;
@@ -810,7 +810,7 @@ function showPhSug() {
   }));
 }
 
-/* اقتراحات الصيدليات الموجودة وأنت بتكتب اسمها في «إضافة صيدلية»
+/* اقتراحات العملاء الموجودة وأنت بتكتب اسمها في «إضافة عميل»
    (نفس منطق ٣ كم: الأقرب الأول، ولو مفيش قريب بيدور في الكل ويقول كده) */
 function suggestPharmacies(typed) {
   const n = normName(typed);
@@ -831,7 +831,7 @@ function suggestPharmacies(typed) {
     list = near.slice(0, 8);
   } else {
     list = scored.slice().sort((a, b) => (b.sim - a.sim) || ((a.dist ?? 1e9) - (b.dist ?? 1e9))).slice(0, 8);
-    note = pos ? 'مفيش صيدليات قريبة منك (٣ كم) — بدور في كل الصيدليات' : 'الموقع مش متاح دلوقتي — بدور في كل الصيدليات';
+    note = pos ? 'مفيش عملاء قريبة منك (٣ كم) — بدور في كل العملاء' : 'الموقع مش متاح دلوقتي — بدور في كل العملاء';
   }
   return { list, note, any: scored.length > 0 };
 }
@@ -853,7 +853,7 @@ function showAddPhSug() {
   const { list, note, any } = suggestPharmacies(typed);
   if (!any) { hideAddPhSug(); return; }
   addPhSugItems = list.map((x) => x.p);
-  box.innerHTML = '<div class="ps-note">' + (note || 'صيدليات موجودة بنفس الاسم — دوس عليها بدل ما تضيفها جديدة') + '</div>' +
+  box.innerHTML = '<div class="ps-note">' + (note || 'عملاء موجودة بنفس الاسم — دوس عليها بدل ما تضيفها جديدة') + '</div>' +
     list.map((x, i) => `
       <button type="button" data-addsug="${i}">
         <div class="ps-name">${escapeHtml(x.p.name)}${x.p.status === 'pending' ? '<span class="ps-wait">بانتظار الاعتماد</span>' : ''}</div>
@@ -870,7 +870,7 @@ function showAddPhSug() {
     hideAddPhSug();
     const modal = $('#add-modal');
     if (modal) modal.classList.add('hidden');
-    toast('الصيدلية دي موجودة بالفعل: ' + p.name);
+    toast('العميل دي موجودة بالفعل: ' + p.name);
     openVisitModal(p.id);
   }));
 }

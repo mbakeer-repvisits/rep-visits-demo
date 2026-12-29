@@ -172,7 +172,7 @@ function restoreLocalDraft() {
   ord.items = d.items || [];
   ord.note = d.note || '';
   $('#ord-ph').textContent = ord.pharmacy_name || '—';
-  // الصيدلية المختارة ترجع كمان في القايمة (الكتالوج/الصيدليات ممكن تكون لسه بتحمّل)
+  // العميل المختارة ترجع كمان في القايمة (الكتالوج/العملاء ممكن تكون لسه بتحمّل)
   const applyPharmacy = () => {
     const sel = $('#ord-ph-select');
     if (!sel) return;
@@ -657,7 +657,7 @@ async function persistOrder(status) {
     ord.pharmacy_id = pendingVisit.pharmacy_id;
     ord.pharmacy_name = pendingVisit.pharmacy_name;
   }
-  if (!ord.pharmacy_id) throw new Error('اختار الصيدلية');
+  if (!ord.pharmacy_id) throw new Error('اختار العميل');
   if (!ord.items.length) throw new Error('ضيف صنف واحد على الأقل');
   await ensurePendingVisit();
   if (!ord.id) {

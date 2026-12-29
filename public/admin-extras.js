@@ -8,7 +8,7 @@ async function loadStale(notify) {
   try {
     const r = await api('/api/admin/stale?days=' + days);
     $('#stale-sum').textContent = r.count
-      ? `${r.count} صيدلية معتمدة محتاجة زيارة (${r.days} يوم)`
+      ? `${r.count} عميل معتمدة محتاجة زيارة (${r.days} يوم)`
       : 'كل العملاء اتزاروا في الفترة دي ✓';
     $('#stale-list').innerHTML = r.customers.length
       ? r.customers.slice(0, 12).map((c) => `<li>
@@ -20,7 +20,7 @@ async function loadStale(notify) {
         </li>`).join('')
       : '<li class="empty">مفيش عملاء متأخرين</li>';
     if (notify && r.count && window.Notification && Notification.permission === 'granted') {
-      new Notification('عملاء محتاجين زيارة', { body: `${r.count} صيدلية عدى عليها أكتر من ${r.days} يوم من غير زيارة` });
+      new Notification('عملاء محتاجين زيارة', { body: `${r.count} عميل عدى عليها أكتر من ${r.days} يوم من غير زيارة` });
     }
   } catch (e) { /* تجاهل */ }
 }
@@ -236,7 +236,7 @@ document.addEventListener('click', async (e) => {
   }
   const b = e.target.closest && e.target.closest('[data-claim]');
   if (!b) return;
-  window.open('/claim?company=' + encodeURIComponent(b.dataset.claim), '_blank');
+  window.open('/claim.html?company=' + encodeURIComponent(b.dataset.claim), '_blank');
 });
 
 /* ------------------------------ المستخدمين ------------------------------ */
@@ -323,7 +323,7 @@ document.addEventListener('click', async (e) => {
 /* ------------------------- إشعارات الفرع (المشرف) ------------------------- */
 async function loadAnnouncements() {
   try {
-    // قوايم المندوبين والصيدليات
+    // قوايم المندوبين والعملاء
     const reps = await api('/api/admin/summary');
     const repSel = $('#ann-rep');
     if (repSel) repSel.innerHTML = '<option value="">—</option>' + (reps.reps || []).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
@@ -370,7 +370,7 @@ document.addEventListener('click', async (e) => {
     if (!body.target_name) return toast('اكتب اسم المنطقة');
   } else if (type === 'pharmacy') {
     body.target_id = $('#ann-ph').value;
-    if (!body.target_id) return toast('اختار الصيدلية');
+    if (!body.target_id) return toast('اختار العميل');
   }
   btn.disabled = true;
   try {

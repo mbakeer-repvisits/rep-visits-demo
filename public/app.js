@@ -288,7 +288,7 @@ $('#geo-fix').addEventListener('click', async () => {
   else toast('المتصفح رافض الموقع — اسمح بالموقع من إعدادات الموقع');
 });
 
-/* --------------------------- الصيدليات --------------------------- */
+/* --------------------------- العملاء --------------------------- */
 async function loadPharmacies() {
   const q = state.pos ? `?lat=${state.pos.lat}&lng=${state.pos.lng}&status=all` : '?status=all';
   const r = await api('/api/pharmacies' + q);
@@ -298,7 +298,7 @@ async function loadPharmacies() {
 }
 
 function renderPharmacies() {
-  // كل الصيدليات متاحة للمندوب فورًا — المعتمدة واللي بانتظار الاعتماد
+  // كل العملاء متاحة للمندوب فورًا — المعتمدة واللي بانتظار الاعتماد
   // لو فيه موقع: الأقرب الأول. لو مفيش موقع: مفيش مسافات ومفيش ترتيب بالمكان
   const usable = state.pharmacies
     .slice()
@@ -325,10 +325,10 @@ function renderPharmacies() {
       </div>
     </li>`;
   });
-  list.innerHTML = items.join('') || '<li class="empty">مفيش صيدليات قريبة</li>';
+  list.innerHTML = items.join('') || '<li class="empty">مفيش عملاء قريبة</li>';
   $('#ph-count').textContent = String(usable.length);
 
-  // الضغط على صيدلية يفتح تسجيل زيارة عليها
+  // الضغط على عميل يفتح تسجيل زيارة عليها
   list.querySelectorAll('li[data-id]').forEach((li) => {
     li.addEventListener('click', () => openVisitModal(li.dataset.id));
   });
@@ -544,20 +544,20 @@ function syncCodingGate() {
     box.classList.remove('hidden', 'ok');
     box.classList.add('ok');
     text.textContent = ph.coded_by_me
-      ? 'الصيدلية متكوّدة — انت اللي كوّدتها ✓'
-      : 'الصيدلية متكوّدة من الشركة ✓';
+      ? 'العميل متكوّدة — انت اللي كوّدتها ✓'
+      : 'العميل متكوّدة من الشركة ✓';
     btn.classList.add('hidden');
     if (save) save.disabled = false;
   } else {
     box.classList.remove('hidden', 'ok');
-    text.textContent = 'الصيدلية دي مش متكوّدة — لازم تكويد الأول';
+    text.textContent = 'العميل مش مسجل من قبل';
     btn.classList.remove('hidden');
     if (save) save.disabled = true;
   }
 }
 
 $('#visit-code-btn').addEventListener('click', () => {
-  if (!codingPharmacy) return toast('اختار الصيدلية الأول');
+  if (!codingPharmacy) return toast('اختار العميل الأول');
   codingPhoto = null;
   $('#coding-ph-name').textContent = codingPharmacy.name;
   $('#coding-note').value = '';
@@ -569,8 +569,8 @@ $('#coding-photo-btn').addEventListener('click', () => $('#coding-photo').click(
 $('#coding-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#coding-photo-preview', (d) => (codingPhoto = d)));
 
 $('#coding-save').addEventListener('click', async () => {
-  if (!codingPharmacy) return toast('اختار الصيدلية الأول');
-  if (!codingPhoto) return toast('صوّر يافطة الصيدلية الأول');
+  if (!codingPharmacy) return toast('اختار العميل الأول');
+  if (!codingPhoto) return toast('صوّر يافطة العميل الأول');
   const btn = $('#coding-save');
   btn.disabled = true;
   try {
@@ -579,7 +579,7 @@ $('#coding-save').addEventListener('click', async () => {
       body: { pharmacy_id: codingPharmacy.id, photo: codingPhoto, note: $('#coding-note').value },
     });
     $('#coding-modal').classList.add('hidden');
-    toast('الصيدلية اتكوّدت ✓ — تقدر تسجّل الزيارة دلوقتي');
+    toast('العميل اتكوّدت ✓ — تقدر تسجّل الزيارة دلوقتي');
     await loadPharmacies();
     syncCodingGate();
   } catch (e) { toast(e.message); }
@@ -610,7 +610,7 @@ $('#visit-save').addEventListener('click', async () => {
   finally { btn.disabled = false; }
 });
 
-/* -------------------------- مودال إضافة صيدلية -------------------------- */
+/* -------------------------- مودال إضافة عميل -------------------------- */
 $('#add-ph-btn').addEventListener('click', async () => {
   $('#add-name').value = '';
   state.addPhoto = null;
@@ -651,7 +651,7 @@ $('#add-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '
 
 $('#add-save').addEventListener('click', async () => {
   const name = $('#add-name').value.trim();
-  if (!name) return toast('اكتب اسم الصيدلية');
+  if (!name) return toast('اكتب اسم العميل');
   const ll = state.addMarker.getLatLng();
   const btn = $('#add-save');
   btn.disabled = true;
@@ -661,7 +661,7 @@ $('#add-save').addEventListener('click', async () => {
       body: { name, lat: ll.lat, lng: ll.lng, photo: state.addPhoto },
     });
     closeModal('add-modal');
-    toast('الصيدلية اتحفظت — بانتظار اعتماد المشرف');
+    toast('العميل اتحفظت — بانتظار اعتماد المشرف');
     await loadPharmacies();
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }

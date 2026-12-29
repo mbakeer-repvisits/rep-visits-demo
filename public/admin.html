@@ -28,7 +28,7 @@
       </svg>
     </div>
     <h1>لوحة المشرف</h1>
-    <p class="sub">متابعة المندوبين والطلبات واعتماد الصيدليات</p>
+    <p class="sub">متابعة المندوبين والطلبات واعتماد العملاء</p>
     <div class="card login-card">
       <label class="field">اسم المستخدم
         <input id="username" value="admin" autocomplete="username">
@@ -78,7 +78,7 @@
         <div class="stat"><div class="num" id="st-visits">0</div><div class="lbl">زيارات النهاردة</div></div>
         <div class="stat"><div class="num" id="st-orders">0</div><div class="lbl">طلبات مرسلة النهاردة</div></div>
         <div class="stat"><div class="num" id="st-value">0</div><div class="lbl">قيمة طلبات النهاردة (ج.م)</div></div>
-        <div class="stat"><div class="num" id="st-pending">0</div><div class="lbl">صيدليات بانتظار الاعتماد</div></div>
+        <div class="stat"><div class="num" id="st-pending">0</div><div class="lbl">عملاء بانتظار الاعتماد</div></div>
       </div>
 
       <div class="card pad">
@@ -104,7 +104,7 @@
       </div>
 
       <div class="card pad">
-        <p class="section-title">صيدليات بانتظار الاعتماد</p>
+        <p class="section-title">عملاء بانتظار الاعتماد</p>
         <table class="admin-table" id="pending-table">
           <thead><tr><th>الاسم</th><th>أضافها</th><th>الوقت</th><th></th></tr></thead>
           <tbody><tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr></tbody>
@@ -114,7 +114,7 @@
       <div class="card pad">
         <p class="section-title">زيارات اليوم</p>
         <table class="admin-table" id="visits-table">
-          <thead><tr><th>الوقت</th><th>الصيدلية</th><th>ملاحظة</th><th>المصدر</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>العميل</th><th>ملاحظة</th><th>المصدر</th></tr></thead>
           <tbody><tr><td colspan="4" class="empty">مفيش زيارات</td></tr></tbody>
         </table>
       </div>
@@ -134,8 +134,8 @@
           <label class="field">المندوب
             <select id="f-rep"><option value="all">كل المندوبين</option></select>
           </label>
-          <label class="field">الصيدلية
-            <select id="f-ph"><option value="all">كل الصيدليات</option></select>
+          <label class="field">العميل
+            <select id="f-ph"><option value="all">كل العملاء</option></select>
           </label>
           <label class="field">الحالة
             <select id="f-status">
@@ -161,7 +161,7 @@
         <p class="section-title">الطلبات</p>
         <table class="admin-table orders-table" id="orders-table">
           <thead>
-            <tr><th>#</th><th>الوقت</th><th>المندوب</th><th>الصيدلية</th><th>أصناف</th><th>إجمالي</th><th>الحالة</th><th></th></tr>
+            <tr><th>#</th><th>الوقت</th><th>المندوب</th><th>العميل</th><th>أصناف</th><th>إجمالي</th><th>الحالة</th><th></th></tr>
           </thead>
           <tbody><tr><td colspan="8" class="empty">مفيش طلبات في الفلتر ده</td></tr></tbody>
         </table>
@@ -196,7 +196,7 @@
       <div class="card pad">
         <p class="section-title">كل الديلات</p>
         <table class="admin-table" id="deals-table">
-          <thead><tr><th>الوقت</th><th>المندوب</th><th>الصيدلية</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>النتيجة</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>المندوب</th><th>العميل</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>النتيجة</th></tr></thead>
           <tbody><tr><td colspan="7" class="empty">—</td></tr></tbody>
         </table>
       </div>
@@ -303,7 +303,7 @@
       <div class="card pad">
         <p class="section-title">إشعار / كومنت للمندوبين</p>
         <label class="field">النص
-          <textarea id="ann-text" rows="3" placeholder="مثال: فرع طنطا قافل بكرة — بلّغ الصيدليات قبلها"></textarea>
+          <textarea id="ann-text" rows="3" placeholder="مثال: فرع طنطا قافل بكرة — بلّغ العملاء قبلها"></textarea>
         </label>
         <div class="filter-actions" style="align-items:flex-end">
           <label class="field" style="margin:0">يتبعت لمين
@@ -311,7 +311,7 @@
               <option value="all">كل المندوبين</option>
               <option value="area">مناديب منطقة</option>
               <option value="rep">مندوب معيّن</option>
-              <option value="pharmacy">صيدلية معيّنة</option>
+              <option value="pharmacy">عميل معيّنة</option>
             </select>
           </label>
           <label class="field" style="margin:0" id="ann-rep-wrap">المندوب
@@ -320,7 +320,7 @@
           <label class="field" style="margin:0;display:none" id="ann-area-wrap">المنطقة
             <input id="ann-area" placeholder="مثال: طنطا">
           </label>
-          <label class="field" style="margin:0;display:none" id="ann-ph-wrap">الصيدلية
+          <label class="field" style="margin:0;display:none" id="ann-ph-wrap">العميل
             <select id="ann-ph"><option value="">—</option></select>
           </label>
           <button id="ann-send" class="btn primary small">ابعت الإشعار</button>
@@ -547,7 +547,7 @@ async function loadFilters() {
     }
     const phSel = $('#f-ph');
     if (phSel.options.length <= 1) {
-      phSel.innerHTML = '<option value="all">كل الصيدليات</option>' +
+      phSel.innerHTML = '<option value="all">كل العملاء</option>' +
         d.pharmacies.filter((p) => p.status === 'approved').map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     }
   } catch (e) { /* تجاهل */ }

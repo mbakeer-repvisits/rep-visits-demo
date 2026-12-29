@@ -118,7 +118,7 @@
       </button>
       <button class="tile wide" data-screen="pharmacies">
         <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-        <b>الصيدليات القريبة</b>
+        <b>العملاء القريبون</b>
         <span class="tile-count" id="tile-pharmacies">0</span>
       </button>
     </div>
@@ -160,10 +160,10 @@
     <ul id="offer-list" class="visit-list offer-list"></ul>
   </div>
 
-  <!-- شاشة الصيدليات -->
+  <!-- شاشة العملاء -->
   <div id="screen-pharmacies" class="screen-panel hidden">
     <div class="sp-head">
-      <h2>الصيدليات القريبة <span id="ph-count" class="pill">0</span></h2>
+      <h2>العملاء القريبون <span id="ph-count" class="pill">0</span></h2>
       <button class="close" data-screen-close>رجوع</button>
     </div>
     <ul id="ph-list" class="ph-list"></ul>
@@ -177,7 +177,7 @@
         </svg>
       </div>
       <div class="sug-text">
-        <b id="sug-title">أنت قريب من صيدلية</b>
+        <b id="sug-title">أنت قريب من عميل</b>
         <span id="sug-sub" class="small muted"></span>
       </div>
     </div>
@@ -198,7 +198,7 @@
       <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <path d="M12 5v14M5 12h14"/>
       </svg>
-      إضافة صيدلية
+      إضافة عميل
     </button>
   </nav>
 </section>
@@ -211,14 +211,14 @@
       <button class="close" data-close="visit-modal">إغلاق</button>
     </div>
 
-    <label class="field">الصيدلية
-      <input id="visit-pharmacy-name" autocomplete="off" placeholder="اكتب اسم الصيدلية أو اختار من القايمة">
+    <label class="field">العميل
+      <input id="visit-pharmacy-name" autocomplete="off" placeholder="اكتب اسم العميل أو اختار من القايمة">
       <div id="visit-ph-sug" class="ph-sug hidden" role="listbox"></div>
       <input type="hidden" id="visit-pharmacy">
     </label>
     <div id="visit-ph-warn" class="warn hidden"></div>
     <div id="visit-code-box" class="code-box hidden">
-      <span id="visit-code-text">الصيدلية دي مش متكوّدة — لازم تكويد الأول</span>
+      <span id="visit-code-text">العميل مش مسجل من قبل</span>
       <button id="visit-code-btn" type="button" class="btn primary small">اعمل تكويد</button>
     </div>
 
@@ -252,24 +252,24 @@
   </div>
 </div>
 
-<!-- ========================= مودال إضافة صيدلية ========================= -->
+<!-- ========================= مودال إضافة عميل ========================= -->
 <div id="add-modal" class="modal hidden">
   <div class="sheet">
     <div class="sheet-head">
-      <h3>إضافة صيدلية</h3>
+      <h3>إضافة عميل</h3>
       <button class="close" data-close="add-modal">إغلاق</button>
     </div>
 
-    <label class="field">اسم الصيدلية
+    <label class="field">اسم العميل
       <span class="ph-input-wrap">
-        <input id="add-name" placeholder="مثال: صيدلية النور" autocomplete="off">
+        <input id="add-name" placeholder="مثال: عميل النور" autocomplete="off">
         <div id="add-ph-sug" class="ph-sug hidden" role="listbox"></div>
       </span>
     </label>
 
     <div class="field">
-      <span>مكان الصيدلية على الخريطة</span>
-      <span class="small muted">اسحب الدبوس وحدده على باب الصيدلية</span>
+      <span>مكان العميل على الخريطة</span>
+      <span class="small muted">اسحب الدبوس وحدده على باب العميل</span>
     </div>
     <div id="add-map" class="mini-map"></div>
     <div class="row between">
@@ -283,12 +283,12 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
         </svg>
-        <span>صورة الصيدلية</span>
+        <span>صورة العميل</span>
       </button>
-      <img id="add-photo-preview" class="photo-preview hidden" alt="صورة الصيدلية">
+      <img id="add-photo-preview" class="photo-preview hidden" alt="صورة العميل">
     </div>
 
-    <button id="add-save" class="btn primary block">حفظ الصيدلية</button>
+    <button id="add-save" class="btn primary block">حفظ العميل</button>
     <p class="hint">بتتحفظ «بانتظار الاعتماد» وتظهر في صفحة المشرف.</p>
   </div>
 </div>
@@ -314,7 +314,7 @@
       </div>
     </div>
 
-    <label class="field">الصيدلية
+    <label class="field">العميل
       <select id="ord-ph-select"></select>
     </label>
 
@@ -457,7 +457,7 @@
 <div id="coding-modal" class="modal hidden">
   <div class="sheet">
     <div class="sheet-head">
-      <h3>تكويد الصيدلية</h3>
+      <h3>تكويد العميل</h3>
       <button class="close" data-close="coding-modal">إغلاق</button>
     </div>
     <p class="small muted" id="coding-ph-name" style="margin:0 2px 10px">—</p>
@@ -481,16 +481,16 @@
 <div id="of-ph-modal" class="modal hidden">
   <div class="sheet">
     <div class="sheet-head">
-      <h3>صيدلية طلبية العرض</h3>
+      <h3>عميل طلبية العرض</h3>
       <button class="close" data-close="of-ph-modal">إغلاق</button>
     </div>
-    <label class="field">اسم الصيدلية
+    <label class="field">اسم العميل
       <span class="ph-input-wrap">
-        <input id="of-ph-name" placeholder="اكتب اسم الصيدلية" autocomplete="off">
+        <input id="of-ph-name" placeholder="اكتب اسم العميل" autocomplete="off">
         <div id="of-ph-sug" class="ph-sug hidden" role="listbox"></div>
       </span>
     </label>
-    <p class="small muted" style="margin:6px 2px 0">بس اسم الصيدلية — وأصناف العرض هتتكتب في الطلب لوحدها.</p>
+    <p class="small muted" style="margin:6px 2px 0">بس اسم العميل — وأصناف العرض هتتكتب في الطلب لوحدها.</p>
   </div>
 </div>
 
