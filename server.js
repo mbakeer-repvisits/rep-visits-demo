@@ -15,6 +15,36 @@ const STORE = require('./lib/store');
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
+
+/* ---------------- اسم التطبيق من مكان واحد: brand.json ---------------- */
+function readBrand() {
+  const fallback = { ar: 'فيزيتو', en: 'Visito', tagline: 'تسجيل زيارات الصيدليات وتتبع الموقع', logo: '/brand/logo.png', splash: '/brand/splash-poster.png' };
+  try {
+    return Object.assign(fallback, JSON.parse(fs.readFileSync(path.join(ROOT, 'brand.json'), 'utf8')));
+  } catch (e) { return fallback; }
+}
+function brandManifest(b) {
+  return {
+    name: b.ar + ' ' + b.en,
+    short_name: b.ar,
+    description: b.tagline,
+    lang: 'ar',
+    dir: 'rtl',
+    start_url: '/?source=pwa',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#0e7c66',
+    theme_color: '#0e7c66',
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+    shortcuts: [{ name: 'تسجيل زيارة', url: '/?action=visit', icons: [{ src: '/icon-192.png', sizes: '192x192' }] }],
+    id: '/',
+  };
+}
 const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -1055,6 +1085,12 @@ const server = http.createServer(async (req, res) => {
   // ملفات ثابتة
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUB, 'index.html'));
   if (req.method === 'GET' && p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
+  if (req.method === 'GET' && p === '/api/brand') return send(res, 200, readBrand());
+  if (req.method === 'GET' && p === '/manifest.webmanifest') {
+    const body = JSON.stringify(brandManifest(readBrand()));
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(body);
+  }
   if (req.method === 'GET' && p.startsWith('/data/photos/')) {
     if (STORE.MODE !== 'file') {
       const nm = p.slice('/data/photos/'.length);

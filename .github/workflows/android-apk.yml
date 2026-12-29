@@ -34,6 +34,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: App label from brand.json
+        run: |
+          NAME=$(jq -r .en brand.json)
+          cat > app/src/main/res/values/strings.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">${NAME}</string>
+          </resources>
+          XML
+
       - name: Build release APK
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/android/keystore.jks
@@ -51,8 +61,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.8
-          name: Visito v1.0.8 (APK)
+          tag_name: v1.0.9
+          name: Visito v1.0.9 (APK)
           body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.vercel.app)
           files: out/rep-visits.apk
           fail_on_unmatched_files: true

@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e7c66'/%3E%3Cpath d='M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/favicon-32.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,18 +18,23 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <!-- شاشة الافتتاح: الصورة بتتغير من /brand/splash-poster.png -->
+  <div id="splash" aria-hidden="true">
+    <img id="splash-img" src="/brand/splash-poster.png" alt="">
+  </div>
+
 
 <!-- ============================ شاشة الدخول ============================ -->
 <section id="login-screen" class="screen">
   <div class="login-wrap">
     <div class="brand">
-      <img class="brand-logo" src="/brand/visito-logo.svg" alt="Visito" width="56" height="56">
+      <img id="brand-logo" class="brand-logo" src="/brand/logo.png" alt="Visito" width="56" height="56">
       <div>
-        <h1>فيزيتو</h1>
-        <p class="brand-en">Visito</p>
+        <h1 id="brand-ar">فيزيتو</h1>
+        <p id="brand-en" class="brand-en">Visito</p>
       </div>
     </div>
-    <p class="sub">تسجيل زيارات الصيدليات وتتبع الموقع</p>
+    <p id="brand-tagline" class="sub">تسجيل زيارات الصيدليات وتتبع الموقع</p>
 
     <div class="card login-card">
       <label class="field">اسم المستخدم
@@ -424,6 +429,35 @@
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
+</script>
+
+<script>
+/* اسم التطبيق من مكان واحد: /api/brand (بيتقرا من brand.json في السيرفر) */
+(async function () {
+  try {
+    const b = await (await fetch('/api/brand', { cache: 'no-store' })).json();
+    if (!b) return;
+    if (b.ar) {
+      document.title = b.ar + ' — ' + (b.en || '');
+      const ar = document.getElementById('brand-ar');
+      const en = document.getElementById('brand-en');
+      const tg = document.getElementById('brand-tagline');
+      if (ar) ar.textContent = b.ar;
+      if (en) en.textContent = b.en || '';
+      if (tg && b.tagline) tg.textContent = b.tagline;
+    }
+    if (b.logo) { const lg = document.getElementById('brand-logo'); if (lg) lg.src = b.logo; }
+    if (b.splash) { const sp = document.getElementById('splash-img'); if (sp) sp.src = b.splash; }
+  } catch (e) { /* الاسم الثابت في الصفحة بيفضل شغال */ }
+})();
+/* شاشة الافتتاح: تختفي بعد 1.4 ثانية أو أول تفاعل */
+(function () {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  const hide = () => { el.classList.add('splash-out'); setTimeout(() => el.remove(), 420); };
+  setTimeout(hide, 1400);
+  el.addEventListener('click', hide);
+})();
 </script>
 </body>
 </html>

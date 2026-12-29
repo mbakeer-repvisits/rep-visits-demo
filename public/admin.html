@@ -656,5 +656,8 @@ document.getElementById('admin-logout').addEventListener('click', function () {
   location.reload();
 });
 </script>
+<script>
+fetch('/api/brand',{cache:'no-store'}).then(r=>r.json()).then(b=>{if(b&&b.ar)document.title='لوحة المشرف — '+b.ar+(b.en?' '+b.en:'');}).catch(()=>{});
+</script>
 </body>
 </html>

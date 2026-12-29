@@ -32,6 +32,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: App label from brand.json
+        run: |
+          NAME=$(jq -r .en brand.json)
+          cat > app/src/main/res/values/strings.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">${NAME}</string>
+          </resources>
+          XML
+
       - name: Build debug APK
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/android/keystore.jks
@@ -90,8 +100,8 @@ jobs:
       - name: Publish evidence to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: emulator-1.0.8
-          name: Emulator evidence 1.0.8
+          tag_name: emulator-1.0.9
+          name: Emulator evidence 1.0.9
           body: Screenshots and logcat from running the APK on an Android emulator.
           files: |
             out/shot-loading.png
