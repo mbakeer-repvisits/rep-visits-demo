@@ -47,15 +47,13 @@ async function openOrderSheet({ pharmacyId, visitId } = {}) {
   ord.items = [];
   ord.note = '';
   ord.visit_id = visitId || null;
-  const ph = state.pharmacies.find((p) => p.id === pharmacyId) ||
-    state.pharmacies.find((p) => p.status === 'approved');
+  const ph = state.pharmacies.find((p) => p.id === pharmacyId) || state.pharmacies[0];
   ord.pharmacy_id = ph ? ph.id : null;
   ord.pharmacy_name = ph ? ph.name : '—';
 
   $('#ord-ph').textContent = ord.pharmacy_name;
   $('#ord-ph-select').innerHTML = state.pharmacies
-    .filter((p) => p.status === 'approved')
-    .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+    .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}${p.status === 'pending' ? ' — بانتظار الاعتماد' : ''}</option>`)
     .join('');
   if (ord.pharmacy_id) $('#ord-ph-select').value = ord.pharmacy_id;
   $('#ord-speech').value = '';
@@ -113,33 +111,108 @@ function addPendingLines(lines) {
   toast(`اتضاف ${added} صنف من المعلق`);
 }
 
+const DRAFT_KEY = 'rv_order_draft';
+let pendingVisit = null; // زيارة مستنية تتحفظ مع الطلب
+
+function saveLocalDraft() {
+  try {
+    const payload = {
+      id: ord.id || null,
+      seq_label: ord.seq_label || '',
+      pharmacy_id: ord.pharmacy_id || null,
+      pharmacy_name: ord.pharmacy_name || '',
+      visit_id: ord.visit_id || null,
+      status: ord.status || 'draft',
+      items: ord.items || [],
+      note: $('#ord-note') ? $('#ord-note').value : (ord.note || ''),
+      speech: $('#ord-speech') ? $('#ord-speech').value : '',
+      ts: Date.now(),
+    };
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+  } catch (e) { /* تجاهل */ }
+}
+
+function clearLocalDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* تجاهل */ }
+}
+
+/** يرجّع الطلب المفتوح اللي كان محفوظ محليًا */
+function restoreLocalDraft() {
+  let d = null;
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return false;
+    d = JSON.parse(raw);
+  } catch (e) { return false; }
+  if (!d || d.status === 'sent') { clearLocalDraft(); return false; }
+  const hasContent = (d.items && d.items.length) || (d.speech && d.speech.trim()) || (d.note && d.note.trim());
+  if (!hasContent) { clearLocalDraft(); return false; }
+  ord.id = d.id || null;
+  ord.seq_label = d.seq_label || '';
+  ord.pharmacy_id = d.pharmacy_id || null;
+  ord.pharmacy_name = d.pharmacy_name || '';
+  ord.visit_id = d.visit_id || null;
+  ord.status = d.status || 'draft';
+  ord.items = d.items || [];
+  ord.note = d.note || '';
+  $('#ord-ph').textContent = ord.pharmacy_name || '—';
+  // الصيدلية المختارة ترجع كمان في القايمة (الكتالوج/الصيدليات ممكن تكون لسه بتحمّل)
+  const applyPharmacy = () => {
+    const sel = $('#ord-ph-select');
+    if (!sel) return;
+    if (!sel.options.length && state.pharmacies && state.pharmacies.length) {
+      sel.innerHTML = state.pharmacies
+        .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}${p.status === 'pending' ? ' — بانتظار الاعتماد' : ''}</option>`)
+        .join('');
+    }
+    if (ord.pharmacy_id && sel.querySelector(`option[value="${ord.pharmacy_id}"]`)) {
+      sel.value = ord.pharmacy_id;
+    }
+  };
+  applyPharmacy();
+  let tries = 0;
+  const t = setInterval(() => {
+    applyPharmacy();
+    if (++tries >= 12) clearInterval(t);
+  }, 500);
+  if ($('#ord-note')) $('#ord-note').value = ord.note;
+  if ($('#ord-speech')) $('#ord-speech').value = d.speech || '';
+  paintOrderSheet();
+  $('#order-modal').classList.remove('hidden');
+  loadPendingForPharmacy(ord.pharmacy_id);
+  toast('رجّعنا طلبك اللي كان مفتوح');
+  return true;
+}
+
 function paintOrderSheet() {
   const chip = $('#ord-status');
   chip.textContent = ORDER_STATUS_LABEL[ord.status] || ord.status;
   chip.className = 'chip ' + ord.status;
-  $('#ord-meta').textContent = `${ord.items.length} صنف · ${itemCount(ord.items)} وحدة`;
-  $('#ord-total').textContent = fmtMoney(orderTotal(ord.items));
+
+  const items = ord.items;
+  $('#ord-meta').textContent = `${items.length} صنف · ${itemCount(items)} وحدة`;
+  $('#ord-total').textContent = fmtMoney(orderTotal(items));
   $('#ord-seq').textContent = ord.seq_label ? `طلب #${ord.seq_label}` : 'طلب جديد';
+
+  const pBox = $('#ord-pending-lines');
+  if (pBox) { pBox.classList.add('hidden'); pBox.innerHTML = ''; }
+
   const list = $('#ord-items');
-  if (!ord.items.length) {
-    list.innerHTML = '<li class="ord-empty">لسه مفيش أصناف — ابحث في الكتالوج أو املي الطلب بالصوت.</li>';
+  const EMPTY_HTML = '<li class="ord-empty">لسه مفيش أصناف — ابحث في الكتالوج أو املي الطلب بالصوت.</li>';
+  if (!items.length) {
+    list.innerHTML = EMPTY_HTML;
+    saveLocalDraft();
     return;
   }
-  list.innerHTML = ord.items
-    .map((l, i) => {
-      const review = l.needs_review;
-      const sug = (l.suggestions || []).slice(0, 3)
-        .map((s) => `<button class="sug-chip" data-sug="${i}" data-item="${s.id}">${escapeHtml(s.name)}</button>`)
-        .join('');
-      return `<li class="ord-item ${review ? 'flagged' : ''}">
+  list.innerHTML = items.map((l, i) => `
+      <li class="ord-item">
         <div class="oi-main">
-          <div class="oi-name">${escapeHtml(l.name)}${l.custom ? '<span class="tag-free">نص حر</span>' : ''}</div>
-          <div class="oi-sub">${escapeHtml(l.code || 'بدون كود')} · ${escapeHtml(l.unit || '')}${
-          l.price_edited && l.price_ref != null ? ` · السعر المرجعي ${fmtMoney(l.price_ref)}` : ''
-        }</div>
-          ${review ? `<div class="oi-flag">⚠️ راجع الصنف ده — مش متأكد إنه في الكتالوج</div>
-            <div class="oi-sug">${sug || '<span class="small muted">مفيش اقتراح قريب</span>'}
-              <button class="sug-chip free" data-free="${i}">سيبها كنص حر</button></div>` : ''}
+          <div class="oi-name">${escapeHtml(l.name)}${
+            l.in_catalog === false || (!l.item_id && !l.code) ? '<span class="tag-free">مش في الكتالوج</span>' : ''
+          }</div>
+          <div class="oi-sub">${l.item_id ? `${escapeHtml(l.code || 'بدون كود')} · ${escapeHtml(l.unit || '')}` : 'اتسجل بالاسم اللي كتبته — من غير كود ولا سعر'}${
+            l.price_edited && l.price_ref != null ? ` · السعر المرجعي ${fmtMoney(l.price_ref)}` : ''
+          }</div>
         </div>
         <div class="oi-side">
           <div class="qty-box">
@@ -154,36 +227,33 @@ function paintOrderSheet() {
           <div class="oi-total">${l.price != null ? fmtMoney(Number(l.price) * Number(l.qty)) : '—'}</div>
           <button class="oi-del" data-del="${i}" aria-label="حذف">حذف</button>
         </div>
-      </li>`;
-    })
-    .join('');
+      </li>`).join('');
 
   list.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('click', () => changeQty(+b.dataset.plus, 1)));
   list.querySelectorAll('[data-minus]').forEach((b) => b.addEventListener('click', () => changeQty(+b.dataset.minus, -1)));
   list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { ord.items.splice(+b.dataset.del, 1); paintOrderSheet(); }));
   list.querySelectorAll('[data-qty]').forEach((inp) => inp.addEventListener('change', () => {
     const i = +inp.dataset.qty;
-    const v = Math.max(0.5, Number(String(inp.value).replace(/[^\d.]/g, '')) || 1);
+    const v = Math.max(0.5, Number(String(inp.value).replace(/[^0-9.]/g, '')) || 1);
     ord.items[i].qty = v;
     paintOrderSheet();
   }));
   list.querySelectorAll('[data-price]').forEach((inp) => {
     inp.addEventListener('focus', () => inp.select());
     inp.addEventListener('change', () => {
-    const i = +inp.dataset.price;
-    const raw = String(inp.value).replace(/[^\d.]/g, '');
-    const l = ord.items[i];
-    if (!l) return;
-    const wasRef = l.price_ref != null ? l.price_ref : l.price;
-    const num = Number(raw);
-    l.price = raw === '' || !isFinite(num) ? null : Math.round(num * 100) / 100;
-    l.price_ref = wasRef;
-    l.price_edited = l.price != null && wasRef != null && l.price !== wasRef;
-    paintOrderSheet();
+      const i = +inp.dataset.price;
+      const raw = String(inp.value).replace(/[^0-9.]/g, '');
+      const l = ord.items[i];
+      if (!l) return;
+      const wasRef = l.price_ref != null ? l.price_ref : l.price;
+      const num = Number(raw);
+      l.price = raw === '' || !isFinite(num) ? null : Math.round(num * 100) / 100;
+      l.price_ref = wasRef;
+      l.price_edited = l.price != null && wasRef != null && l.price !== wasRef;
+      paintOrderSheet();
     });
   });
-  list.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => confirmWithCatalog(+b.dataset.sug, b.dataset.item)));
-  list.querySelectorAll('[data-free]').forEach((b) => b.addEventListener('click', () => confirmAsFree(+b.dataset.free)));
+  saveLocalDraft();
 }
 
 function changeQty(i, delta) {
@@ -207,8 +277,16 @@ function confirmWithCatalog(idx, itemId) {
   l.custom = false;
   l.needs_review = false;
   l.suggestions = [];
+  if (l.typed && l.typed.trim()) saveAlias(l.typed, pick.id);
   paintOrderSheet();
   toast('اتأكد الصنف: ' + pick.name);
+}
+
+/** يتعلم من اختيار المندوب: الاسم اللي كتبه يبقى مرادف للصنف ده */
+async function saveAlias(typed, itemId) {
+  try {
+    await api('/api/aliases', { method: 'POST', body: { typed, item_id: itemId } });
+  } catch (e) { /* مش مشكلة لو فشل */ }
 }
 
 function confirmAsFree(idx) {
@@ -227,6 +305,18 @@ $('#ord-q').addEventListener('input', () => {
   const term = $('#ord-q').value.trim();
   if (!term) { $('#ord-results').classList.add('hidden'); return; }
   ord.searchTimer = setTimeout(() => searchCatalog(term), 220);
+});
+
+$('#ord-q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const list = ord.results || [];
+  if (list.length === 1) {
+    addCatalogItem(list[0]);
+    toast('اتضاف: ' + list[0].name);
+  } else if (list.length > 1) {
+    toast('فيه ' + list.length + ' نتايج — اختار واحد من القايمة');
+  }
 });
 
 async function searchCatalog(term) {
@@ -295,18 +385,23 @@ $('#ord-parse').addEventListener('click', async () => {
   try {
     const r = await api('/api/orders/parse', { method: 'POST', body: { text } });
     if (!r.lines.length) return toast('مش قادر أطلع أصناف من الكلام ده');
+    let inCat = 0;
+    let outCat = 0;
     for (const l of r.lines) {
-      const dup = l.item_id ? ord.items.find((x) => x.item_id === l.item_id && !x.needs_review) : null;
+      const dup = l.item_id ? ord.items.find((x) => x.item_id === l.item_id) : null;
       if (dup) { dup.qty = Number(dup.qty) + Number(l.qty); continue; }
+      if (l.in_catalog) inCat++; else outCat++;
       ord.items.push({
         item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, price: l.price,
-        qty: l.qty, custom: !l.item_id, needs_review: l.needs_review,
-        suggestions: l.suggestions || [], raw: l.raw,
+        qty: l.qty, custom: !l.item_id, in_catalog: !!l.in_catalog,
+        raw: l.raw, typed: l.typed || l.name,
       });
     }
-    $('#ord-speech').value = '';
+    // النص الخام بيفضل ظاهر عشان يصلّح أي كلمة غلط من المايك
     paintOrderSheet();
-    toast(`اتضاف ${r.lines.length} صنف — ${r.review ? r.review + ' محتاج مراجعة' : 'كله متطابق ✓'}`);
+    toast(outCat
+      ? `اتضاف ${inCat} من الكتالوج و${outCat} بالاسم (مش في الكتالوج)`
+      : `اتضاف ${inCat} صنف من الكتالوج ✓`);
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
 });
@@ -320,15 +415,20 @@ function orderPayload(status) {
     status,
     items: ord.items.map((l) => ({
       id: l.id, item_id: l.item_id, code: l.code, name: l.name, unit: l.unit,
-      price: l.price, qty: l.qty, custom: l.custom, needs_review: l.needs_review,
-      raw: l.raw, suggestions: l.suggestions,
+      price: l.price, qty: l.qty, custom: l.custom, needs_review: false,
+      raw: l.raw,
     })),
   };
 }
 
 async function persistOrder(status) {
+  if (pendingVisit && !ord.pharmacy_id && pendingVisit.pharmacy_id) {
+    ord.pharmacy_id = pendingVisit.pharmacy_id;
+    ord.pharmacy_name = pendingVisit.pharmacy_name;
+  }
   if (!ord.pharmacy_id) throw new Error('اختار الصيدلية');
   if (!ord.items.length) throw new Error('ضيف صنف واحد على الأقل');
+  await ensurePendingVisit();
   if (!ord.id) {
     const r = await api('/api/orders', { method: 'POST', body: orderPayload('draft') });
     ord.id = r.order.id;
@@ -343,12 +443,32 @@ async function persistOrder(status) {
   return ord.id;
 }
 
+document.addEventListener('input', (e) => {
+  if (!e.target) return;
+  if (e.target.id === 'ord-note' || e.target.id === 'ord-speech') saveLocalDraft();
+});
+
+$('#ord-clear').addEventListener('click', () => {
+  if (!confirm('تمسح الطلب اللي بتحضّره؟')) return;
+  ord.id = null;
+  ord.seq_label = '';
+  ord.items = [];
+  ord.note = '';
+  ord.status = 'draft';
+  $('#ord-note').value = '';
+  $('#ord-speech').value = '';
+  clearLocalDraft();
+  paintOrderSheet();
+  toast('الطلب اتمسح');
+});
+
 $('#ord-save').addEventListener('click', async () => {
   const btn = $('#ord-save');
   btn.disabled = true;
   try {
     ord.note = $('#ord-note').value;
     await persistOrder('draft');
+    clearLocalDraft();
     toast('الطلب اتحفظ كمسودة ✓');
     $('#order-modal').classList.add('hidden');
     await loadOrders();
@@ -383,19 +503,17 @@ function paintReview() {
   const ro = o.status === 'sent';
   $('#rev-title').textContent = ro ? `طلب #${o.seq_label || ''} — مرسل` : 'مراجعة الطلب';
   $('#rev-sub').textContent = `${o.pharmacy_name} · ${o.items.length} صنف · ${itemCount(o.items)} وحدة`;
-  const flagged = o.items.filter((l) => l.needs_review).length;
+  const flagged = 0;
   $('#rev-total').textContent = fmtMoney(orderTotal(o.items));
 
   $('#rev-items').innerHTML = o.items.map((l, i) => `
     <li class="ord-item ${l.needs_review ? 'flagged' : ''}">
       <div class="oi-main">
-        <div class="oi-name">${escapeHtml(l.name)}${l.custom ? '<span class="tag-free">نص حر</span>' : ''}</div>
+        <div class="oi-name">${escapeHtml(l.name)}${!l.item_id ? '<span class="tag-free">مش في الكتالوج</span>' : ''}</div>
         <div class="oi-sub">${escapeHtml(l.code || 'بدون كود')} · ${escapeHtml(l.unit || '')}${
           l.price_edited && l.price_ref != null ? ` · السعر المرجعي ${fmtMoney(l.price_ref)}` : ''
         }</div>
-        ${l.needs_review ? `<div class="oi-flag">⚠️ راجع الصنف ده — مش متأكد إنه في الكتالوج</div>
-          <div class="oi-sug">${(l.suggestions || []).slice(0, 3).map((s) => `<button class="sug-chip" data-rsug="${i}" data-item="${s.id}">${escapeHtml(s.name)}</button>`).join('')}
-          <button class="sug-chip free" data-rfree="${i}">سيبها كنص حر</button></div>` : ''}
+        ${l.item_id ? '' : '<div class="oi-flag">مش في الكتالوج — اتسجل بالاسم اللي كتبته</div>'}
       </div>
       <div class="oi-side">
         ${ro ? `<div class="qty-ro">${l.qty}</div>` : `<div class="qty-box">
@@ -456,11 +574,10 @@ function paintReview() {
     Object.assign(l, { item_id: pick.id, code: pick.code, name: pick.name, unit: pick.unit, price: pick.price, custom: false, needs_review: false, suggestions: [] });
     paintReview();
   }));
-  $('#rev-items').querySelectorAll('[data-rfree]').forEach((b) => b.addEventListener('click', () => {
-    const l = reviewState.items[+b.dataset.rfree];
-    Object.assign(l, { item_id: null, custom: true, needs_review: false, suggestions: [] });
-    paintReview();
-  }));
+  $('#rev-items').querySelectorAll('[data-rsug]').forEach((b) => b.addEventListener('click', () => {
+    const l = reviewState.items[+b.dataset.rsug];
+    if (l && l.typed) saveAlias(l.typed, b.dataset.item);
+  }, { once: false }));
 }
 
 $('#rev-send').addEventListener('click', async () => {
@@ -473,6 +590,7 @@ $('#rev-send').addEventListener('click', async () => {
     });
     const r = await api('/api/orders/' + reviewState.id + '/send', { method: 'POST' });
     reviewState = r.order;
+    clearLocalDraft();
     paintReview();
     toast('الطلب اترسل للشركة ✓');
     await Promise.all([loadOrders(), loadVisits()]);
@@ -557,29 +675,44 @@ function renderOrders() {
 }
 
 /* ------------------------ حفظ زيارة + طلب مع بعض ------------------------ */
+/* الزيارة مش بتتسجل هنا — بنفتح شيت الطلب وبنسجل الزيارة وقت الحفظ أو الإرسال */
 async function saveVisitThenOrder() {
   const btn = $('#visit-save-order');
   btn.disabled = true;
   try {
-    const p = await ensurePosition(false);
-    const r = await api('/api/visits', {
-      method: 'POST',
-      body: {
-        pharmacy_id: $('#visit-pharmacy').value || null,
-        pharmacy_name: $('#visit-pharmacy-name').value.trim(),
-        lat: p.lat, lng: p.lng,
-        photo: state.visitPhoto,
-        note: $('#visit-note').value,
-        source: 'manual',
-      },
-    });
-    if (typeof flushDeals === 'function') await flushDeals(r.visit.id, r.visit.pharmacy_id);
+    const pos = await ensurePosition(false);
+    pendingVisit = {
+      pharmacy_id: $('#visit-pharmacy').value || null,
+      pharmacy_name: $('#visit-pharmacy-name').value.trim(),
+      lat: pos.lat, lng: pos.lng,
+      photo: state.visitPhoto,
+      note: $('#visit-note').value,
+      source: 'manual',
+    };
     closeModal('visit-modal');
-    toast('الزيارة اتسجلت ✓ — سجّل الطلب');
-    await Promise.all([loadVisits(), loadPharmacies(), loadOrders()]);
-    await openOrderSheet({ pharmacyId: r.visit.pharmacy_id || $('#visit-pharmacy').value, visitId: r.visit.id });
+    await openOrderSheet({ pharmacyId: pendingVisit.pharmacy_id });
+    toast('سجّل الطلب — الزيارة هتتحفظ معاه');
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
+}
+
+/** يسجل الزيارة المؤجلة مرة واحدة (وقت حفظ أو إرسال الطلب) */
+async function ensurePendingVisit() {
+  if (!pendingVisit) return null;
+  const payload = pendingVisit;
+  pendingVisit = null;
+  try {
+    const r = await api('/api/visits', { method: 'POST', body: payload });
+    if (typeof flushDeals === 'function') await flushDeals(r.visit.id, r.visit.pharmacy_id);
+    ord.visit_id = r.visit.id;
+    if (!ord.pharmacy_id && r.visit.pharmacy_id) {
+      ord.pharmacy_id = r.visit.pharmacy_id;
+      ord.pharmacy_name = r.visit.pharmacy_name;
+      $('#ord-ph').textContent = ord.pharmacy_name;
+    }
+    await Promise.all([loadVisits(), loadPharmacies()]);
+    return r.visit;
+  } catch (e) { toast('الزيارة متسجلتش: ' + e.message); return null; }
 }
 
 $('#visit-save-order').addEventListener('click', saveVisitThenOrder);

@@ -254,3 +254,28 @@ document.addEventListener('click', async (e) => {
     loadOrders();
   } catch (err) { toast(err.message); }
 });
+
+
+/* ------------------------------ المرادفات ------------------------------ */
+async function loadAliases() {
+  try {
+    const r = await api('/api/aliases');
+    const tb = $('#aliases-table tbody');
+    $('#al-count').textContent = r.aliases.length;
+    tb.innerHTML = r.aliases.length
+      ? r.aliases.map((al) => `<tr>
+          <td>${esc(al.typed)}</td>
+          <td>${esc(al.name)}</td>
+          <td class="mono">${esc(al.code || '—')}</td>
+          <td><button class="btn ghost tiny" data-del-alias="${al.id}">حذف</button></td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="empty">مفيش مرادفات محفوظة لسه</td></tr>';
+    tb.querySelectorAll('[data-del-alias]').forEach((b) => b.addEventListener('click', async () => {
+      try {
+        await api('/api/aliases/' + b.dataset.delAlias, { method: 'DELETE' });
+        await loadAliases();
+        toast('المرادف اتحذف');
+      } catch (e) { toast(e.message); }
+    }));
+  } catch (e) { /* تجاهل */ }
+}

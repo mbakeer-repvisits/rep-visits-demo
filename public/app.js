@@ -210,15 +210,17 @@ async function loadPharmacies() {
 }
 
 function renderPharmacies() {
-  const approved = state.pharmacies.filter((p) => p.status === 'approved').slice(0, 8);
-  const pending = state.pharmacies.filter((p) => p.status === 'pending' && p.created_by === state.user.id);
+  // كل الصيدليات متاحة للمندوب فورًا — المعتمدة واللي بانتظار الاعتماد
+  const usable = state.pharmacies.slice(0, 12);
   const list = $('#ph-list');
-  const items = approved.map((p) => {
-    const near = p.distance_m != null && p.distance_m <= 100;
+  const items = usable.map((p) => {
+    const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= 100;
     return `<li data-id="${p.id}">
       <div class="ph-avatar">${phIconSvg()}</div>
       <div class="ph-main">
-        <div class="ph-name">${escapeHtml(p.name)}${near ? '<span class="badge-near">قريب</span>' : ''}</div>
+        <div class="ph-name">${escapeHtml(p.name)}${near ? '<span class="badge-near">قريب</span>' : ''}${
+          p.status === 'pending' ? '<span class="badge-wait">بانتظار الاعتماد</span>' : ''
+        }</div>
         <div class="ph-sub">${escapeHtml(p.address || 'طنطا')}</div>
       </div>
       <div class="ph-side">
@@ -227,16 +229,8 @@ function renderPharmacies() {
       </div>
     </li>`;
   });
-  const pend = pending.map((p) => `<li>
-      <div class="ph-avatar" style="background:#fff7e6;color:#8a6414">${phIconSvg()}</div>
-      <div class="ph-main">
-        <div class="ph-name">${escapeHtml(p.name)}</div>
-        <div class="ph-sub">بانتظار اعتماد المشرف</div>
-      </div>
-      <div class="ph-dist far">${fmtDist(p.distance_m)}</div>
-    </li>`);
-  list.innerHTML = items.concat(pend).join('') || '<li class="empty">مفيش صيدليات قريبة</li>';
-  $('#ph-count').textContent = String(approved.length + pending.length);
+  list.innerHTML = items.join('') || '<li class="empty">مفيش صيدليات قريبة</li>';
+  $('#ph-count').textContent = String(usable.length);
 
   // الضغط على صيدلية يفتح تسجيل زيارة عليها
   list.querySelectorAll('li[data-id]').forEach((li) => {
@@ -395,12 +389,12 @@ function closeModal(id) { $('#' + id).classList.add('hidden'); }
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
 
 async function openVisitModal(preselectId) {
-  const approved = state.pharmacies.filter((p) => p.status === 'approved');
+  const approved = state.pharmacies.slice();
   const fillList = () => {
-    const fresh = state.pharmacies.filter((p) => p.status === 'approved');
-    $('#visit-ph-list').innerHTML = fresh
-      .map((p) => `<option value="${escapeHtml(p.name)}"></option>`)
-      .join('');
+    // القايمة بقت أوتوكومبليت مخصص (اسم + منطقة + مسافة) في extras.js
+    const fresh = state.pharmacies.slice();
+    const box = $('#visit-ph-sug');
+    if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
     return fresh;
   };
   const fresh = fillList();

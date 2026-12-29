@@ -275,6 +275,7 @@ enterApp = async function () {
   await _enterApp2();
   await loadNotifications();
   if (!notifTimer) notifTimer = setInterval(loadNotifications, 60000);
+  if (typeof restoreLocalDraft === 'function') setTimeout(restoreLocalDraft, 400);
 };
 
 /* ------------------------ شاشات الرئيسية (لوحة أزرار) ------------------------ */
@@ -310,6 +311,58 @@ function syncTiles() {
   }
 }
 setInterval(syncTiles, 1200);
+
+/* ------------------------ الإملاء الصوتي ------------------------
+   المسار الافتراضي: Web Speech API (ar-EG) — مجاني وبيدعم العربية في كروم.
+   مسار خدمة خارجية (Whisper API) جاهز تحت بس متعطّل: غيّر STT.engine لـ 'external'
+   وفعّل STT.external.enabled بعد ما تحط مفتاح الخدمة على السيرفر. الواجهة واحدة للمسارين. */
+const STT = {
+  engine: 'web-speech', // 'web-speech' | 'external'
+  external: {
+    enabled: false,
+    endpoint: '/api/stt', // لازم يرجّع { text: '...' }
+    model: 'whisper-1',
+    language: 'ar',
+  },
+};
+
+/** يرفع الصوت المسجّل لخدمة تحويل خارجية (Whisper) — مستخدم بس لو المسار اتفعّل */
+async function transcribeExternal(blob) {
+  if (!STT.external.enabled) throw new Error('التحويل الخارجي متعطّل');
+  const fd = new FormData();
+  fd.append('file', blob, 'note.webm');
+  fd.append('model', STT.external.model);
+  fd.append('language', STT.external.language);
+  const res = await fetch(STT.external.endpoint, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + (localStorage.getItem('rv_token') || '') },
+    body: fd,
+  });
+  if (!res.ok) throw new Error('خدمة التحويل الخارجية مردّتش');
+  const j = await res.json();
+  return String(j.text || '');
+}
+
+/** تسجيل صوتي بسيط لما المسار الخارجي يتفعّل */
+function startExternalDictation(box, done) {
+  if (!navigator.mediaDevices || !window.MediaRecorder) return toast('المتصفح مش بيدعم التسجيل');
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      try {
+        const text = await transcribeExternal(new Blob(chunks, { type: 'audio/webm' }));
+        if (text) { box.value = (box.value ? box.value + ' ' : '') + text; done(text); }
+        else toast('مفيش كلام اتسمع');
+      } catch (e) { toast(e.message); }
+    };
+    rec.start();
+    toast('بيسجل… دوس تاني عشان يوقف ويحوّل');
+    window.__sttStop = () => rec.stop();
+  }).catch(() => toast('لازم تسمح بالمايك للموقع'));
+}
 
 /* ------------------------ الإملاء الصوتي (Web Speech API) ------------------------ */
 const speech = {
@@ -380,6 +433,10 @@ function initSpeech() {
   btn.disabled = false;
   btn.addEventListener('click', () => {
     const box = $('#ord-speech');
+    if (STT.engine === 'external' && STT.external.enabled) {
+      if (window.__sttStop) { window.__sttStop(); window.__sttStop = null; return; }
+      return startExternalDictation(box, () => toast('اتحوّل النص ✓'));
+    }
     if (speech.listening) { rec.stop(); return; }
     speech.base = box.value.trim();
     try { rec.start(); } catch (e) { toast('الميك مشتغلش — جرّب تاني'); }
@@ -402,7 +459,7 @@ function similarPharmacy(name) {
   const n = normName(name);
   if (n.length < 3) return null;
   let best = null;
-  for (const p of state.pharmacies.filter((x) => x.status === 'approved')) {
+  for (const p of state.pharmacies) {
     const pn = normName(p.name);
     if (pn === n) continue;
     if (pn.includes(n) || n.includes(pn)) return p;
@@ -419,7 +476,7 @@ function syncVisitPharmacy() {
   const warn = $('#visit-ph-warn');
   if (!input || !warn) return;
   const name = input.value.trim();
-  const exact = state.pharmacies.find((p) => p.status === 'approved' && normName(p.name) === normName(name));
+  const exact = state.pharmacies.find((p) => normName(p.name) === normName(name));
   $('#visit-pharmacy').value = exact ? exact.id : '';
   if (!name) { warn.classList.add('hidden'); return; }
   if (exact) { warn.classList.add('hidden'); return; }
@@ -547,4 +604,134 @@ $('#deal-parse').addEventListener('click', async () => {
     toast(r.needs_review ? 'الصنف مش متأكد منه — راجعه' : 'اتقرأ الصنف والكمية والسعر ✓');
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
+});
+
+/* ------------------ أوتوكومبليت اسم الصيدلية في شاشة الزيارة ------------------ */
+function phDistM(a, b) {
+  if (!a || !b || a.lat == null || b.lat == null) return null;
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(s)));
+}
+
+function phFmtDist(m) {
+  if (m == null) return '';
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' كم' : m + ' م';
+}
+
+function phSimilarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(new Array(b.length).fill(0)));
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+  }
+  return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
+}
+
+let phSugItems = [];
+let phSugIdx = -1;
+
+function hidePhSug() {
+  const box = $('#visit-ph-sug');
+  if (box) box.classList.add('hidden');
+  phSugItems = [];
+  phSugIdx = -1;
+}
+
+/** يقترح صيدليات: أقرب ٥ جغرافيًا + الأسماء المطابقة جزئيًا، مرتبة بالتشابه */
+function showPhSug() {
+  const input = $('#visit-pharmacy-name');
+  const box = $('#visit-ph-sug');
+  if (!input || !box) return;
+  const typed = input.value.trim();
+  if (typed.length < 2) { hidePhSug(); return; }
+  const n = normName(typed);
+  const pos = state.pos;
+  const all = (state.pharmacies || []);
+  const scored = all.map((p) => {
+    const pn = normName(p.name);
+    const contains = pn.includes(n) || n.includes(pn);
+    const sim = phSimilarity(n, pn);
+    return { p, contains, sim, dist: phDistM(pos, p) };
+  }).filter((x) => x.contains || x.sim >= 0.55);
+
+  if (!scored.length) {
+    box.innerHTML = '<div class="ps-empty">مفيش صيدلية بالاسم ده — تقدر تكتبها كصيدلية جديدة</div>';
+    box.classList.remove('hidden');
+    phSugItems = [];
+    return;
+  }
+
+  // الأقرب جغرافيًا الأول (٥)، وبعدهم الأكثر تشابهًا
+  const withDist = scored.filter((x) => x.dist != null).sort((a, b) => a.dist - b.dist);
+  const nearest = withDist.slice(0, 5);
+  const rest = scored
+    .filter((x) => !nearest.includes(x))
+    .sort((a, b) => (b.sim - a.sim) || ((a.dist ?? 1e9) - (b.dist ?? 1e9)));
+  const list = nearest.concat(rest).slice(0, 8);
+
+  phSugItems = list.map((x) => x.p);
+  phSugIdx = 0;
+  box.innerHTML = list.map((x, i) => `
+    <button type="button" class="${i === 0 ? 'on' : ''}" data-psug="${i}">
+      <div class="ps-name">${escapeHtml(x.p.name)}${x.p.status === 'pending' ? '<span class="ps-wait">بانتظار الاعتماد</span>' : ''}</div>
+      <div class="ps-sub">
+        <span>${escapeHtml([x.p.area, x.p.address].filter(Boolean).join(' · ') || 'بدون عنوان')}</span>
+        ${x.dist != null ? `<span class="ps-dist">${phFmtDist(x.dist)}</span>` : ''}
+      </div>
+    </button>`).join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-psug]').forEach((b) => b.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    pickPhSug(+b.dataset.psug);
+  }));
+}
+
+function pickPhSug(i) {
+  const p = phSugItems[i];
+  const input = $('#visit-pharmacy-name');
+  if (!p || !input) return;
+  input.value = p.name;
+  $('#visit-pharmacy').value = p.id;
+  hidePhSug();
+  const warn = $('#visit-ph-warn');
+  if (warn) warn.classList.add('hidden');
+  toast('اتختارت: ' + p.name);
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'visit-pharmacy-name') showPhSug();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!e.target || e.target.id !== 'visit-pharmacy-name') return;
+  const box = $('#visit-ph-sug');
+  if (!box || box.classList.contains('hidden') || !phSugItems.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    phSugIdx = (phSugIdx + (e.key === 'ArrowDown' ? 1 : -1) + phSugItems.length) % phSugItems.length;
+    box.querySelectorAll('[data-psug]').forEach((b, i) => b.classList.toggle('on', i === phSugIdx));
+    box.querySelectorAll('[data-psug]')[phSugIdx].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    pickPhSug(phSugIdx < 0 ? 0 : phSugIdx);
+  } else if (e.key === 'Escape') {
+    hidePhSug();
+  }
+});
+
+document.addEventListener('focusout', (e) => {
+  if (e.target && e.target.id === 'visit-pharmacy-name') setTimeout(hidePhSug, 150);
 });

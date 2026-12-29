@@ -186,8 +186,8 @@
     </div>
 
     <label class="field">الصيدلية
-      <input id="visit-pharmacy-name" list="visit-ph-list" autocomplete="off" placeholder="اكتب اسم الصيدلية أو اختار من القايمة">
-      <datalist id="visit-ph-list"></datalist>
+      <input id="visit-pharmacy-name" autocomplete="off" placeholder="اكتب اسم الصيدلية أو اختار من القايمة">
+      <div id="visit-ph-sug" class="ph-sug hidden" role="listbox"></div>
       <input type="hidden" id="visit-pharmacy">
     </label>
     <div id="visit-ph-warn" class="warn hidden"></div>
@@ -307,6 +307,7 @@
       <ul id="ord-results" class="ord-results hidden"></ul>
     </div>
 
+    <div id="ord-pending-lines" class="ord-pending hidden"></div>
     <ul id="ord-items" class="ord-items"></ul>
 
     <label class="field">ملاحظة على الطلب
@@ -316,6 +317,7 @@
     <div class="ord-total"><span>إجمالي الطلب</span><b id="ord-total">—</b></div>
 
     <div class="ord-actions">
+      <button id="ord-clear" class="btn ghost" type="button">مسح</button>
       <button id="ord-save" class="btn ghost">حفظ كمسودة</button>
       <button id="ord-review" class="btn primary">مراجعة الطلب</button>
     </div>
@@ -406,9 +408,7 @@
 <script src="/extras.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
 </script>
 </body>

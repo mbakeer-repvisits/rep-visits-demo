@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
-const { parseToLines, parseDealText, matchLine, buildVocab } = require('./lib/parser');
+const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey } = require('./lib/parser');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -1302,12 +1302,62 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    /* ------------------------------- المرادفات ------------------------------- */
+    if (p === '/api/aliases' && req.method === 'GET') {
+      const list = (db.aliases || []).map((al) => {
+        const it = (db.items || []).find((x) => x.id === al.item_id);
+        return {
+          id: al.id, typed: al.typed, item_id: al.item_id,
+          code: it ? it.code : '', name: it ? it.name : '(صنف محذوف)',
+          unit: it ? it.unit : '', created_at: al.created_at,
+        };
+      });
+      return send(res, 200, { aliases: list.reverse() });
+    }
+
+    if (p === '/api/aliases' && req.method === 'POST') {
+      const b = await readBody(req);
+      const typed = String(b.typed || '').trim();
+      const item = (db.items || []).find((x) => x.id === b.item_id);
+      if (!typed) return send(res, 400, { error: 'اكتب الاسم اللي المندوب كتبه' });
+      if (!item) return send(res, 404, { error: 'الصنف مش موجود' });
+      db.aliases = db.aliases || [];
+      const key = aliasKey(typed);
+      const ex = db.aliases.find((al) => aliasKey(al.typed) === key);
+      if (ex) {
+        ex.item_id = item.id;
+        ex.typed = typed;
+        ex.created_at = now();
+        saveDb();
+        return send(res, 200, { alias: ex, updated: true });
+      }
+      const al = { id: id('al'), typed, item_id: item.id, created_at: now(), by: me.id };
+      db.aliases.push(al);
+      saveDb();
+      return send(res, 201, { alias: al });
+    }
+
+    const alDel = p.match(/^\/api\/aliases\/([^/]+)$/);
+    if (alDel && req.method === 'DELETE') {
+      const i = (db.aliases || []).findIndex((x) => x.id === alDel[1]);
+      if (i < 0) return send(res, 404, { error: 'المرادف مش موجود' });
+      db.aliases.splice(i, 1);
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
     /* -------------------------------- الطلبات ------------------------------- */
     if (p === '/api/orders/parse' && req.method === 'POST') {
       const b = await readBody(req);
       const text = String(b.text || '').trim();
       if (!text) return send(res, 400, { error: 'اكتب أو املي الطلب الأول' });
-      const lines = parseToLines(text, db.items || []);
+      const lines = parseToLines(text, db.items || [], db.aliases || []);
+      for (const l of lines) {
+        const tag = l.in_catalog ? 'مطابقة' : 'مش في الكتالوج';
+        if (!l.in_catalog || (l.match_score || 0) < 0.9) {
+          console.log(`[match ${(l.match_score || 0).toFixed(3)}] ${tag} | كتب: "${l.typed}" | بقى: "${l.name}" ${l.code ? '(' + l.code + ')' : ''} | مندوب ${me.username}`);
+        }
+      }
       return send(res, 200, {
         lines,
         matched: lines.filter((l) => !l.needs_review).length,
@@ -1503,7 +1553,7 @@ const server = http.createServer(async (req, res) => {
       if (!text) return send(res, 400, { error: 'اكتب أو املي الديل الأول' });
       const parsed = parseDealText(text);
       const vocab = buildVocab(db.items || []);
-      const line = matchLine({ raw: text, name: parsed.name || text, qty: parsed.qty }, db.items || [], vocab);
+      const line = matchLine({ raw: text, name: parsed.name || text, qty: parsed.qty }, db.items || [], vocab, db.aliases || []);
       return send(res, 200, {
         name: line.needs_review ? parsed.name : line.name,
         typed: parsed.name,

@@ -285,6 +285,17 @@
       </div>
 
       <div class="card pad">
+        <p class="section-title">المرادفات <span class="pill" id="al-count">0</span></p>
+        <p class="tiny muted" style="margin:0 2px 10px">
+          الأسماء اللي المندوب كتبها وربطها بصنف من الكتالوج. بترجع تتطابق لوحدها المرة الجاية من غير سؤال.
+        </p>
+        <table class="admin-table" id="aliases-table">
+          <thead><tr><th>الاسم اللي اتكتب</th><th>الصنف</th><th>الكود</th><th></th></tr></thead>
+          <tbody><tr><td colspan="4" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="card pad">
         <p class="section-title">الأصناف <span class="pill" id="cat-count">0</span></p>
         <table class="admin-table" id="catalog-table">
           <thead><tr><th>الكود</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر القطعة</th><th>سعر المستهلك</th><th></th></tr></thead>
@@ -349,7 +360,7 @@ function switchTab(tab) {
   document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
   if (tab === 'orders') { loadFilters(); loadOrders(); }
-  if (tab === 'catalog') loadCatalog();
+  if (tab === 'catalog') { loadCatalog(); loadAliases(); }
   if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
 }
 
@@ -630,9 +641,7 @@ $('#cat-file').addEventListener('change', async (e) => {
 <script src="/admin-extras.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
 </script>
 </body>
