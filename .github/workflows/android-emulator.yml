@@ -100,8 +100,8 @@ jobs:
       - name: Publish evidence to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: emulator-1.1.0
-          name: Emulator evidence 1.1.0
+          tag_name: emulator-1.1.1
+          name: Emulator evidence 1.1.1
           body: Screenshots and logcat from running the APK on an Android emulator.
           files: |
             out/shot-loading.png
