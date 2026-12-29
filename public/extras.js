@@ -253,3 +253,37 @@ enterApp = async function () {
   await loadNotifications();
   if (!notifTimer) notifTimer = setInterval(loadNotifications, 60000);
 };
+
+/* ------------------------ شاشات الرئيسية (لوحة أزرار) ------------------------ */
+function openScreen(name) {
+  const el = document.getElementById('screen-' + name);
+  if (!el) return;
+  document.querySelectorAll('.screen-panel').forEach((p) => p.classList.add('hidden'));
+  el.classList.remove('hidden');
+  el.scrollTop = 0;
+  if (name === 'pharmacies') { loadPharmacies(); drawPharmacies(); }
+  if (name === 'notifs') loadNotifications();
+  if (name === 'offers') loadOffers();
+  if (name === 'orders') loadOrders();
+  if (name === 'visits') loadVisits();
+}
+
+function closeScreens() {
+  document.querySelectorAll('.screen-panel').forEach((p) => p.classList.add('hidden'));
+}
+
+document.querySelectorAll('[data-screen]').forEach((b) => {
+  b.addEventListener('click', () => openScreen(b.dataset.screen));
+});
+document.querySelectorAll('[data-screen-close]').forEach((b) => b.addEventListener('click', closeScreens));
+
+/** عدّادات الأزرار بتتحدث من نفس أرقام الشاشات */
+function syncTiles() {
+  const map = { visits: '#visit-count', orders: '#order-count', notifs: '#notif-count', offers: '#offer-count', pharmacies: '#ph-count' };
+  for (const [tile, pill] of Object.entries(map)) {
+    const t = document.getElementById('tile-' + tile);
+    const p = document.querySelector(pill);
+    if (t && p) t.textContent = p.textContent;
+  }
+}
+setInterval(syncTiles, 1200);

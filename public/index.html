@@ -64,46 +64,79 @@
   </div>
 
   <main class="content">
-    <section class="card">
-      <div class="sec-head">
-        <h2>الصيدليات القريبة</h2>
-        <span id="ph-count" class="pill">0</span>
-      </div>
-      <ul id="ph-list" class="ph-list"></ul>
-    </section>
-
-    <section class="card">
-      <div class="sec-head">
-        <h2>زيارات اليوم</h2>
-        <span id="visit-count" class="pill">0</span>
-      </div>
-      <ul id="visit-list" class="visit-list"></ul>
-    </section>
-
-    <section class="card">
-      <div class="sec-head">
-        <h2>طلبات اليوم</h2>
-        <span id="order-count" class="pill">0</span>
-      </div>
-      <ul id="order-list" class="visit-list order-list"></ul>
-    </section>
-
-    <section class="card" id="notif-card">
-      <div class="sec-head">
-        <h2>إشعارات من الفرع</h2>
-        <span id="notif-count" class="pill">0</span>
-      </div>
-      <ul id="notif-list" class="visit-list notif-list"></ul>
-    </section>
-
-    <section class="card">
-      <div class="sec-head">
-        <h2>عروض واصلالي</h2>
-        <span id="offer-count" class="pill">0</span>
-      </div>
-      <ul id="offer-list" class="visit-list offer-list"></ul>
-    </section>
+    <div class="tile-grid">
+      <button class="tile" data-screen="visits">
+        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+        <b>زيارات اليوم</b>
+        <span class="tile-count" id="tile-visits">0</span>
+      </button>
+      <button class="tile" data-screen="orders">
+        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h6M10 16h6"/></svg></span>
+        <b>طلبات اليوم</b>
+        <span class="tile-count" id="tile-orders">0</span>
+      </button>
+      <button class="tile" data-screen="notifs">
+        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></span>
+        <b>إشعارات الفرع</b>
+        <span class="tile-count" id="tile-notifs">0</span>
+      </button>
+      <button class="tile" data-screen="offers">
+        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5V5h7.5L21 15.5 15.5 21 3 12.5z"/><circle cx="7.5" cy="8.5" r="1.4"/></svg></span>
+        <b>أحدث العروض</b>
+        <span class="tile-count" id="tile-offers">0</span>
+      </button>
+      <button class="tile wide" data-screen="pharmacies">
+        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <b>الصيدليات القريبة</b>
+        <span class="tile-count" id="tile-pharmacies">0</span>
+      </button>
+    </div>
   </main>
+
+  <!-- شاشة الزيارات -->
+  <div id="screen-visits" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>زيارات اليوم <span id="visit-count" class="pill">0</span></h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <ul id="visit-list" class="visit-list"></ul>
+  </div>
+
+  <!-- شاشة الطلبات -->
+  <div id="screen-orders" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>طلبات اليوم <span id="order-count" class="pill">0</span></h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <ul id="order-list" class="visit-list order-list"></ul>
+  </div>
+
+  <!-- شاشة الإشعارات -->
+  <div id="screen-notifs" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>إشعارات الفرع <span id="notif-count" class="pill">0</span></h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <ul id="notif-list" class="visit-list notif-list"></ul>
+  </div>
+
+  <!-- شاشة العروض -->
+  <div id="screen-offers" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>أحدث العروض <span id="offer-count" class="pill">0</span></h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <ul id="offer-list" class="visit-list offer-list"></ul>
+  </div>
+
+  <!-- شاشة الصيدليات -->
+  <div id="screen-pharmacies" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>الصيدليات القريبة <span id="ph-count" class="pill">0</span></h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <ul id="ph-list" class="ph-list"></ul>
+  </div>
 
   <div id="suggestion" class="suggestion hidden">
     <div class="sug-top">
