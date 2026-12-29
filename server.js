@@ -1167,6 +1167,11 @@ function staleCustomers(days, opts) {
 }
 
 /* ----------------------------- تصدير Excel ----------------------------- */
+function buildSimpleXlsx(sheetName, rows) {
+  const header = (rows[0] || []).map((h) => ({ title: String(h), type: 'text', width: 18 }));
+  return buildXlsx([{ name: sheetName || 'Sheet1', columns: header, rows: rows.slice(1) }]);
+}
+
 const ITEM_COLUMNS = [
   { title: 'م', type: 'int', width: 5 },
   { title: 'رقم الطلب', type: 'text', width: 12 },
@@ -2230,6 +2235,62 @@ const server = http.createServer(async (req, res) => {
       });
       const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
       return send(res, 200, { days, branch, branches, count: list.length, customers: list });
+    }
+
+    // ملف Excel بعملاء محتاجين زيارة (بالفرع والمندوب) — يفلتره في إكسل
+    if (p === '/api/admin/stale.xlsx' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      const days = Number(q.get('days')) || settings().stale_days || 7;
+      const branch = String(q.get('branch') || '').trim();
+      const list = staleCustomers(days, {
+        branch: branch || null,
+        branches: isSuper(me) ? null : branchesOf(me),
+      });
+      const header = ['م', 'العميل', 'المنطقة', 'الفرع', 'المندوب اللي كوّده', 'آخر زيارة', 'أيام من غير زيارة', 'العنوان'];
+      const rows = [header].concat(list.map((c, i) => ([
+        String(i + 1), c.name, c.area, c.coded_by_branch || '—',
+        c.coded_by_company ? 'الشركة' : (c.coded_by_name || '—'),
+        c.last_visit_date || 'مفيش زيارات',
+        c.days_since == null ? '' : String(c.days_since),
+        c.address || '',
+      ])));
+      const buf = buildSimpleXlsx('عملاء محتاجين زيارة', rows);
+      const name = `عملاء-محتاجين-زيارة-${days}-يوم-${dateKey()}.xlsx`;
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="stale-${dateKey()}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
+    }
+
+    // تنبيه داخلي للمندوبين بعملاء محتاجين زيارة
+    if (p === '/api/admin/stale/notify' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الإشعارات للمشرفين بس' });
+      const b = await readBody(req);
+      const days = Number(b.days) || settings().stale_days || 7;
+      const branch = String(b.branch || '').trim();
+      const list = staleCustomers(days, {
+        branch: branch || null,
+        branches: isSuper(me) ? null : branchesOf(me),
+      });
+      if (!list.length) return send(res, 400, { error: 'مفيش عملاء محتاجين زيارة في الفترة دي' });
+      const names = list.slice(0, 8).map((c) => c.name).join('، ');
+      const a = {
+        id: id('an'),
+        text: `عملاء محتاجين زيارة (${list.length} عميل عدّوا ${days} يوم من غير زيارة${branch ? ' — فرع ' + branch : ''}): ${names}${list.length > 8 ? '…' : ''}`,
+        target_type: branch ? 'area' : 'all',
+        target_id: null,
+        target_name: branch || '',
+        target_label: branch ? 'منطقة: ' + branch : 'كل المندوبين',
+        created_by: me.id, created_by_name: me.name,
+        status: 'active', created_at: now(), seen_by: [],
+      };
+      db.announcements = db.announcements || [];
+      db.announcements.push(a);
+      saveDb();
+      return send(res, 200, { ok: true, count: list.length, announcement: { id: a.id, text: a.text, target_label: a.target_label } });
     }
 
     if (p === '/api/admin/workhours' && req.method === 'GET') {

@@ -37,6 +37,67 @@ async function loadStale(notify) {
 
 $('#stale-days').addEventListener('change', () => loadStale(false));
 if ($('#stale-branch')) $('#stale-branch').addEventListener('change', () => loadStale(false));
+
+function staleParams() {
+  const days = Number($('#stale-days').value) || 7;
+  const branch = $('#stale-branch') ? $('#stale-branch').value : '';
+  return { days, branch };
+}
+
+async function downloadStaleXlsx() {
+  const { days, branch } = staleParams();
+  const tk = localStorage.getItem('rv_admin_token');
+  const url = '/api/admin/stale.xlsx?days=' + days + (branch ? '&branch=' + encodeURIComponent(branch) : '');
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tk } });
+  if (!res.ok) throw new Error('مش قادر أعمل الملف');
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'عملاء-محتاجين-زيارة-' + days + '-يوم' + (branch ? '-' + branch : '') + '.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return { days, branch };
+}
+
+document.addEventListener('click', async (e) => {
+  const xl = e.target.closest && e.target.closest('#stale-xlsx');
+  if (xl) {
+    xl.disabled = true;
+    try { await downloadStaleXlsx(); toast('ملف الإكسل نزل ✓'); }
+    catch (err) { toast(err.message); }
+    finally { xl.disabled = false; }
+    return;
+  }
+  const al = e.target.closest && e.target.closest('#stale-alert');
+  if (al) {
+    const { days, branch } = staleParams();
+    al.disabled = true;
+    try {
+      const r = await api('/api/admin/stale/notify', { method: 'POST', body: { days, branch } });
+      toast(`التنبيه اتبعت لـ${r.count} عميل ✓`);
+    } catch (err) { toast(err.message); }
+    finally { al.disabled = false; }
+    return;
+  }
+  const snd = e.target.closest && e.target.closest('#stale-send');
+  if (snd) {
+    snd.disabled = true;
+    try {
+      const { days, branch } = await downloadStaleXlsx();
+      const sub = encodeURIComponent('عملاء محتاجين زيارة — ' + days + ' يوم' + (branch ? ' — فرع ' + branch : ''));
+      const body = encodeURIComponent(
+        'السلام عليكم،\n\nمرفق ملف إكسل بعملاء محتاجين زيارة (عدّوا ' + days + ' يوم من غير زيارة' +
+        (branch ? ' — فرع ' + branch : '') + ').\n' +
+        'الملف فيه الفرع والمندوب اللي كوّد كل عميل، وتقدر تفلتر بيهم في إكسل.\n\n' +
+        'الملف نزل على جهازك — ارفقه بالإيميل قبل ما تبعته.'
+      );
+      window.location.href = 'mailto:?subject=' + sub + '&body=' + body;
+      toast('الملف نزل — ارفقه بالإيميل اللي اتفتح');
+    } catch (err) { toast(err.message); }
+    finally { snd.disabled = false; }
+  }
+});
 $('#stale-notify').addEventListener('click', async () => {
   if (!window.Notification) return toast('المتصفح ده مش بيدعم الإشعارات');
   const p = await Notification.requestPermission();
