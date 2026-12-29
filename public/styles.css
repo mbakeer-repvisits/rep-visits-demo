@@ -512,7 +512,7 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 }
 .icon-btn:active{transform:scale(.96)}
 .big-back{
-  position:fixed;inset-inline:14px;bottom:14px;z-index:60;
+  position:fixed;inset-inline:14px;bottom:14px;z-index:1400;
   height:56px;border-radius:16px;border:none;
   background:#0e7c66;color:#fff;font-size:17px;font-weight:800;
   display:flex;align-items:center;justify-content:center;gap:8px;
@@ -520,6 +520,8 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 }
 .big-back:active{transform:scale(.99)}
 body.has-big-back .content{padding-bottom:86px}
+body.has-big-back .sheet{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+body.has-big-back .screen-panel .panel-body{padding-bottom:86px}
 
 /* --- اختيار التركيز: بيظهر بس لما الصنف يتحدد والتركيز مش مكتوب --- */
 .tag-size{background:#fff4d6;color:#8a5a00;border:1px solid #f0d089;border-radius:8px;font-size:11px;padding:1px 6px;margin-inline-start:6px;white-space:nowrap}

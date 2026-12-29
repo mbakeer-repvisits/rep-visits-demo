@@ -459,12 +459,34 @@ function addFreeItem(name) {
 }
 
 /* ----------------------------- تحويل النص ----------------------------- */
+/* تحويل تلقائي: بعد ما المندوب يخلص كلام/كتابة، الأصناف بتتحول لوحدها (كتابة أو مايك) */
+let lastParsedText = '';
+let lastSeenText = '';
+let lastChangeAt = 0;
+setInterval(() => {
+  const el = document.getElementById('ord-speech');
+  if (!el) return;
+  const modal = document.getElementById('order-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const text = (el.value || '').trim();
+  if (text !== lastSeenText) {
+    lastSeenText = text;
+    lastChangeAt = Date.now();
+    return;
+  }
+  if (text.length < 3 || text === lastParsedText) return;
+  if (Date.now() - lastChangeAt < 1500) return;
+  const btn = document.getElementById('ord-parse');
+  if (btn && !btn.disabled) btn.click();
+}, 600);
+
 $('#ord-parse').addEventListener('click', async () => {
   const text = $('#ord-speech').value.trim();
   if (!text) return toast('اكتب أو املي الطلب الأول');
   const btn = $('#ord-parse');
   btn.disabled = true;
   try {
+    lastParsedText = text;
     const r = await api('/api/orders/parse', { method: 'POST', body: { text } });
     if (!r.lines.length) return toast('مش قادر أطلع أصناف من الكلام ده');
     let inCat = 0;
