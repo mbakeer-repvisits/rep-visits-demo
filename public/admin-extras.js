@@ -657,10 +657,14 @@ async function loadVisitMap() {
         fillColor: n ? '#12a05e' : '#9aa8a4', fillOpacity: n ? 0.85 : 0.6,
       }).bindTooltip(`${p.name}${p.area ? ' · ' + p.area : ''} — ${n} زيارة`, { direction: 'top' }).addTo(vmapLayer);
     }
-    if (vmapMap && vmapLayer) {
-      const g = vmapLayer.getBounds();
-      if (g && g.isValid && g.isValid()) vmapMap.fitBounds(g.pad(0.25), { maxZoom: 12 });
+    if (vmapMap) {
+      const coords = pts.filter((p) => p.lat != null && p.lng != null).map((p) => [p.lat, p.lng]);
+      if (coords.length) {
+        const bounds = L.latLngBounds(coords);
+        vmapMap.fitBounds(bounds.pad(0.2), { maxZoom: 12 });
+      }
     }
+    window.__vmap = { map: vmapMap, layer: vmapLayer, count: pts.length };
     const tb = document.querySelector('#vm-areas tbody');
     const areas = r.areas || [];
     tb.innerHTML = areas.length ? areas.map((a) => `<tr>
