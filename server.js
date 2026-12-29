@@ -1856,7 +1856,7 @@ const server = http.createServer(async (req, res) => {
       if (i < 0) return send(res, 404, { error: 'الطلب مش موجود' });
       const o = db.orders[i];
       if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
-      if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
+      if (o.status === 'sent' && me.role !== 'admin') return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
       db.orders.splice(i, 1);
       saveDb();
       return send(res, 200, { ok: true });
