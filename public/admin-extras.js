@@ -599,70 +599,25 @@ async function loadAliases() {
   } catch (e) { /* تجاهل */ }
 }
 
-/* تبويب الشركات للمالك بس — بيتشال من أول ما الصفحة تفتح */
-(async function hideOwnerOnlyTab() {
+/* تبويب الشركات للمالك بس — بيتشال أول ما نعرف دور المستخدم */
+let ownerRoleChecked = false;
+async function ensureOwnerOnlyTab() {
+  if (ownerRoleChecked) return;
+  const tk = localStorage.getItem('rv_admin_token');
+  if (!tk) return;
   try {
-    const tk = localStorage.getItem('rv_admin_token');
-    if (!tk) return;
     const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + tk } });
+    if (!res.ok) return;
     const me = await res.json();
-    const role = me && me.user && me.user.role;
-    if (role && role !== 'super') {
+    if (!me || !me.user) return;
+    ownerRoleChecked = true;
+    if (me.user.role !== 'super') {
       const btn = document.querySelector('[data-tab="companies"]');
       if (btn) btn.style.display = 'none';
       const pane = document.getElementById('tab-companies');
       if (pane) pane.classList.add('hidden');
     }
-  } catch (e) { /* لو الجلسة مش جاهزة، الفحص هيحصل تاني مع المستخدمين */ }
-})();
-
-/* ---------------------- خريطة الزيارات في فترة ---------------------- */
-let vmapMap = null;
-let vmapLayer = null;
-
-async function loadVisitMap() {
-  const fromEl = document.querySelector('#vm-from');
-  const toEl = document.querySelector('#vm-to');
-  if (!fromEl || !toEl) return;
-  if (!fromEl.value) {
-    const d = new Date(Date.now() - 29 * 864e5);
-    fromEl.value = d.toISOString().slice(0, 10);
-  }
-  if (!toEl.value) toEl.value = new Date().toISOString().slice(0, 10);
-  const box = document.querySelector('#vmap-map');
-  if (!vmapMap && box && typeof L !== 'undefined') {
-    vmapMap = L.map('vmap-map').setView([30.79, 31.0], 9);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(vmapMap);
-    vmapLayer = L.layerGroup().addTo(vmapMap);
-  }
-  try {
-    const r = await api('/api/admin/visits-map?from=' + fromEl.value + '&to=' + toEl.value);
-    const t = r.totals || {};
-    document.querySelector('#vm-sum').textContent =
-      `${t.visits} زيارة · ${t.clients} عميل اتزار · ${t.clients_without} عميل بدون زيارات في الفترة`;
-    if (vmapMap) { setTimeout(() => vmapMap.invalidateSize(), 80); vmapLayer.clearLayers(); }
-    const pts = (r.points || []).concat((r.extra_points || []));
-    for (const p of pts) {
-      if (p.lat == null || p.lng == null || !vmapLayer) continue;
-      const n = Number(p.visits || 0);
-      L.circleMarker([p.lat, p.lng], {
-        radius: n ? Math.min(24, 7 + Math.sqrt(n) * 6) : 5,
-        color: '#fff', weight: 2,
-        fillColor: n ? '#12a05e' : '#9aa8a4', fillOpacity: n ? 0.85 : 0.6,
-      }).bindTooltip(`${p.name}${p.area ? ' · ' + p.area : ''} — ${n} زيارة`, { direction: 'top' }).addTo(vmapLayer);
-    }
-    const tb = document.querySelector('#vm-areas tbody');
-    const areas = r.areas || [];
-    tb.innerHTML = areas.length ? areas.map((a) => `<tr>
-      <td><b>${esc(a.area)}</b></td>
-      <td class="mono">${a.visits}</td>
-      <td class="mono">${a.clients}</td>
-      <td class="mono">${a.clients_without}</td>
-    </tr>`).join('') : '<tr><td colspan="4" class="empty">مفيش بيانات في الفترة دي</td></tr>';
-  } catch (e) { toast(e.message); }
+  } catch (e) { /* نحاول تاني */ }
 }
-
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('#vm-load');
-  if (b) loadVisitMap();
-});
+setInterval(ensureOwnerOnlyTab, 2000);
+ensureOwnerOnlyTab();
