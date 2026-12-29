@@ -261,11 +261,26 @@
     <!-- ============================ الشركات ============================ -->
     <div id="tab-companies" class="tab-pane hidden">
       <div class="card pad">
-        <p class="section-title">الشركات — عدد المندوبين والإجماليات</p>
+        <p class="section-title">إضافة شركة</p>
+        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
+          <label class="field" style="margin:0">اسم الشركة<input id="co-name" placeholder="مثال: شركة النيل للأدوية"></label>
+          <label class="field" style="margin:0">طريقة الحساب
+            <select id="co-mode">
+              <option value="per_rep">بالمندوب</option>
+              <option value="package">باقة شهرية</option>
+            </select>
+          </label>
+          <label class="field" style="margin:0" id="co-price-wrap">سعر المندوب (ج.م)<input id="co-price" inputmode="decimal" placeholder="250"></label>
+          <button id="co-add" class="btn primary small">إضافة شركة</button>
+        </div>
+        <p class="small muted" style="margin:8px 2px 0" id="co-hint">شركاتك انت — مش شركات الكتالوج. المبلغ بيتحسب من عدد المندوبين اللي تربطهم بكل شركة.</p>
+      </div>
+      <div class="card pad">
+        <p class="section-title">شركاتي</p>
         <p class="small muted" id="co-basis" style="margin:0 2px 10px">—</p>
         <table class="admin-table" id="companies-table">
-          <thead><tr><th>الشركة</th><th>مندوبين</th><th>طريقة الحساب</th><th>السعر (ج.م)</th><th>المبلغ المطلوب</th><th>إجراءات</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+          <thead><tr><th>الشركة / المندوبين</th><th>طريقة الحساب</th><th>السعر (ج.م)</th><th>المبلغ المطلوب</th><th>إجراءات</th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty">مفيش شركات لسه — ابدأ بـ«إضافة شركة» فوق</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -285,6 +300,9 @@
             </select>
           </label>
           <label class="field" style="margin:0">الفرع/الفروع<input id="u-branches" placeholder="طنطا, المحلة"></label>
+          <label class="field" style="margin:0">الشركة
+            <select id="u-company"><option value="">— بدون شركة —</option></select>
+          </label>
           <button id="u-add" class="btn primary small">أضف المستخدم</button>
         </div>
         <p class="small muted" style="margin:8px 2px 0" id="u-hint">—</p>
@@ -292,7 +310,7 @@
       <div class="card pad">
         <p class="section-title">المستخدمين</p>
         <table class="admin-table" id="users-table">
-          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الفرع</th><th>الشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
         </table>
       </div>

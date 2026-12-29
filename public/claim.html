@@ -62,10 +62,8 @@
     <table>
       <thead><tr><th>البيان</th><th>القيمة</th></tr></thead>
       <tbody>
-        <tr><td>عدد الطلبات اللي فيها أصناف الشركة</td><td id="c-orders">—</td></tr>
-        <tr><td>قيمة طلبات الشركة (للعرض فقط — مش أساس المطالبة)</td><td id="c-orders-amount">—</td></tr>
-        <tr><td>عدد سطور الأصناف</td><td id="c-lines">—</td></tr>
-        <tr><td>عدد أصناف الشركة في الكتالوج</td><td id="c-items">—</td></tr>
+        <tr><td>عدد طلبات مندوبين الشركة</td><td id="c-orders">—</td></tr>
+        <tr><td>قيمة طلبات مندوبين الشركة (للعرض فقط — مش أساس المطالبة)</td><td id="c-orders-amount">—</td></tr>
         <tr><td>أساس الحساب</td><td id="c-basis">—</td></tr>
       </tbody>
       <tfoot><tr><td>الإجمالي المطلوب</td><td id="c-total">—</td></tr></tfoot>
@@ -102,8 +100,6 @@ const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionD
     document.getElementById('c-amount').textContent = money(c.due_amount != null ? c.due_amount : c.total_amount);
     document.getElementById('c-orders').textContent = c.orders_count;
     document.getElementById('c-orders-amount').textContent = money(c.orders_amount || 0);
-    document.getElementById('c-lines').textContent = c.lines;
-    document.getElementById('c-items').textContent = c.items_count;
     const bl = c.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
     const basis = bl.mode === 'package'
       ? 'باقة شهرية: ' + money(bl.package)

@@ -559,6 +559,7 @@ function migrate() {
   }
   db.deals = db.deals || [];
   db.suppliers = db.suppliers || [];
+  db.companies = db.companies || [];
   db.codings = db.codings || [];
   db.announcements = db.announcements || [];
   for (const u of db.users || []) {
@@ -2358,61 +2359,111 @@ const server = http.createServer(async (req, res) => {
     /* -------------------- الشركات: عدد المندوبين والإجماليات -------------------- */
     if (p === '/api/companies/summary' && req.method === 'GET') {
       if (!isSuper(me)) return send(res, 403, { error: 'الشاشة دي للمالك بس' });
-      const itemCompany = new Map();
-      for (const it of db.items || []) if (it.supplier_id) itemCompany.set(it.id, it.supplier_id);
-      const rows = (db.suppliers || []).map((sup) => {
-        const reps = new Set();
-        const orders = new Set();
+      const reps = (db.users || []).filter((u) => u.role === 'rep');
+      const rows = (db.companies || []).map((c) => {
+        const mine = reps.filter((u) => u.company_id === c.id);
+        const repIds = new Set(mine.map((u) => u.id));
+        const orders = (db.orders || []).filter((o) => repIds.has(o.rep_id));
         let amount = 0;
-        let lines = 0;
-        for (const o of db.orders || []) {
-          for (const l of o.items || []) {
-            if (itemCompany.get(l.item_id) !== sup.id) continue;
-            reps.add(o.rep_id);
-            orders.add(o.id);
-            amount += Number(l.line_total != null ? l.line_total : (l.price || 0) * (l.qty || 0)) || 0;
-            lines++;
-          }
+        for (const o of orders) for (const l of o.items || []) {
+          amount += Number(l.line_total != null ? l.line_total : (l.price || 0) * (l.qty || 0)) || 0;
         }
-        const billing = sup.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
-        const repsCount = reps.size;
+        const billing = c.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
+        const repsCount = mine.length;
         const due = billing.mode === 'package'
           ? Number(billing.package || 0)
           : repsCount * Number(billing.per_rep || 0);
         return {
-          id: sup.id, name: sup.name,
-          reps_count: repsCount, orders_count: orders.size, lines,
-          items_count: (db.items || []).filter((i) => i.supplier_id === sup.id && i.active !== false).length,
+          id: c.id, name: c.name,
+          reps_count: repsCount,
+          reps: mine.map((u) => ({ id: u.id, name: u.name })),
+          orders_count: orders.length,
           orders_amount: Math.round(amount * 100) / 100,
           billing: { mode: billing.mode, per_rep: Number(billing.per_rep || 0), package: Number(billing.package || 0) },
           due_amount: Math.round(due * 100) / 100,
           total_amount: Math.round(due * 100) / 100,
         };
-      }).sort((a, b) => b.total_amount - a.total_amount || a.name.localeCompare(b.name, 'ar'));
+      }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
       return send(res, 200, {
         companies: rows,
         totals: {
           companies: rows.length,
           amount: Math.round(rows.reduce((s2, r) => s2 + r.total_amount, 0) * 100) / 100,
-          reps: new Set((db.users || []).filter((u) => u.role === 'rep').map((u) => u.id)).size,
+          reps: reps.filter((u) => u.company_id).length,
         },
-        basis: 'إجمالي الطلبات (مجموع قيمة سطور أصناف الشركة في كل الطلبات)',
+        free_reps: reps.filter((u) => !u.company_id || !(db.companies || []).some((c) => c.id === u.company_id))
+          .map((u) => ({ id: u.id, name: u.name })),
+        basis: 'المبلغ = عدد مندوبين الشركة × سعر المندوب، أو سعر الباقة الشهرية',
       });
+    }
+
+    // إضافة شركة من عند المالك
+    if (p === '/api/companies' && req.method === 'POST') {
+      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      if (!name) return send(res, 400, { error: 'اكتب اسم الشركة' });
+      if ((db.companies || []).some((c) => c.name.trim() === name)) return send(res, 400, { error: 'الشركة موجودة بالفعل' });
+      const mode = b.mode === 'package' ? 'package' : 'per_rep';
+      const perRep = Math.max(0, Number(b.per_rep) || 0);
+      const pkg = Math.max(0, Number(b.package) || 0);
+      const c = {
+        id: id('co'), name,
+        billing: { mode, per_rep: Math.round(perRep * 100) / 100, package: Math.round(pkg * 100) / 100 },
+        created_at: now(),
+      };
+      db.companies.push(c);
+      saveDb();
+      return send(res, 200, { company: c });
+    }
+
+    const coM = /^\/api\/companies\/([\w]+)$/.exec(p);
+    if (coM && req.method === 'DELETE') {
+      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      const c = (db.companies || []).find((x) => x.id === coM[1]);
+      if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
+      db.companies = db.companies.filter((x) => x.id !== c.id);
+      for (const u of db.users || []) if (u.company_id === c.id) u.company_id = null;
+      saveDb();
+      return send(res, 200, { ok: true });
     }
 
     // تسعير الشركة: بالمندوب أو باقة شهرية
     const billM = /^\/api\/companies\/([\w]+)\/billing$/.exec(p);
     if (billM && req.method === 'PATCH') {
       if (!isSuper(me)) return send(res, 403, { error: 'التسعير للمالك بس' });
-      const sup = (db.suppliers || []).find((x) => x.id === billM[1]);
-      if (!sup) return send(res, 404, { error: 'الشركة مش موجودة' });
+      const c = (db.companies || []).find((x) => x.id === billM[1]);
+      if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
       const b = await readBody(req);
       const mode = b.mode === 'package' ? 'package' : 'per_rep';
       const perRep = Math.max(0, Number(b.per_rep) || 0);
       const pkg = Math.max(0, Number(b.package) || 0);
-      sup.billing = { mode, per_rep: Math.round(perRep * 100) / 100, package: Math.round(pkg * 100) / 100 };
+      c.billing = { mode, per_rep: Math.round(perRep * 100) / 100, package: Math.round(pkg * 100) / 100 };
       saveDb();
-      return send(res, 200, { billing: sup.billing });
+      return send(res, 200, { billing: c.billing });
+    }
+
+    // ربط / فك ربط مندوب بشركة
+    const coRepM = /^\/api\/companies\/([\w]+)\/reps$/.exec(p);
+    if (coRepM && req.method === 'POST') {
+      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      const c = (db.companies || []).find((x) => x.id === coRepM[1]);
+      if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
+      const b = await readBody(req);
+      const u = (db.users || []).find((x) => x.id === b.rep_id);
+      if (!u || u.role !== 'rep') return send(res, 404, { error: 'المندوب مش موجود' });
+      u.company_id = c.id;
+      saveDb();
+      return send(res, 200, { ok: true, rep: { id: u.id, name: u.name, company_id: u.company_id } });
+    }
+    const coRepDelM = /^\/api\/companies\/([\w]+)\/reps\/([\w]+)$/.exec(p);
+    if (coRepDelM && req.method === 'DELETE') {
+      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      const u = (db.users || []).find((x) => x.id === coRepDelM[2]);
+      if (!u) return send(res, 404, { error: 'المندوب مش موجود' });
+      if (u.company_id === coRepDelM[1]) u.company_id = null;
+      saveDb();
+      return send(res, 200, { ok: true });
     }
 
     /* ------------------------------ المستخدمين ------------------------------ */
@@ -2425,6 +2476,8 @@ const server = http.createServer(async (req, res) => {
           id: u.id, name: u.name, username: u.username, role: u.role,
           role_label: u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مدير' : 'مندوب',
           area: u.area || '', branches: branchesOf(u), active: u.active !== false,
+          company_id: u.company_id || null,
+          company_name: ((db.companies || []).find((c) => c.id === u.company_id) || {}).name || '',
           must_change_password: !!u.must_change_password,
         })),
         branches: [...new Set((db.users || []).flatMap((u) => branchesOf(u)))].sort(),
@@ -2445,8 +2498,11 @@ const server = http.createServer(async (req, res) => {
       let branches = Array.isArray(b.branches) ? b.branches.filter(Boolean) : (b.area ? [b.area] : []);
       if (!isSuper(me)) branches = branchesOf(me).filter((x) => branches.includes(x) || !branches.length);
       if (!isSuper(me) && !branches.length) branches = branchesOf(me);
+      const cid0 = b.company_id ? String(b.company_id) : null;
+      if (cid0 && !(db.companies || []).some((c) => c.id === cid0)) return send(res, 400, { error: 'الشركة مش موجودة' });
       const u = {
         id: id('u'), name, username, password, role,
+        company_id: cid0,
         area: branches[0] || '', branches, active: true,
         must_change_password: !!b.must_change_password,
         created_by: me.id, created_at: now(),
@@ -2476,8 +2532,13 @@ const server = http.createServer(async (req, res) => {
         u.must_change_password = b.must_change !== false;
       }
       if (b.active === true || b.active === false) u.active = b.active;
+      if (b.company_id !== undefined) {
+        const cid = b.company_id ? String(b.company_id) : null;
+        if (cid && !(db.companies || []).some((c) => c.id === cid)) return send(res, 404, { error: 'الشركة مش موجودة' });
+        u.company_id = cid;
+      }
       saveDb();
-      return send(res, 200, { user: { id: u.id, name: u.name, active: u.active !== false } });
+      return send(res, 200, { user: { id: u.id, name: u.name, active: u.active !== false, company_id: u.company_id || null } });
     }
 
     if (um && req.method === 'DELETE') {

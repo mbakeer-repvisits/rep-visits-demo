@@ -191,18 +191,25 @@ $('#s-save').addEventListener('click', async () => {
 });
 
 /* ------------------------------ الشركات ------------------------------ */
+let companiesCache = [];
+
 async function loadCompanies() {
   try {
     const r = await api('/api/companies/summary');
-    $('#co-basis').textContent = 'أساس الحساب: ' + (r.basis || '') +
-      ' · إجمالي كل الشركات: ' + (r.totals && r.totals.amount ? money(r.totals.amount) : '—');
+    companiesCache = r.companies || [];
+    const free = r.free_reps || [];
+    $('#co-basis').textContent = 'عدد شركاتك: ' + (r.totals ? r.totals.companies : 0) +
+      ' · الإجمالي المطلوب: ' + (r.totals && r.totals.amount ? money(r.totals.amount) : '0.00 ج.م') +
+      (free.length ? ' · مندوبين بدون شركة: ' + free.map((u) => u.name).join('، ') : '');
     const tb = $('#companies-table tbody');
-    const list = r.companies || [];
+    const list = companiesCache;
     tb.innerHTML = list.length ? list.map((c) => {
       const b = c.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
+      const reps = c.reps || [];
       return `<tr>
-        <td><b>${esc(c.name)}</b><div class="small muted">${c.items_count} صنف · ${c.orders_count} طلب</div></td>
-        <td class="mono">${c.reps_count}</td>
+        <td><b>${esc(c.name)}</b>
+          <div class="small muted" style="margin-top:4px">${reps.length ? reps.map((u) => esc(u.name)).join(' · ') : 'مفيش مندوبين'}</div>
+        </td>
         <td>
           <select data-bmode="${c.id}" style="font-family:inherit;font-size:12.5px;padding:6px;border-radius:9px;border:1px solid var(--line)">
             <option value="per_rep" ${b.mode === 'per_rep' ? 'selected' : ''}>بالمندوب</option>
@@ -212,18 +219,48 @@ async function loadCompanies() {
         <td>
           <input data-bprice="${c.id}" value="${b.mode === 'package' ? b.package : b.per_rep}" inputmode="decimal"
                  style="width:90px;font-family:inherit;font-size:12.5px;padding:6px;border-radius:9px;border:1px solid var(--line);text-align:center">
+          <div class="small muted" style="margin-top:3px">${b.mode === 'package' ? 'سعر الباقة' : '× ' + c.reps_count + ' مندوب'}</div>
         </td>
         <td class="mono"><b>${money(c.due_amount)}</b></td>
         <td>
           <button class="btn ghost small" data-bsave="${c.id}">حفظ</button>
           <button class="btn primary small" data-claim="${c.id}">مطالبة</button>
+          <button class="btn ghost small" data-crep="${c.id}">ضيف مندوب</button>
+          <button class="btn ghost small" data-cdel="${c.id}">حذف</button>
         </td>
       </tr>`;
-    }).join('') : '<tr><td colspan="6" class="empty">مفيش شركات</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">مفيش شركات لسه — ابدأ بـ«إضافة شركة» فوق</td></tr>';
   } catch (e) { toast(e.message); }
 }
 
+// سعر المندوب / سعر الباقة حسب الطريقة
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'co-mode') {
+    const wrap = document.getElementById('co-price-wrap');
+    if (wrap) wrap.firstChild.textContent = e.target.value === 'package' ? 'سعر الباقة (ج.م)' : 'سعر المندوب (ج.م)';
+  }
+});
+
 document.addEventListener('click', async (e) => {
+  const add = e.target.closest && e.target.closest('#co-add');
+  if (add) {
+    const name = ($('#co-name').value || '').trim();
+    const mode = $('#co-mode').value;
+    const price = ($('#co-price').value || '').trim();
+    if (!name) return toast('اكتب اسم الشركة');
+    const body = mode === 'package'
+      ? { name, mode, package: price || 0, per_rep: 0 }
+      : { name, mode, per_rep: price || 0, package: 0 };
+    add.disabled = true;
+    try {
+      await api('/api/companies', { method: 'POST', body });
+      $('#co-name').value = ''; $('#co-price').value = '';
+      toast('الشركة اتضافت ✓');
+      await loadCompanies();
+    } catch (err) { toast(err.message); }
+    finally { add.disabled = false; }
+    return;
+  }
   const save = e.target.closest && e.target.closest('[data-bsave]');
   if (save) {
     const id = save.dataset.bsave;
@@ -234,9 +271,30 @@ document.addEventListener('click', async (e) => {
     catch (err) { toast(err.message); }
     return;
   }
-  const b = e.target.closest && e.target.closest('[data-claim]');
-  if (!b) return;
-  window.open('/claim.html?company=' + encodeURIComponent(b.dataset.claim), '_blank');
+  const claim = e.target.closest && e.target.closest('[data-claim]');
+  if (claim) { window.open('/claim.html?company=' + encodeURIComponent(claim.dataset.claim), '_blank'); return; }
+  const repBtn = e.target.closest && e.target.closest('[data-crep]');
+  if (repBtn) {
+    const id = repBtn.dataset.crep;
+    const r = await api('/api/users').catch(() => ({ users: [] }));
+    const linked = new Set(((companiesCache.find((c) => c.id === id) || {}).reps || []).map((u) => u.id));
+    const avail = (r.users || []).filter((u) => u.role === 'rep' && !linked.has(u.id));
+    if (!avail.length) return toast('كل المندوبين مربوطين بالفعل');
+    const pick = prompt('اسم أو رقم المندوب من القايمة:\n' + avail.map((u, i) => (i + 1) + ') ' + u.name).join('\n'));
+    if (pick == null) return;
+    const idx = Number(String(pick).trim()) - 1;
+    const u = avail[idx];
+    if (!u) return toast('اختيار غير صحيح');
+    try { await api('/api/companies/' + id + '/reps', { method: 'POST', body: { rep_id: u.id } }); toast('المندوب اتربط ✓'); await loadCompanies(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+  const del = e.target.closest && e.target.closest('[data-cdel]');
+  if (del) {
+    if (!confirm('تحذف الشركة؟ المندوبين هيبقوا بدون شركة.')) return;
+    try { await api('/api/companies/' + del.dataset.cdel, { method: 'DELETE' }); toast('الشركة اتحذفت'); await loadCompanies(); }
+    catch (err) { toast(err.message); }
+  }
 });
 
 /* ------------------------------ المستخدمين ------------------------------ */
@@ -256,6 +314,17 @@ async function loadUsers() {
     $('#u-hint').textContent = (r.me && r.me.role === 'super')
       ? 'انت مدير عام: تقدر تعمل مدراء وتربطهم بفروع، وتعدّل باسورداتهم وتعطّلهم.'
       : 'انت مدير: تقدر تعمل مندوبين في فرعك (' + ((r.me && r.me.branches) || []).join(', ') + ') وتغيّر باسوردهم وتعطّلهم.';
+    // قايمة الشركات في خانة «الشركة»
+    const sel = $('#u-company');
+    if (sel) {
+      const prev = sel.value;
+      const cos = await api('/api/companies/summary').catch(() => ({ companies: [] }));
+      const opts = ['<option value="">— بدون شركة —</option>'].concat(
+        (cos.companies || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`)
+      );
+      sel.innerHTML = opts.join('');
+      if (prev) sel.value = prev;
+    }
     const tb = $('#users-table tbody');
     const list = r.users || [];
     tb.innerHTML = list.length ? list.map((u) => `<tr>
@@ -263,6 +332,7 @@ async function loadUsers() {
         <td class="mono" style="direction:ltr">${esc(u.username)}</td>
         <td>${esc(u.role_label)}</td>
         <td class="muted">${esc((u.branches || []).join(', ') || '—')}</td>
+        <td class="muted">${u.role === 'rep' ? esc(u.company_name || '— بدون شركة —') : '—'}</td>
         <td>${u.active ? '<span class="chip sent">نشط</span>' : '<span class="chip review">موقوف</span>'}${u.must_change_password ? ' <span class="tag wait">يغيّر الباسورد</span>' : ''}</td>
         <td class="row-actions">
           <button class="btn ghost small" data-upw="${u.id}">باسورد</button>
@@ -270,7 +340,7 @@ async function loadUsers() {
             ? `<button class="btn ghost small" data-udis="${u.id}">تعطيل</button>`
             : `<button class="btn ghost small" data-uen="${u.id}">تفعيل</button>`)}
         </td>
-      </tr>`).join('') : '<tr><td colspan="6" class="empty">مفيش مستخدمين</td></tr>';
+      </tr>`).join('') : '<tr><td colspan="7" class="empty">مفيش مستخدمين</td></tr>';
   } catch (e) { toast(e.message); }
 }
 
@@ -283,6 +353,7 @@ document.addEventListener('click', async (e) => {
       password: ($('#u-password').value || '').trim(),
       role: $('#u-role').value,
       branches: ($('#u-branches').value || '').split(',').map((x) => x.trim()).filter(Boolean),
+      company_id: ($('#u-company') && $('#u-company').value) || null,
     };
     if (!body.name || !body.username || body.password.length < 4) return toast('كمّل الاسم واسم الدخول وكلمة مرور ٤ حروف');
     add.disabled = true;
