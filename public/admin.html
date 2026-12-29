@@ -67,6 +67,9 @@
     <button data-tab="catalog">الكتالوج</button>
     <button data-tab="companies" id="tab-btn-companies">الشركات</button>
     <button data-tab="users">المستخدمين</button>
+    <button data-tab="lost">أسباب ضياع الطلبات</button>
+    <button data-tab="locreq">تعديل المواقع</button>
+    <button data-tab="classes">تصنيف العملاء</button>
     <button data-tab="announce">إشعارات الفرع</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
@@ -387,6 +390,57 @@
     </div>
 
     <!-- ============================ الإعدادات ============================ -->
+    <!-- ======================= أسباب ضياع الطلبات ======================= -->
+    <div id="tab-lost" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title" style="margin:0 2px 10px">أسباب ضياع الطلبات</p>
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
+          <select id="lost-days" class="mini-select">
+            <option value="7">آخر أسبوع</option>
+            <option value="30" selected>آخر شهر</option>
+            <option value="90">آخر 3 شهور</option>
+          </select>
+          <select id="lost-branch" class="mini-select" style="min-width:130px"><option value="">كل الفروع</option></select>
+          <select id="lost-company" class="mini-select" style="min-width:150px"><option value="">كل الشركات</option></select>
+        </div>
+        <p class="tiny muted" id="lost-sum" style="text-align:center;margin:10px 0 6px">—</p>
+        <ul id="lost-reasons" class="stale-list"></ul>
+        <p class="section-title" style="margin:14px 2px 6px">بالفرع</p>
+        <ul id="lost-branches" class="stale-list"></ul>
+        <p class="section-title" style="margin:14px 2px 6px">بالشركة</p>
+        <ul id="lost-companies" class="stale-list"></ul>
+        <p class="section-title" style="margin:14px 2px 6px">آخر زيارات من غير طلب</p>
+        <ul id="lost-recent" class="stale-list"></ul>
+      </div>
+    </div>
+
+    <!-- ======================= طلبات تعديل المواقع ======================= -->
+    <div id="tab-locreq" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title" style="margin:0 2px 10px">طلبات تعديل موقع العملاء</p>
+        <p class="tiny muted" id="locreq-sum" style="margin:0 2px 10px">—</p>
+        <ul id="locreq-list" class="stale-list"></ul>
+      </div>
+    </div>
+
+    <!-- ======================= تصنيف العملاء A/B/C ======================= -->
+    <div id="tab-classes" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title" style="margin:0 2px 10px">تصنيف العملاء وأهداف الزيارات الشهرية</p>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
+          <label class="tiny muted">هدف A <input id="cls-tA" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
+          <label class="tiny muted">هدف B <input id="cls-tB" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
+          <label class="tiny muted">هدف C <input id="cls-tC" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
+          <button id="cls-save-targets" class="btn ghost small">حفظ الأهداف</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0">
+          <select id="cls-branch" class="mini-select" style="min-width:140px"><option value="">كل الفروع</option></select>
+        </div>
+        <p class="tiny muted" id="cls-sum" style="text-align:center;margin:0 0 8px">—</p>
+        <ul id="cls-list" class="stale-list"></ul>
+      </div>
+    </div>
+
     <div id="tab-settings" class="tab-pane hidden">
       <div class="card pad">
         <p class="section-title">إعدادات الشركة</p>
@@ -500,6 +554,9 @@ function switchTab(tab) {
   if (tab === 'catalog') { loadCatalog(); loadAliases(); }
   if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
   if (tab === 'vmap' && typeof loadVisitMap === 'function') loadVisitMap();
+  if (tab === 'lost' && typeof loadLostReasons === 'function') loadLostReasons();
+  if (tab === 'locreq' && typeof loadLocRequests === 'function') loadLocRequests();
+  if (tab === 'classes' && typeof loadClasses === 'function') loadClasses();
 }
 
 function init() {

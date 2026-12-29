@@ -61,7 +61,13 @@ async function api(path, opts = {}) {
     }
   }
   if (res.status === 401) { sessionLost(); throw new Error('انتهت الجلسة — شغلك محفوظ، سجل دخول تاني'); }
-  if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+  if (!res.ok) {
+    const err = new Error(data.error || 'حصل خطأ');
+    err.code = data.code || null;
+    err.data = data;
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -313,13 +319,16 @@ function renderPharmacies() {
   const list = $('#ph-list');
   const items = usable.map((p) => {
     const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= 100;
+    const clsBadge = `<span style="display:inline-block;font-size:10px;font-weight:800;background:#eef6f3;color:#1f6f5c;border:1px solid #cfe6df;border-radius:7px;padding:1px 6px;margin-inline-start:5px">${escapeHtml(p.class || 'C')}</span>`;
+    const overdueBadge = p.overdue && p.status === 'approved'
+      ? '<span class="badge-wait">عدّى ميعاده</span>' : '';
     return `<li data-id="${p.id}">
       <div class="ph-avatar">${phIconSvg()}</div>
       <div class="ph-main">
-        <div class="ph-name">${escapeHtml(p.name)}${near ? '<span class="badge-near">قريب</span>' : ''}${
+        <div class="ph-name">${escapeHtml(p.name)}${clsBadge}${near ? '<span class="badge-near">قريب</span>' : ''}${overdueBadge}${
           p.status === 'pending' ? '<span class="badge-wait">بانتظار الاعتماد</span>' : ''
         }</div>
-        <div class="ph-sub">${escapeHtml(p.address || 'طنطا')}</div>
+        <div class="ph-sub">${escapeHtml(p.address || 'طنطا')}${p.class_target ? ' · ' + (p.visits_month || 0) + '/' + p.class_target + ' زيارة الشهر' : ''}</div>
       </div>
       <div class="ph-side">
         <div class="ph-dist ${p.distance_m > 1000 ? 'far' : ''}">${fmtDist(p.distance_m)}</div>
@@ -329,6 +338,9 @@ function renderPharmacies() {
   });
   list.innerHTML = items.join('') || '<li class="empty">مفيش عملاء قريبة</li>';
   $('#ph-count').textContent = String(usable.length);
+  const od = state.pharmacies.filter((p) => p.overdue && p.status === 'approved').length;
+  const bar = $('#ph-overdue-bar');
+  if (bar) bar.textContent = od ? `${od} عميل عدّى ميعاد زيارته الشهر ده` : '';
 
   // الضغط على عميل يفتح تسجيل زيارة عليها
   list.querySelectorAll('li[data-id]').forEach((li) => {
@@ -539,6 +551,7 @@ async function openVisitModal(preselectId) {
   state.visitPhoto = null;
   $('#visit-photo-preview').classList.add('hidden');
   $('#visit-note').value = '';
+  if ($('#visit-reason')) $('#visit-reason').value = '';
   if (typeof resetDeals === 'function') resetDeals();
   $('#visit-loc-text').textContent = 'جاري تحديد الموقع…';
   $('#visit-modal').classList.remove('hidden');
@@ -624,6 +637,8 @@ $('#coding-save').addEventListener('click', async () => {
 });
 
 $('#visit-save').addEventListener('click', async () => {
+  const reason = $('#visit-reason') ? $('#visit-reason').value : '';
+  if (!reason) return toast('اختار سبب عدم الطلب الأول');
   const btn = $('#visit-save');
   btn.disabled = true;
   try {
@@ -637,6 +652,8 @@ $('#visit-save').addEventListener('click', async () => {
         photo: state.visitPhoto,
         note: $('#visit-note').value,
         source: 'manual',
+        no_order_reason: reason,
+        no_order_note: reason === 'other' ? $('#visit-note').value.trim() : '',
       },
     });
     if (typeof flushDeals === 'function') await flushDeals(saved.visit.id, saved.visit.pharmacy_id);
@@ -645,6 +662,36 @@ $('#visit-save').addEventListener('click', async () => {
     await loadShiftState();
     if (state.shift && state.shift.active && state.watchId == null) startTracking();
     await Promise.all([loadVisits(), loadPharmacies()]);
+  } catch (e) {
+    if (e.code === 'out_of_range') openLocModal(e.data);
+    else toast(e.message);
+  } finally { btn.disabled = false; }
+});
+
+/* --------------------- بره نطاق العميل: طلب تعديل موقع --------------------- */
+let locCtx = null;
+function openLocModal(data) {
+  if (!data) return;
+  locCtx = data;
+  const d = data.distance_m == null ? '' : data.distance_m + ' متر';
+  $('#loc-warn').textContent = (data.pharmacy ? data.pharmacy.name + ' — ' : '') +
+    'المسافة بينك وبين العميل ' + d + '، والنطاق المسموح ' + (data.geofence_m || 100) + ' متر.';
+  $('#loc-note').value = '';
+  $('#loc-modal').classList.remove('hidden');
+}
+
+$('#loc-request').addEventListener('click', async () => {
+  if (!locCtx || !locCtx.pharmacy) return toast('مفيش عميل محدد');
+  const btn = $('#loc-request');
+  btn.disabled = true;
+  try {
+    const p = await ensurePosition(false);
+    await api('/api/location-requests', {
+      method: 'POST',
+      body: { pharmacy_id: locCtx.pharmacy.id, lat: p.lat, lng: p.lng, note: $('#loc-note').value.trim() },
+    });
+    closeModal('loc-modal');
+    toast('الطلب اتبعت للمدير — مستني موافقته على تعديل الموقع');
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
 });

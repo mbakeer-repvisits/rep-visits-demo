@@ -54,7 +54,20 @@ const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const GEOFENCE_M = 100; // نصف قطر الدايرة بالمتر
-const DEFAULT_SETTINGS = { company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7 };
+const DEFAULT_SETTINGS = {
+  company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7,
+  class_targets: { A: 4, B: 2, C: 1 }, // زيارات العميل في الشهر لكل تصنيف
+};
+
+// أسباب عدم الطلب في الزيارة
+const NO_ORDER_REASONS = [
+  { code: 'competitor', label: 'منافس' },
+  { code: 'price', label: 'سعر' },
+  { code: 'stock', label: 'مخزون' },
+  { code: 'no_need', label: 'العميل مش محتاج' },
+  { code: 'other', label: 'سبب تاني' },
+];
+const reasonLabel = (code) => (NO_ORDER_REASONS.find((r) => r.code === code) || {}).label || '';
 
 fs.mkdirSync(PHOTO_DIR, { recursive: true });
 
@@ -563,6 +576,7 @@ function migrate() {
   db.deals = db.deals || [];
   db.suppliers = db.suppliers || [];
   db.companies = db.companies || [];
+  db.location_requests = db.location_requests || [];
   for (const u of db.users || []) {
     const shouldOwn = String(u.username || '').toLowerCase() === OWNER_USERNAME;
     if (!!u.owner !== shouldOwn) u.owner = shouldOwn;
@@ -761,7 +775,7 @@ function evaluateGeofence(repId, pos, allowCreate = true) {
   return { nearest, distance_m: best, suggestion: s };
 }
 
-function addVisit(repId, { pharmacy, lat, lng, photo, note, source }) {
+function addVisit(repId, { pharmacy, lat, lng, photo, note, source, no_order_reason, no_order_note }) {
   // الشيفت بيبدأ لوحده أول زيارة في اليوم
   const sh = shiftOf(repId);
   if (!sh.active) {
@@ -782,6 +796,8 @@ function addVisit(repId, { pharmacy, lat, lng, photo, note, source }) {
     photo: photo || null,
     note: note || '',
     source: source || 'manual',
+    no_order_reason: no_order_reason || null,
+    no_order_note: no_order_note || null,
     created_at: now(),
   };
   db.visits.push(v);
@@ -1157,6 +1173,7 @@ function staleCustomers(days, opts) {
         last_rep: last ? (db.users.find((u) => u.id === last.rep_id) || {}).name || '—' : '—',
         days_since: daysSince,
         deals_count: dealsCount,
+        ...classStatus(p),
       };
     })
     .filter((x) => x.last_visit_at == null || new Date(x.last_visit_at).getTime() < cutoff)
@@ -1164,6 +1181,52 @@ function staleCustomers(days, opts) {
     .filter((x) => !o.branches || o.branches.length === 0
       || o.branches.includes(x.coded_by_branch) || o.branches.includes(x.area))
     .sort((a, b) => (b.days_since == null ? 9999 : b.days_since) - (a.days_since == null ? 9999 : a.days_since));
+}
+
+/* ------------------- تصنيف العملاء A/B/C وهدف الزيارات ------------------- */
+function classTargets() {
+  const t = (settings().class_targets) || {};
+  return {
+    A: Number(t.A) > 0 ? Number(t.A) : 4,
+    B: Number(t.B) > 0 ? Number(t.B) : 2,
+    C: Number(t.C) > 0 ? Number(t.C) : 1,
+  };
+}
+function classOf(ph) {
+  return ph && (ph.class === 'A' || ph.class === 'B' || ph.class === 'C') ? ph.class : 'C';
+}
+function monthKey(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit' }).format(d);
+}
+// حالة العميل حسب تصنيفه: كام زيارة الشهر ده، وكام باقي، وهل عدّى الميعاد
+function classStatus(ph) {
+  const cls = classOf(ph);
+  const target = classTargets()[cls];
+  const intervalDays = Math.max(1, Math.round(30 / target));
+  const visits = db.visits.filter((v) => v.pharmacy_id === ph.id);
+  const mk = monthKey();
+  const thisMonth = visits.filter((v) => monthKey(new Date(v.created_at)) === mk).length;
+  const last = visits.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
+  const daysSince = last ? Math.floor((Date.now() - new Date(last.created_at).getTime()) / 86400000) : null;
+  const overdue = daysSince == null ? true : daysSince >= intervalDays;
+  return {
+    class: cls, class_target: target, interval_days: intervalDays,
+    visits_month: thisMonth, remaining: Math.max(0, target - thisMonth),
+    days_since: daysSince, overdue,
+  };
+}
+
+/* ------------------- طلبات تعديل موقع العميل (موافقة المدير) ------------------- */
+function publicLocRequest(r) {
+  return {
+    id: r.id, pharmacy_id: r.pharmacy_id, pharmacy_name: r.pharmacy_name,
+    rep_id: r.rep_id, rep_name: r.rep_name,
+    lat: r.lat, lng: r.lng, old_lat: r.old_lat, old_lng: r.old_lng,
+    moved_m: r.moved_m == null ? null : r.moved_m,
+    note: r.note || '', status: r.status,
+    created_at: r.created_at, date: dateKey(new Date(r.created_at)), time: timeLabel(r.created_at),
+    decided_at: r.decided_at || null, decided_by: r.decided_by || '',
+  };
 }
 
 /* ----------------------------- تصدير Excel ----------------------------- */
@@ -1520,7 +1583,13 @@ const server = http.createServer(async (req, res) => {
       // حالة التكويد لكل صيدلية (المندوب نفسه أو من الشركة)
       list = list.map((x) => {
         const ci = codingInfo(x.id, me.id);
-        return { ...x, coded: ci.coded, coded_by_me: ci.mine, coded_by_company: ci.by_company };
+        const cs = classStatus(x);
+        return {
+          ...x, coded: ci.coded, coded_by_me: ci.mine, coded_by_company: ci.by_company,
+          class: cs.class, class_target: cs.class_target, visits_month: cs.visits_month,
+          remaining: cs.remaining, interval_days: cs.interval_days, overdue: cs.overdue,
+          days_since: cs.days_since,
+        };
       });
       return send(res, 200, { pharmacies: list, geofence_m: GEOFENCE_M });
     }
@@ -1588,7 +1657,28 @@ const server = http.createServer(async (req, res) => {
           pharmacy: { id: ph.id, name: ph.name },
         });
       }
-      const v = addVisit(me.id, { pharmacy: ph, lat, lng, photo: savePhoto(b.photo, 'v'), note: b.note, source: b.source });
+      // شرط الموقع: الزيارة متتسجلش من بره نطاق العميل
+      if (ph) {
+        const dist = distanceM({ lat, lng }, ph);
+        if (dist > GEOFENCE_M) {
+          return send(res, 409, {
+            error: 'انت بعيد عن العميل ' + dist + ' متر — مينفعش تسجل زيارة من بره النطاق (' + GEOFENCE_M + ' متر)',
+            code: 'out_of_range',
+            distance_m: dist,
+            geofence_m: GEOFENCE_M,
+            pharmacy: { id: ph.id, name: ph.name, lat: ph.lat, lng: ph.lng },
+          });
+        }
+      }
+      // سبب عدم الطلب (اختياري، لكن لو اتبعت لازم يكون من القايمة)
+      const reasonCode = String(b.no_order_reason || '').trim();
+      if (reasonCode && !NO_ORDER_REASONS.some((r) => r.code === reasonCode)) {
+        return send(res, 400, { error: 'سبب عدم الطلب مش معروف' });
+      }
+      const v = addVisit(me.id, {
+        pharmacy: ph, lat, lng, photo: savePhoto(b.photo, 'v'), note: b.note, source: b.source,
+        no_order_reason: reasonCode || null, no_order_note: String(b.no_order_note || '').trim() || null,
+      });
       if (b.suggestion_id) {
         const s = db.suggestions.find((x) => x.id === b.suggestion_id);
         if (s) { s.status = 'confirmed'; saveDb(); }
@@ -1638,6 +1728,74 @@ const server = http.createServer(async (req, res) => {
       c.cancelled_at = now();
       saveDb();
       return send(res, 200, { ok: true });
+    }
+
+    /* -------------------- طلبات تعديل موقع العميل -------------------- */
+    if (p === '/api/location-requests' && req.method === 'GET') {
+      let list = (db.location_requests || []).slice();
+      if (!isAdmin(me)) {
+        list = list.filter((r) => r.rep_id === me.id);
+      } else if (!isSuper(me)) {
+        const mineBranches = branchesOf(me);
+        list = list.filter((r) => {
+          const ph = db.pharmacies.find((x) => x.id === r.pharmacy_id);
+          const rep = (db.users || []).find((u) => u.id === r.rep_id);
+          return (ph && mineBranches.includes(ph.area)) || (rep && sameBranch(me, rep));
+        });
+      }
+      const st = String(q.get('status') || '').trim();
+      if (st) list = list.filter((r) => r.status === st);
+      list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return send(res, 200, {
+        requests: list.map(publicLocRequest),
+        count: list.length,
+        pending: (db.location_requests || []).filter((r) => r.status === 'pending').length,
+      });
+    }
+
+    if (p === '/api/location-requests' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 400, { error: 'اختار العميل الأول' });
+      const lat = parseFloat(b.lat);
+      const lng = parseFloat(b.lng);
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'الموقع مش متاح، فعّل GPS وحاول تاني' });
+      const dup = (db.location_requests || []).find(
+        (r) => r.pharmacy_id === ph.id && r.rep_id === me.id && r.status === 'pending'
+      );
+      if (dup) return send(res, 409, { error: 'فيه طلب تعديل للعميل ده مرفوع ومستني موافقة المدير', code: 'duplicate' });
+      const r = {
+        id: id('lr'), pharmacy_id: ph.id, pharmacy_name: ph.name,
+        rep_id: me.id, rep_name: me.name,
+        old_lat: ph.lat, old_lng: ph.lng, lat, lng,
+        moved_m: distanceM({ lat, lng }, ph),
+        note: String(b.note || '').trim(),
+        status: 'pending', created_at: now(),
+      };
+      db.location_requests.push(r);
+      saveDb();
+      return send(res, 200, { request: publicLocRequest(r) });
+    }
+
+    const lrM = /^\/api\/location-requests\/([\w]+)\/(approve|reject)$/.exec(p);
+    if (lrM && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الموافقة على تعديل الموقع للمشرفين بس' });
+      const r = (db.location_requests || []).find((x) => x.id === lrM[1]);
+      if (!r) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (r.status !== 'pending') return send(res, 409, { error: 'الطلب ده اتحسم قبل كده' });
+      if (lrM[2] === 'reject') {
+        r.status = 'rejected'; r.decided_at = now(); r.decided_by = me.name;
+        saveDb();
+        return send(res, 200, { ok: true, status: 'rejected' });
+      }
+      const ph = db.pharmacies.find((x) => x.id === r.pharmacy_id);
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
+      ph.location_history = (ph.location_history || []).concat([{ lat: ph.lat, lng: ph.lng, at: now(), by: me.name }]);
+      ph.lat = r.lat; ph.lng = r.lng;
+      ph.location_updated_at = now(); ph.location_updated_by = me.name;
+      r.status = 'approved'; r.decided_at = now(); r.decided_by = me.name;
+      saveDb();
+      return send(res, 200, { ok: true, status: 'approved', pharmacy: { id: ph.id, name: ph.name, lat: ph.lat, lng: ph.lng } });
     }
 
     /* -------------------------------- الشيفت ------------------------------- */
@@ -2291,6 +2449,142 @@ const server = http.createServer(async (req, res) => {
       db.announcements.push(a);
       saveDb();
       return send(res, 200, { ok: true, count: list.length, announcement: { id: a.id, text: a.text, target_label: a.target_label } });
+    }
+
+    /* ------------------- تصنيف العملاء A/B/C + أهداف الزيارات ------------------- */
+    if (p === '/api/admin/classes' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const branch = String(q.get('branch') || '').trim();
+      const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
+      const rows = db.pharmacies
+        .filter((x) => x.status === 'approved')
+        .map((ph) => {
+          const codings = (db.codings || [])
+            .filter((c) => c.pharmacy_id === ph.id && c.status !== 'cancelled')
+            .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+          const firstCoding = codings[0] || null;
+          const ownerId = firstCoding && firstCoding.rep_id ? firstCoding.rep_id : ph.created_by;
+          const owner = (db.users || []).find((u) => u.id === ownerId) || null;
+          const coderBranch = owner ? (branchesOf(owner)[0] || ph.area || '—')
+            : (firstCoding && firstCoding.by_company ? 'الشركة' : (ph.area || '—'));
+          const cs = classStatus(ph);
+          return {
+            id: ph.id, name: ph.name, area: ph.area || 'غير محددة',
+            coded_by_name: firstCoding ? (firstCoding.rep_name || (owner ? owner.name : '—')) : (owner ? owner.name : '—'),
+            coded_by_branch: coderBranch,
+            ...cs,
+          };
+        })
+        .filter((x) => !branch || x.coded_by_branch === branch)
+        .filter((x) => isSuper(me) || branchesOf(me).length === 0
+          || branchesOf(me).includes(x.coded_by_branch) || branchesOf(me).includes(x.area))
+        .sort((a, b) => (a.class === b.class ? (b.days_since == null ? 9999 : b.days_since) - (a.days_since == null ? 9999 : a.days_since) : a.class.localeCompare(b.class)));
+      return send(res, 200, {
+        branch, branches, targets: classTargets(), count: rows.length, customers: rows,
+        summary: {
+          A: rows.filter((r) => r.class === 'A').length,
+          B: rows.filter((r) => r.class === 'B').length,
+          C: rows.filter((r) => r.class === 'C').length,
+          overdue: rows.filter((r) => r.overdue).length,
+        },
+      });
+    }
+
+    if (p === '/api/admin/classes' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل التصنيف للمشرفين بس' });
+      const b = await readBody(req);
+      // تعديل أهداف التصنيفات
+      if (b.targets && typeof b.targets === 'object') {
+        const st = settings();
+        const t = { A: Number(b.targets.A), B: Number(b.targets.B), C: Number(b.targets.C) };
+        for (const k of ['A', 'B', 'C']) {
+          if (!isFinite(t[k]) || t[k] < 1 || t[k] > 31) return send(res, 400, { error: 'هدف الزيارات لازم يكون من 1 لـ31 في الشهر' });
+        }
+        st.class_targets = t;
+        saveDb();
+        return send(res, 200, { ok: true, targets: t });
+      }
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
+      const cls = String(b.class || '').trim().toUpperCase();
+      if (!['A', 'B', 'C'].includes(cls)) return send(res, 400, { error: 'التصنيف لازم يكون A أو B أو C' });
+      ph.class = cls;
+      ph.class_updated_at = now();
+      ph.class_updated_by = me.name;
+      saveDb();
+      return send(res, 200, { ok: true, pharmacy: { id: ph.id, name: ph.name, class: cls }, status: classStatus(ph) });
+    }
+
+    /* ------------------- تقرير أسباب عدم الطلب ------------------- */
+    if (p === '/api/admin/lost-reasons' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'التقرير ده للمشرفين بس' });
+      const days = Number(q.get('days')) || 30;
+      const branch = String(q.get('branch') || '').trim();
+      const companyId = String(q.get('company') || '').trim();
+      const since = Date.now() - days * 86400000;
+      const reps = (db.users || []).filter((u) => u.role === 'rep');
+      const repOf = (rid) => reps.find((u) => u.id === rid) || null;
+      const inScope = (rid) => {
+        const u = repOf(rid);
+        if (!u) return false;
+        if (companyId && u.company_id !== companyId) return false;
+        if (!isSuper(me) && !sameBranch(me, u)) return false;
+        return true;
+      };
+      let visits = db.visits.filter((v) => new Date(v.created_at).getTime() >= since && inScope(v.rep_id));
+      if (branch) visits = visits.filter((v) => { const u = repOf(v.rep_id); return u && branchesOf(u).includes(branch); });
+      const hasOrder = (vid) => (db.orders || []).some((o) => o.visit_id === vid);
+      const noOrder = visits.filter((v) => !hasOrder(v.id));
+      const total = noOrder.length;
+      const reasons = NO_ORDER_REASONS.map((r) => {
+        const c = noOrder.filter((v) => v.no_order_reason === r.code).length;
+        return { code: r.code, label: r.label, count: c, pct: total ? Math.round((c / total) * 100) : 0 };
+      }).sort((a, b) => b.count - a.count);
+      const unlabeled = noOrder.filter((v) => !v.no_order_reason).length;
+      const groupBy = (keyFn) => {
+        const map = new Map();
+        for (const v of noOrder) {
+          const k = keyFn(v) || '—';
+          if (!map.has(k)) map.set(k, { key: k, total: 0, counts: {} });
+          const g = map.get(k);
+          g.total++;
+          if (v.no_order_reason) g.counts[v.no_order_reason] = (g.counts[v.no_order_reason] || 0) + 1;
+        }
+        return [...map.values()]
+          .map((g) => {
+            const top = Object.entries(g.counts).sort((a, b) => b[1] - a[1])[0] || null;
+            return { key: g.key, total: g.total, top_reason: top ? reasonLabel(top[0]) : 'من غير سبب', top_count: top ? top[1] : 0 };
+          })
+          .sort((a, b) => b.total - a.total);
+      };
+      const byBranch = groupBy((v) => { const u = repOf(v.rep_id); return u ? (branchesOf(u)[0] || '—') : '—'; });
+      const byCompany = groupBy((v) => {
+        const u = repOf(v.rep_id);
+        const co = u && u.company_id ? (db.companies || []).find((c) => c.id === u.company_id) : null;
+        return co ? co.name : 'من غير شركة';
+      });
+      const recent = noOrder
+        .slice()
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 25)
+        .map((v) => ({
+          id: v.id, pharmacy_name: v.pharmacy_name,
+          rep_name: (db.users.find((u) => u.id === v.rep_id) || {}).name || '—',
+          reason: reasonLabel(v.no_order_reason) || 'من غير سبب',
+          reason_code: v.no_order_reason || null,
+          note: v.no_order_note || v.note || '',
+          date: dateKey(new Date(v.created_at)), time: timeLabel(v.created_at),
+        }));
+      const branches = [...new Set(reps.flatMap((u) => branchesOf(u)))].sort();
+      const companies = (db.companies || []).map((c) => ({ id: c.id, name: c.name }));
+      return send(res, 200, {
+        days, branch, company: companyId, branches, companies,
+        total_visits: visits.length, total_no_order: total,
+        with_order: visits.length - total,
+        labeled: total - unlabeled, unlabeled,
+        reasons, top_reason: reasons[0] && reasons[0].count ? reasons[0] : null,
+        by_branch: byBranch, by_company: byCompany, recent,
+      });
     }
 
     if (p === '/api/admin/workhours' && req.method === 'GET') {

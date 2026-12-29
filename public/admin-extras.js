@@ -788,3 +788,165 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('#vm-load');
   if (b) loadVisitMap();
 });
+
+/* ==================== أسباب ضياع الطلبات ==================== */
+async function loadLostReasons() {
+  const days = Number($('#lost-days').value) || 30;
+  const branch = $('#lost-branch').value || '';
+  const company = $('#lost-company').value || '';
+  let r;
+  try {
+    r = await api('/api/admin/lost-reasons?days=' + days
+      + (branch ? '&branch=' + encodeURIComponent(branch) : '')
+      + (company ? '&company=' + encodeURIComponent(company) : ''));
+  } catch (e) { toast(e.message); return; }
+
+  const bSel = $('#lost-branch');
+  if (bSel.options.length <= 1 && (r.branches || []).length) {
+    bSel.innerHTML = ['<option value="">كل الفروع</option>']
+      .concat(r.branches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`)).join('');
+    bSel.value = branch;
+  }
+  const cSel = $('#lost-company');
+  if (cSel.options.length <= 1 && (r.companies || []).length) {
+    cSel.innerHTML = ['<option value="">كل الشركات</option>']
+      .concat(r.companies.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)).join('');
+    cSel.value = company;
+  }
+
+  $('#lost-sum').textContent = r.total_no_order
+    ? `${r.total_no_order} زيارة من غير طلب من إجمالي ${r.total_visits} زيارة — ${r.labeled} مسجل عليها سبب، ${r.unlabeled} من غير سبب`
+    : `مفيش زيارات من غير طلب في الفترة دي (إجمالي ${r.total_visits} زيارة)`;
+
+  const maxCount = Math.max(1, ...(r.reasons || []).map((x) => x.count));
+  $('#lost-reasons').innerHTML = (r.reasons || []).map((x) => {
+    const w = Math.round((x.count / maxCount) * 100);
+    return `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(x.label)}</div>
+        <div style="height:8px;border-radius:6px;background:#eef3f2;margin-top:6px;overflow:hidden">
+          <div style="height:100%;width:${w}%;background:${x.code === 'competitor' ? '#e2674a' : x.code === 'price' ? '#e3a72f' : x.code === 'stock' ? '#1668e3' : '#0e7c66'}"></div>
+        </div>
+      </div>
+      <span class="tag wait">${x.count} · ${x.pct}%</span>
+    </li>`;
+  }).join('') || '<li class="empty">مفيش بيانات</li>';
+
+  const groupRows = (list) => (list || []).map((g) => `<li>
+      <div class="v-main" style="flex:1"><div class="v-name">${esc(g.key)}</div>
+      <div class="v-note">أكتر سبب: ${esc(g.top_reason)}</div></div>
+      <span class="tag wait">${g.total} زيارة</span>
+    </li>`).join('') || '<li class="empty">مفيش بيانات</li>';
+  $('#lost-branches').innerHTML = groupRows(r.by_branch);
+  $('#lost-companies').innerHTML = groupRows(r.by_company);
+
+  $('#lost-recent').innerHTML = (r.recent || []).map((v) => `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(v.pharmacy_name)}</div>
+        <div class="v-note">${esc(v.rep_name)} · ${esc(v.reason)}${v.note ? ' · ' + esc(v.note) : ''}</div>
+      </div>
+      <span class="tag wait">${esc(v.date)}</span>
+    </li>`).join('') || '<li class="empty">مفيش زيارات من غير طلب</li>';
+}
+
+/* ==================== طلبات تعديل موقع العميل ==================== */
+async function loadLocRequests() {
+  let r;
+  try { r = await api('/api/location-requests?status=pending'); }
+  catch (e) { toast(e.message); return; }
+  $('#locreq-sum').textContent = r.count
+    ? `${r.count} طلب مستني موافقتك`
+    : 'مفيش طلبات تعديل موقع معلقة';
+  $('#locreq-list').innerHTML = (r.requests || []).map((x) => `<li data-lr="${x.id}">
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(x.pharmacy_name)}</div>
+        <div class="v-note">${esc(x.rep_name)} · الطلب بيحرّك العميل ${x.moved_m == null ? '' : x.moved_m + ' متر'} · ${esc(x.date)} ${esc(x.time)}</div>
+        ${x.note ? `<div class="v-note">ملاحظة: ${esc(x.note)}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn primary small" data-lr-approve="${x.id}">موافقة</button>
+        <button class="btn ghost small" data-lr-reject="${x.id}">رفض</button>
+      </div>
+    </li>`).join('') || '<li class="empty">مفيش طلبات معلقة</li>';
+}
+
+document.addEventListener('click', async (e) => {
+  const ok = e.target.closest && e.target.closest('[data-lr-approve]');
+  const no = e.target.closest && e.target.closest('[data-lr-reject]');
+  if (!ok && !no) return;
+  const idv = (ok || no).dataset.lrApprove || (ok || no).dataset.lrReject;
+  const act = ok ? 'approve' : 'reject';
+  (ok || no).disabled = true;
+  try {
+    await api('/api/location-requests/' + idv + '/' + act, { method: 'POST', body: {} });
+    toast(act === 'approve' ? 'الموقع اتحدّث ✓ — المندوب يقدر يسجل الزيارة' : 'الطلب اترفض');
+    loadLocRequests();
+  } catch (err) { toast(err.message); }
+  finally { (ok || no).disabled = false; }
+});
+
+/* ==================== تصنيف العملاء A/B/C ==================== */
+async function loadClasses() {
+  const branch = $('#cls-branch').value || '';
+  let r;
+  try { r = await api('/api/admin/classes' + (branch ? '?branch=' + encodeURIComponent(branch) : '')); }
+  catch (e) { toast(e.message); return; }
+  $('#cls-tA').value = r.targets.A;
+  $('#cls-tB').value = r.targets.B;
+  $('#cls-tC').value = r.targets.C;
+  const bSel = $('#cls-branch');
+  if (bSel.options.length <= 1 && (r.branches || []).length) {
+    bSel.innerHTML = ['<option value="">كل الفروع</option>']
+      .concat(r.branches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`)).join('');
+    bSel.value = branch;
+  }
+  const s = r.summary || {};
+  $('#cls-sum').textContent = `A: ${s.A || 0} · B: ${s.B || 0} · C: ${s.C || 0} · عدّوا ميعادهم: ${s.overdue || 0}`;
+  $('#cls-list').innerHTML = (r.customers || []).map((c) => `<li>
+      <div class="v-main" style="flex:0 0 auto;min-width:150px">
+        <div class="v-name">${esc(c.name)}</div>
+        <div class="v-note">${esc(c.area)} · ${c.visits_month}/${c.class_target} زيارة الشهر${c.overdue ? ' · عدّى ميعاده' : ''}</div>
+        <div class="v-note">${c.days_since == null ? 'مفيش زيارات مسجلة' : 'آخر زيارة من ' + c.days_since + ' يوم'} · ${esc(c.coded_by_branch || '—')}</div>
+      </div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center">
+        <select class="mini-select" data-cls="${c.id}">
+          <option value="A"${c.class === 'A' ? ' selected' : ''}>A</option>
+          <option value="B"${c.class === 'B' ? ' selected' : ''}>B</option>
+          <option value="C"${c.class === 'C' ? ' selected' : ''}>C</option>
+        </select>
+      </div>
+      <span class="tag ${c.overdue ? 'wait' : ''}">${c.remaining ? 'باقي ' + c.remaining : 'خلص الشهر'}</span>
+    </li>`).join('') || '<li class="empty">مفيش عملاء</li>';
+}
+
+document.addEventListener('change', async (e) => {
+  const sel = e.target.closest && e.target.closest('[data-cls]');
+  if (!sel) return;
+  sel.disabled = true;
+  try {
+    await api('/api/admin/classes', { method: 'POST', body: { pharmacy_id: sel.dataset.cls, class: sel.value } });
+    toast('التصنيف اتحدّث ✓');
+    loadClasses();
+  } catch (err) { toast(err.message); }
+  finally { sel.disabled = false; }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const d = $('#lost-days'); if (d) d.addEventListener('change', loadLostReasons);
+  const b = $('#lost-branch'); if (b) b.addEventListener('change', loadLostReasons);
+  const c = $('#lost-company'); if (c) c.addEventListener('change', loadLostReasons);
+  const cb = $('#cls-branch'); if (cb) cb.addEventListener('change', loadClasses);
+  const st = $('#cls-save-targets');
+  if (st) st.addEventListener('click', async () => {
+    st.disabled = true;
+    try {
+      await api('/api/admin/classes', {
+        method: 'POST',
+        body: { targets: { A: Number($('#cls-tA').value), B: Number($('#cls-tB').value), C: Number($('#cls-tC').value) } },
+      });
+      toast('الأهداف اتحفظت ✓');
+      loadClasses();
+    } catch (err) { toast(err.message); }
+    finally { st.disabled = false; }
+  });
+});

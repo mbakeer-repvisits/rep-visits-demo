@@ -189,6 +189,7 @@
       <h2>العملاء القريبون <span id="ph-count" class="pill">0</span></h2>
       <button class="close" data-screen-close>رجوع</button>
     </div>
+    <div id="ph-overdue-bar" class="tiny muted" style="margin:0 12px 8px;text-align:center"></div>
     <ul id="ph-list" class="ph-list"></ul>
   </div>
 
@@ -260,6 +261,18 @@
       <textarea id="visit-note" rows="2" placeholder="مثال: استلمت الطلبية واتفقنا على الزيارة الأسبوع الجاي"></textarea>
     </label>
 
+    <label class="field">سبب عدم الطلب
+      <select id="visit-reason">
+        <option value="">— اختار سبب —</option>
+        <option value="competitor">منافس</option>
+        <option value="price">سعر</option>
+        <option value="stock">مخزون</option>
+        <option value="no_need">العميل مش محتاج</option>
+        <option value="other">سبب تاني</option>
+      </select>
+      <span class="tiny muted">بيتسجل مع الزيارة اللي من غير طلب، والمدير بيشوف أكتر أسباب ضياع الطلبات.</span>
+    </label>
+
     <div id="visit-loc" class="loc-line">
       <span class="dot-mini"></span><span id="visit-loc-text">جاري تحديد الموقع…</span>
     </div>
@@ -271,6 +284,25 @@
 
     <button id="visit-save" class="btn primary block">حفظ الزيارة</button>
     <button id="visit-save-order" class="btn ghost block" style="margin-top:8px">حفظ الزيارة + تسجيل طلب</button>
+  </div>
+</div>
+
+<!-- ==================== مودال بره نطاق العميل ==================== -->
+<div id="loc-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>انت بره نطاق العميل</h3>
+      <button class="close" data-close="loc-modal">إغلاق</button>
+    </div>
+    <div id="loc-warn" class="warn"></div>
+    <p class="small muted" style="margin:0 2px 10px">
+      الزيارة متسجلتش لأنك بعيد عن مكان العميل. لو مكانه على الخريطة غلط، ابعت للمدير طلب تعديل موقع من مكانك الحالي،
+      ولما يوافق على الطلب مكان العميل يتحدّث وتقدر تسجل الزيارة.
+    </p>
+    <label class="field">ملاحظة للمدير
+      <textarea id="loc-note" rows="2" placeholder="مثال: العميل نقل مكانه جنب الصيدلية الكبيرة"></textarea>
+    </label>
+    <button id="loc-request" class="btn primary block">طلب تعديل موقع العميل</button>
   </div>
 </div>
 
