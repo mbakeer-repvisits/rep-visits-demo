@@ -12,7 +12,7 @@ jobs:
       - name: Ping the app so the free instance does not spin down
         run: |
           set -e
-          URL="https://rep-visits.netlify.app/api/health"
+          URL="https://rep-visits-demo.vercel.app/api/health"
           for i in 1 2 3; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$URL" || echo 000)
             echo "attempt $i -> HTTP $code at $(date -u +%H:%M:%SZ)"

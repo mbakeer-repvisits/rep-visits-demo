@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
             "rep-visits-demo.onrender.com"
     };
 
-    private static final long LOAD_TIMEOUT_MS = 25000L;
+    private static final long LOAD_TIMEOUT_MS = 15000L;
     private static final int REQ_WEB = 1001;
     private static final int REQ_START = 1002;
     private static final int REQ_FILE = 1003;
