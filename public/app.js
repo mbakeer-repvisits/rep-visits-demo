@@ -552,6 +552,7 @@ async function openVisitModal(preselectId) {
   $('#visit-photo-preview').classList.add('hidden');
   $('#visit-note').value = '';
   if ($('#visit-reason')) $('#visit-reason').value = '';
+  if (typeof clearVisitErr === 'function') clearVisitErr();
   if (typeof resetDeals === 'function') resetDeals();
   $('#visit-loc-text').textContent = 'جاري تحديد الموقع…';
   $('#visit-modal').classList.remove('hidden');
@@ -636,13 +637,30 @@ $('#coding-save').addEventListener('click', async () => {
   finally { btn.disabled = false; }
 });
 
+/* رسالة خطأ ظاهرة جوه شاشة الزيارة — التوست لوحده مش كفاية وهو شايف الشيت */
+function visitErr(msg) {
+  const box = $('#visit-err');
+  if (box) {
+    box.textContent = msg;
+    box.classList.remove('hidden');
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  toast(msg);
+  return false;
+}
+function clearVisitErr() {
+  const box = $('#visit-err');
+  if (box) { box.textContent = ''; box.classList.add('hidden'); }
+}
+
 $('#visit-save').addEventListener('click', async () => {
   const reason = $('#visit-reason') ? $('#visit-reason').value : '';
-  if (!reason) return toast('اختار سبب عدم الطلب الأول');
+  if (!reason) return visitErr('اختار سبب عدم الطلب الأول');
   const btn = $('#visit-save');
   btn.disabled = true;
   try {
     const p = await ensurePosition(false);
+    if (!p) return visitErr('الموقع مش متاح — اسمح للمتصفح بالموقع الأول، وبعدين دوس «زيارة فقط» تاني');
     const saved = await api('/api/visits', {
       method: 'POST',
       body: {
@@ -657,6 +675,7 @@ $('#visit-save').addEventListener('click', async () => {
       },
     });
     if (typeof flushDeals === 'function') await flushDeals(saved.visit.id, saved.visit.pharmacy_id);
+    clearVisitErr();
     closeModal('visit-modal');
     toast('الزيارة اتحفظت ✓');
     await loadShiftState();
@@ -664,7 +683,7 @@ $('#visit-save').addEventListener('click', async () => {
     await Promise.all([loadVisits(), loadPharmacies()]);
   } catch (e) {
     if (e.code === 'out_of_range') openLocModal(e.data);
-    else toast(e.message);
+    else visitErr(e.message || 'الزيارة متسجلتش — حاول تاني');
   } finally { btn.disabled = false; }
 });
 
@@ -686,6 +705,7 @@ $('#loc-request').addEventListener('click', async () => {
   btn.disabled = true;
   try {
     const p = await ensurePosition(false);
+    if (!p) return toast('الموقع مش متاح — اسمح للمتصفح بالموقع الأول عشان نبعت مكان العميل الصح');
     await api('/api/location-requests', {
       method: 'POST',
       body: { pharmacy_id: locCtx.pharmacy.id, lat: p.lat, lng: p.lng, note: $('#loc-note').value.trim() },

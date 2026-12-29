@@ -267,6 +267,7 @@
         <option value="price">سعر</option>
         <option value="stock">مخزون</option>
         <option value="no_need">العميل مش محتاج</option>
+        <option value="visit_only">زيارة فقط</option>
         <option value="other">سبب تاني</option>
       </select>
       <span class="tiny muted">لازم تكتب سبب عدم الطلب قبل ما تحفظ «زيارة فقط».</span>
@@ -275,6 +276,8 @@
     <div id="visit-loc" class="loc-line">
       <span class="dot-mini"></span><span id="visit-loc-text">جاري تحديد الموقع…</span>
     </div>
+
+    <div id="visit-err" class="warn hidden" style="margin:0 0 10px"></div>
 
     <button id="visit-save" class="btn ghost block">زيارة فقط</button>
     <button id="visit-save-order" class="btn primary block" style="margin-top:8px">زيارة + عمل طلبية</button>

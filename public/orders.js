@@ -958,6 +958,7 @@ async function saveVisitThenOrder() {
   btn.disabled = true;
   try {
     const pos = await ensurePosition(false);
+    if (!pos) { toast('الموقع مش متاح — اسمح للمتصفح بالموقع الأول'); return; }
     pendingVisit = {
       pharmacy_id: $('#visit-pharmacy').value || null,
       pharmacy_name: $('#visit-pharmacy-name').value.trim(),

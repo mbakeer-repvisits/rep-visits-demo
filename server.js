@@ -65,6 +65,7 @@ const NO_ORDER_REASONS = [
   { code: 'price', label: 'سعر' },
   { code: 'stock', label: 'مخزون' },
   { code: 'no_need', label: 'العميل مش محتاج' },
+  { code: 'visit_only', label: 'زيارة فقط' },
   { code: 'other', label: 'سبب تاني' },
 ];
 const reasonLabel = (code) => (NO_ORDER_REASONS.find((r) => r.code === code) || {}).label || '';

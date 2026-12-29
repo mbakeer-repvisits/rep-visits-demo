@@ -236,7 +236,7 @@ b{font-weight:700}
   position:fixed;top:72px;inset-inline:0;margin:auto;width:max-content;max-width:88vw;
   background:#112420;color:#fff;font-size:13px;font-weight:600;
   padding:10px 16px;border-radius:12px;box-shadow:var(--shadow);
-  opacity:0;transform:translateY(-8px);transition:.22s ease;pointer-events:none;z-index:1300;
+  opacity:0;transform:translateY(-8px);transition:.22s ease;pointer-events:none;z-index:2000;
   text-align:center;
 }
 .toast.show{opacity:1;transform:translateY(0)}
@@ -383,7 +383,7 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 
 /* تحسينات صغيرة */
 .oi-price span{white-space:nowrap;font-size:9px}
-.modal:not(.hidden) ~ #toast{top:auto;bottom:calc(18px + env(safe-area-inset-bottom))}
+.modal:not(.hidden) ~ #toast{top:auto;bottom:calc(86px + env(safe-area-inset-bottom))}
 
 /* ======================= العروض + الديلات + المسار ======================= */
 .offer-list li{cursor:pointer;align-items:center}
