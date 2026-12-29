@@ -564,6 +564,21 @@ setInterval(() => {
   if (btn && !btn.disabled) btn.click();
 }, 600);
 
+/* هل النص ده طلب «أصناف شركة»؟ (زي «اصناف شركه فوج» أو «فوج» لوحدها) */
+async function companyIntent(text) {
+  const t = String(text || '').trim();
+  if (t.length < 3) return null;
+  const words = t.split(/\s+/).filter(Boolean);
+  const saysCompany = /شرك|اصناف|أصناف|منتجات|ماركه|ماركة|براند/.test(t);
+  // لو النص جملة طويلة فيها أصناف، مش بنخطفها إلا لو فيها كلمة «شركة/أصناف»
+  if (!saysCompany && words.length > 3) return null;
+  try {
+    const r = await api('/api/company-items?q=' + encodeURIComponent(t));
+    if (r && r.supplier && (r.items || []).length) return r;
+  } catch (e) { /* تجاهل ونكمل تحليل عادي */ }
+  return null;
+}
+
 $('#ord-parse').addEventListener('click', async () => {
   const text = $('#ord-speech').value.trim();
   if (!text) return toast('اكتب أو املي الطلب الأول');
@@ -571,6 +586,15 @@ $('#ord-parse').addEventListener('click', async () => {
   btn.disabled = true;
   try {
     lastParsedText = text;
+    // الشركة الأول: «اصناف شركه فوج» تطلع أصناف الشركة، مش سطر حر
+    const comp = await companyIntent(text);
+    if (comp) {
+      renderCompany(comp);
+      const box = $('#ord-company');
+      if (box) box.scrollIntoView({ block: 'center' });
+      toast('أصناف ' + comp.supplier.name + ' — دوس على اللي تحبه');
+      return;
+    }
     const r = await api('/api/orders/parse', { method: 'POST', body: { text } });
     if (!r.lines.length) return toast('مش قادر أطلع أصناف من الكلام ده');
     let inCat = 0;
