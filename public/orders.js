@@ -210,6 +210,16 @@ function suggestHtml(l, idx, attr) {
 
 function applySuggest(l, sg) {
   if (!sg) return false;
+  // الصنف ليه أكتر من تركيز والمندوب مكتبش تركيز => نعرض التركيزات بدل ما نختار واحد بالعافية
+  if (sg.size_options && sg.size_options.length) {
+    l.size_options = sg.size_options;
+    l.suggest = null;
+    l.item_id = null;
+    l.code = '';
+    l.name = l.typed || l.name;
+    l.needs_review = true;
+    return 'size';
+  }
   l.item_id = sg.id;
   l.code = sg.code;
   l.name = sg.name;
@@ -287,7 +297,11 @@ function paintOrderSheet() {
     const l = ord.items[+b.dataset.sugpick];
     if (!l) return;
     const sg = l.suggest;
-    if (applySuggest(l, sg)) {
+    const res = applySuggest(l, sg);
+    if (res === 'size') {
+      paintOrderSheet();
+      toast('اختار التركيز');
+    } else if (res) {
       if (l.typed && l.typed.trim()) saveAlias(l.typed, sg.id);
       paintOrderSheet();
       toast('اتحدد: ' + l.name);
@@ -643,7 +657,9 @@ function paintReview() {
     const l = reviewState.items[+b.dataset.rsugpick];
     if (!l) return;
     const sg = l.suggest;
-    if (applySuggest(l, sg)) {
+    const res = applySuggest(l, sg);
+    if (res === 'size') paintReview();
+    else if (res) {
       if (l.typed && l.typed.trim()) saveAlias(l.typed, sg.id);
       paintReview();
     }
