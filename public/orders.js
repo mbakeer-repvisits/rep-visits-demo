@@ -460,7 +460,7 @@ function addFreeItem(name) {
 
 /* ----------------------------- مسح النص ----------------------------- */
 document.addEventListener('click', (e) => {
-  const btn = e.target.closest && e.target.closest('#ord-clear');
+  const btn = e.target.closest && e.target.closest('#ord-clear-text');
   if (!btn) return;
   const el = document.getElementById('ord-speech');
   if (!el) return;
