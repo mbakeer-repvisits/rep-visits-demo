@@ -1141,8 +1141,8 @@ function staleCustomers(days, opts) {
       const firstCoding = codings[0] || null;
       const ownerId = firstCoding && firstCoding.rep_id ? firstCoding.rep_id : p.created_by;
       const owner = (db.users || []).find((u) => u.id === ownerId) || null;
-      const coderBranch = owner ? (branchesOf(owner)[0] || '—')
-        : (firstCoding && firstCoding.by_company ? 'الشركة' : '—');
+      const coderBranch = owner ? (branchesOf(owner)[0] || p.area || '—')
+        : (firstCoding && firstCoding.by_company ? 'الشركة' : (p.area || '—'));
       return {
         id: p.id,
         name: p.name,
