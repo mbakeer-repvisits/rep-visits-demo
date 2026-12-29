@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "public": false,
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "https://rep-visits-demo.onrender.com/$1"
+    }
+  ]
+}
