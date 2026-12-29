@@ -98,6 +98,15 @@ b{font-weight:700}
   background:#fff;color:var(--primary-dark);display:grid;place-items:center;
   box-shadow:var(--shadow);cursor:pointer;
 }
+.geo-banner{
+  display:flex;align-items:center;gap:10px;justify-content:space-between;
+  margin:0 12px 8px;padding:10px 12px;border-radius:12px;
+  background:#fff7e6;border:1px solid #f3e2b8;color:#7a5b12;font-size:12.5px;font-weight:700;line-height:1.4;
+}
+.geo-banner button{
+  flex:0 0 auto;border:none;border-radius:10px;background:var(--primary);color:#fff;
+  font-family:inherit;font-size:12.5px;font-weight:800;padding:8px 12px;min-height:38px;cursor:pointer;
+}
 .map-badge{
   position:absolute;top:10px;inset-inline-end:10px;z-index:600;
   background:rgba(255,255,255,.94);border:1px solid var(--line);
@@ -524,6 +533,20 @@ body.has-big-back .content{padding-bottom:110px}
 body.has-big-back .sheet{padding-bottom:calc(124px + env(safe-area-inset-bottom))}
 body.has-big-back .sheet > *:last-child{margin-bottom:8px}
 body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
+
+/* --- أصناف شركة: بتيجي لما يكتب/يقول اسم شركة --- */
+.ord-company{margin:8px 0 4px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.ord-company .co-head{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px 12px;background:var(--primary-soft);color:var(--primary-dark);font-size:13.5px;font-weight:800}
+.ord-company .co-count{background:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+.ord-company .co-list{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+.ord-company .co-list li{border-top:1px solid var(--line)}
+.ord-company .co-list li:first-child{border-top:none}
+.ord-company .co-list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:none;padding:10px 12px;font-family:inherit;text-align:start;cursor:pointer;min-height:46px}
+.ord-company .co-list button:active{background:var(--primary-soft)}
+.ord-company .co-name{font-size:13px;font-weight:600;color:var(--ink);flex:1 1 auto}
+.ord-company .co-meta{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.ord-company .co-sug{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px}
+.ord-company .co-sug button{border:1.5px dashed var(--primary);background:var(--primary-soft);color:var(--primary-dark);border-radius:10px;padding:8px 12px;font-family:inherit;font-size:13px;font-weight:700;min-height:40px;cursor:pointer}
 
 /* --- اختيار التركيز: بيظهر بس لما الصنف يتحدد والتركيز مش مكتوب --- */
 .tag-size{background:#fff4d6;color:#8a5a00;border:1px solid #f0d089;border-radius:8px;font-size:11px;padding:1px 6px;margin-inline-start:6px;white-space:nowrap}

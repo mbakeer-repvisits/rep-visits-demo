@@ -211,14 +211,15 @@ function ensurePosition(centerMap, force) {
   }
   return new Promise((resolve) => {
     const fallback = () => {
-      state.pos = { ...DEMO_POS };
-      state.posAt = Date.now();
-      state.accuracy = 25;
+      // مفيش موقع حقيقي؟ منخترعش مكان. بنقول للمندوب إن الموقع مش متاح
+      state.pos = null;
+      state.posAt = null;
+      state.accuracy = null;
       state.demoLoc = true;
-      $('#geo-note').classList.remove('hidden');
-      updateMe();
-      if (centerMap && state.map) state.map.setView([state.pos.lat, state.pos.lng], 16);
-      resolve(state.pos);
+      showGeoError(true);
+      if (state.meMarker && state.map) { state.map.removeLayer(state.meMarker); state.meMarker = null; }
+      if (state.meCircle && state.map) { state.map.removeLayer(state.meCircle); state.meCircle = null; }
+      resolve(null);
     };
     if (!navigator.geolocation) return fallback();
     navigator.geolocation.getCurrentPosition(
@@ -227,7 +228,7 @@ function ensurePosition(centerMap, force) {
         state.posAt = Date.now();
         state.accuracy = Math.round(p.coords.accuracy || 20);
         state.demoLoc = false;
-        $('#geo-note').classList.add('hidden');
+        showGeoError(false);
         updateMe();
         if (centerMap && state.map) state.map.setView([state.pos.lat, state.pos.lng], 16);
         resolve(state.pos);
@@ -239,9 +240,28 @@ function ensurePosition(centerMap, force) {
 }
 
 $('#locate-btn').addEventListener('click', async () => {
-  await ensurePosition(true);
+  const pos = await ensurePosition(true, true);
   await loadPharmacies();
-  toast('اتحدد موقعك');
+  toast(pos ? 'اتحدد موقعك' : 'لسه مش قادر أجيب موقعك — اسمح بالموقع');
+});
+
+/* بانر الموقع: بيظهر بس لما مفيش موقع حقيقي */
+function showGeoError(on) {
+  const el = $('#geo-note');
+  if (!el) return;
+  el.classList.toggle('hidden', !on);
+}
+
+$('#geo-fix').addEventListener('click', async () => {
+  // جوه تطبيق الأندرويد: نفتح إعدادات الإذن؛ في المتصفح: نطلب الإذن تاني
+  if (window.AndroidApp && window.AndroidApp.openLocationSettings) {
+    try { window.AndroidApp.openLocationSettings(); } catch (e) { /* تجاهل */ }
+    toast('فعّل الموقع للتطبيق وبعدين ارجع واضغط «موقعي»');
+    return;
+  }
+  const pos = await ensurePosition(true, true);
+  if (pos) { await loadPharmacies(); toast('اتحدد موقعك ✓'); }
+  else toast('المتصفح رافض الموقع — اسمح بالموقع من إعدادات الموقع');
 });
 
 /* --------------------------- الصيدليات --------------------------- */
@@ -255,7 +275,15 @@ async function loadPharmacies() {
 
 function renderPharmacies() {
   // كل الصيدليات متاحة للمندوب فورًا — المعتمدة واللي بانتظار الاعتماد
-  const usable = state.pharmacies.slice(0, 12);
+  // لو فيه موقع: الأقرب الأول. لو مفيش موقع: مفيش مسافات ومفيش ترتيب بالمكان
+  const usable = state.pharmacies
+    .slice()
+    .sort((a, b) => {
+      const da = a.distance_m == null ? Infinity : a.distance_m;
+      const db2 = b.distance_m == null ? Infinity : b.distance_m;
+      return da - db2;
+    })
+    .slice(0, 12);
   const list = $('#ph-list');
   const items = usable.map((p) => {
     const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= 100;
@@ -367,11 +395,11 @@ function startTracking() {
       state.posAt = Date.now();
       state.accuracy = Math.round(p.coords.accuracy || 20);
       state.demoLoc = false;
-      $('#geo-note').classList.add('hidden');
+      showGeoError(false);
       updateMe();
       ping();
     },
-    () => { state.demoLoc = true; $('#geo-note').classList.remove('hidden'); },
+    () => { state.demoLoc = true; showGeoError(true); },
     { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 }
   );
   clearInterval(state.pingTimer);
@@ -454,8 +482,8 @@ async function openVisitModal(preselectId) {
   $('#visit-loc-text').textContent = 'جاري تحديد الموقع…';
   $('#visit-modal').classList.remove('hidden');
   await ensurePosition(false);
-  $('#visit-loc-text').textContent = state.demoLoc
-    ? 'الموقع التجريبي مستخدم (GPS مش متاح)'
+  $('#visit-loc-text').textContent = state.demoLoc || !state.pos
+    ? 'موقعك مش متاح — اسمح بالموقع عشان نحسب المسافة'
     : `الموقع اتحدد — دقة ±${state.accuracy} متر`;
   await loadPharmacies();
   fillList();

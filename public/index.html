@@ -75,9 +75,13 @@
     </div>
   </header>
 
+  <div id="geo-note" class="geo-banner hidden">
+    <span>مش قادر أجيب موقعك — اسمح بالموقع عشان المسافات تتحسب من مكانك</span>
+    <button id="geo-fix" type="button">اسمح بالموقع</button>
+  </div>
+
   <div class="map-wrap">
     <div id="map"></div>
-    <div id="geo-note" class="map-badge hidden">موقع تجريبي</div>
     <button id="locate-btn" class="map-fab" aria-label="موقعي">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
@@ -328,9 +332,10 @@
     </div>
 
     <div class="ord-search">
-      <input id="ord-q" placeholder="ابحث في الكتالوج بالاسم أو الكود">
+      <input id="ord-q" placeholder="ابحث بالصنف أو بالكود أو باسم الشركة">
       <ul id="ord-results" class="ord-results hidden"></ul>
     </div>
+    <div id="ord-company" class="ord-company hidden"></div>
 
     <div id="ord-pending-lines" class="ord-pending hidden"></div>
     <ul id="ord-items" class="ord-items"></ul>

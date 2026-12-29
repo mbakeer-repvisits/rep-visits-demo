@@ -16,6 +16,8 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -172,6 +174,9 @@ public class MainActivity extends Activity {
             }
         });
 
+        // جسر بسيط: الصفحة تقدر تفتح إعدادات إذن الموقع من زرار «اسمح بالموقع»
+        web.addJavascriptInterface(new AppBridge(), "AndroidApp");
+
         loadApp();
         askStartupPermissions();
     }
@@ -293,6 +298,20 @@ public class MainActivity extends Activity {
             web.goBack();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    /** واجهة للصفحة: فتح إعدادات التطبيق عشان المستخدم يفعّل إذن الموقع */
+    public class AppBridge {
+        @JavascriptInterface
+        public void openLocationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception ignored) { }
+            });
         }
     }
 }

@@ -59,6 +59,7 @@ async function openOrderSheet({ pharmacyId, visitId } = {}) {
   $('#ord-speech').value = '';
   $('#ord-q').value = '';
   $('#ord-results').classList.add('hidden');
+  if (typeof hideCompany === 'function') hideCompany();
   $('#ord-note').value = '';
   paintOrderSheet();
   $('#order-modal').classList.remove('hidden');
@@ -385,9 +386,63 @@ function confirmAsFree(idx) {
 $('#ord-q').addEventListener('input', () => {
   clearTimeout(ord.searchTimer);
   const term = $('#ord-q').value.trim();
-  if (!term) { $('#ord-results').classList.add('hidden'); return; }
-  ord.searchTimer = setTimeout(() => searchCatalog(term), 220);
+  if (!term) { $('#ord-results').classList.add('hidden'); hideCompany(); return; }
+  ord.searchTimer = setTimeout(() => { searchCatalog(term); searchCompany(term); }, 220);
 });
+
+/* ------------------- أصناف شركة (زيادة على البحث بالصنف) ------------------- */
+function hideCompany() {
+  const box = $('#ord-company');
+  if (!box) return;
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+function companyItemRow(it) {
+  return `<li><button type="button" data-co-item="${it.id}">
+    <span class="co-name">${escapeHtml(it.name)}</span>
+    <span class="co-meta">${escapeHtml(it.code || '')} · ${fmtMoney(it.price)}</span>
+  </button></li>`;
+}
+
+function renderCompany(res) {
+  const box = $('#ord-company');
+  if (!box) return;
+  if (!res || (!res.supplier && !(res.suggestions || []).length)) { hideCompany(); return; }
+  if (res.supplier) {
+    const items = res.items || [];
+    box.innerHTML = `<div class="co-head"><span>أصناف ${escapeHtml(res.supplier.name)}</span><span class="co-count">${items.length}</span></div>` +
+      (items.length
+        ? `<ul class="co-list">${items.map(companyItemRow).join('')}</ul>`
+        : '<div class="co-sug"><span class="small muted">لسه مفيش أصناف مربوطة بالشركة دي</span></div>');
+    box.querySelectorAll('[data-co-item]').forEach((b) => b.addEventListener('click', () => {
+      const it = items.find((x) => x.id === b.dataset.coItem);
+      if (it) { addCatalogItem(it); toast('اتضاف: ' + it.name); }
+    }));
+  } else {
+    box.innerHTML = '<div class="co-head"><span>مفيش شركة بالاسم ده — قريب من:</span></div><div class="co-sug">' +
+      res.suggestions.map((sg) => `<button type="button" data-co-sug="${escapeHtml(sg.name)}">${escapeHtml(sg.name)} <span class="co-count">${sg.count}</span></button>`).join('') +
+      '</div>';
+    box.querySelectorAll('[data-co-sug]').forEach((b) => b.addEventListener('click', () => {
+      const name = b.dataset.coSug;
+      const inp = $('#ord-q');
+      if (inp) inp.value = name;
+      searchCompany(name);
+    }));
+  }
+  box.classList.remove('hidden');
+}
+
+async function searchCompany(term) {
+  const t = (term || '').trim();
+  if (t.length < 3) { hideCompany(); return; }
+  try {
+    const r = await api('/api/company-items?q=' + encodeURIComponent(t));
+    // لو المندوب غيّر النص في الوقت ده، اتجاهل النتيجة القديمة
+    if (($('#ord-q').value || '').trim() !== t) return;
+    renderCompany(r);
+  } catch (e) { hideCompany(); }
+}
 
 $('#ord-q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
@@ -441,6 +496,7 @@ function addCatalogItem(it) {
   }
   $('#ord-q').value = '';
   $('#ord-results').classList.add('hidden');
+  if (typeof hideCompany === 'function') hideCompany();
   paintOrderSheet();
 }
 
@@ -454,6 +510,7 @@ function addFreeItem(name) {
   });
   $('#ord-q').value = '';
   $('#ord-results').classList.add('hidden');
+  if (typeof hideCompany === 'function') hideCompany();
   paintOrderSheet();
   toast('اتضاف كنص حر — راجعه قبل الإرسال');
 }

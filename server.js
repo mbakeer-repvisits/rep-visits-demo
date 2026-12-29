@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
-const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey } = require('./lib/parser');
+const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey, normalize, simRatio } = require('./lib/parser');
 const STORE = require('./lib/store');
 const AUTH = require('./lib/auth');
 
@@ -388,6 +388,47 @@ function syncCatalogWithFile() {
   }
 }
 
+/* ---------------------- الشركات: تنظيف سؤال المندوب ---------------------- */
+const COMPANY_NOISE = ['اعرض', 'اعرضلي', 'عرض', 'وريني', 'عايز', 'اشوف', 'أشوف', 'كل', 'جميع', 'قايمة', 'قائمة',
+  'أصناف', 'اصناف', 'منتجات', 'منتج', 'شركة', 'شركه', 'شركات', 'الخاصة', 'بتاعة', 'بتاع', 'من', 'عن', 'لي', 'لى', 'عند'];
+
+function cleanCompanyQuery(raw) {
+  let t = normalize(String(raw || ''));
+  if (!t) return '';
+  for (const w of COMPANY_NOISE) t = t.split(' ').filter((x) => x && x !== w).join(' ');
+  return t.trim();
+}
+
+/* شركات البداية: من غير ملف موردين، بنبني الشركات من أول كلمة في اسم الصنف
+   (اسم الشركة/الماركة اللي بتتكرر). الملف الحقيقي يتحمّل من /api/suppliers/import */
+const SUP_STOP = new Set(['ع', 'فرشاه', 'زيت', 'كريم', 'شامبو', 'معجون', 'مناديل', 'حفاضات', 'سبراي', 'سبراى',
+  'جيل', 'كرتونه', 'بادي', 'بودي', 'سي', 'نات', 'دير', 'فور', 'حمام', 'بلسم', 'لوشن', 'ماسك', 'سيرم', 'مزيل',
+  'صابون', 'ماء', 'بخاخ', 'قطن', 'اعواد', 'علبه', 'كيس', 'تست', 'عطر', 'برفان', 'بودره', 'ماكياج', 'احمر',
+  'محدد', 'مسكره', 'ظل', 'مقص', 'مشط', 'استشوار', 'ملح', 'سكر', 'شاي', 'مياه', 'منتج', 'اصناف', 'شركه',
+  'مجموعه', 'طقم', 'عدد', 'اكياس', 'سائل', 'توك', 'شريط', 'لفه', 'عبوه', 'برطمان', 'زجاجه', 'انبوبه',
+  'اسفنجه', 'ليفه', 'منشفه', 'فوطه', 'قماش', 'ورق', 'اكواب', 'اطباق', 'معالق', 'شوك', 'سكاكين', 'واقي']);
+
+function seedSuppliers() {
+  if ((db.suppliers || []).length) return;
+  const groups = new Map();
+  for (const it of db.items || []) {
+    const first = String(it.name || '').trim().split(/\s+/)[0] || '';
+    const key = normalize(first);
+    if (!key || key.length < 3 || SUP_STOP.has(key)) continue;
+    if (!groups.has(key)) groups.set(key, { display: first, items: [] });
+    groups.get(key).items.push(it);
+  }
+  let made = 0;
+  for (const [, g] of groups) {
+    if (g.items.length < 5) continue;
+    const sup = { id: 'sup_' + crypto.randomBytes(4).toString('hex'), name: g.display, aliases: [], created_at: new Date().toISOString() };
+    db.suppliers.push(sup);
+    for (const it of g.items) it.supplier_id = sup.id;
+    made++;
+  }
+  if (made) console.log('[suppliers] اتبنت ' + made + ' شركة من أسماء الأصناف');
+}
+
 /** إضافة الحقول الجديدة لقاعدة بيانات قديمة */
 function migrate() {
   for (const p of db.pharmacies || []) {
@@ -397,10 +438,12 @@ function migrate() {
     }
   }
   db.deals = db.deals || [];
+  db.suppliers = db.suppliers || [];
   db.notifications = db.notifications || [];
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  seedSuppliers();
   syncCatalogWithFile();
   saveDb();
 
@@ -1200,6 +1243,86 @@ const server = http.createServer(async (req, res) => {
     if (!me) return send(res, 401, { error: 'محتاج تسجيل دخول' });
 
     if (p === '/api/me') return send(res, 200, { user: { id: me.id, name: me.name, role: me.role } });
+
+    /* --------------------------- الشركات / الموردين --------------------------- */
+    if (p === '/api/suppliers' && req.method === 'GET') {
+      const list = db.suppliers.map((sp) => ({
+        id: sp.id,
+        name: sp.name,
+        count: db.items.filter((i) => i.supplier_id === sp.id && i.active !== false).length,
+      })).sort((a, b) => b.count - a.count);
+      return send(res, 200, { suppliers: list });
+    }
+
+    // استيراد ربط الأصناف بالشركات: rows = [{code, supplier}]
+    if (p === '/api/suppliers/import' && req.method === 'POST') {
+      const b = await readBody(req);
+      const rows = Array.isArray(b.rows) ? b.rows : [];
+      const byCode = new Map();
+      for (const it of db.items) byCode.set(String(it.code || '').trim().toLowerCase(), it);
+      let created = 0, linked = 0, missing = 0;
+      for (const r of rows) {
+        const name = String((r && r.supplier) || '').trim();
+        const code = String((r && r.code) || '').trim();
+        if (!name || !code) continue;
+        let sup = db.suppliers.find((x) => normalize(x.name) === normalize(name));
+        if (!sup) {
+          sup = { id: 'sup_' + crypto.randomBytes(4).toString('hex'), name, aliases: [], created_at: new Date().toISOString() };
+          db.suppliers.push(sup);
+          created++;
+        }
+        const it = byCode.get(code.toLowerCase());
+        if (it) { it.supplier_id = sup.id; linked++; } else missing++;
+      }
+      saveDb();
+      return send(res, 200, { created, linked, missing, suppliers: db.suppliers.length });
+    }
+
+    // أصناف شركة: بيفهم «أصناف شركة إيبيكو» و«ايبيكو» وبيتحمّل أخطاء التحويل
+    if (p === '/api/company-items' && req.method === 'GET') {
+      const term = cleanCompanyQuery(q.get('q'));
+      if (!term) return send(res, 200, { supplier: null, suggestions: [], items: [] });
+      const nterm = normalize(term);
+      const itemsOf = (sup) => db.items
+        .filter((i) => i.supplier_id === sup.id && i.active !== false)
+        .map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, price: i.price }))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+      let best = null, bestScore = 0;
+      for (const sup of db.suppliers) {
+        for (const cand of [sup.name, ...(sup.aliases || [])]) {
+          const c = normalize(cand);
+          if (!c) continue;
+          let sc;
+          if (c === nterm) sc = 1;
+          else if (c.startsWith(nterm) || nterm.startsWith(c)) sc = 0.92;
+          else if (nterm.length >= 3 && c.includes(nterm)) sc = 0.85;
+          else sc = simRatio(nterm, c) * 0.9;
+          if (sc > bestScore) { bestScore = sc; best = sup; }
+        }
+      }
+      if (best && bestScore >= 0.62) {
+        return send(res, 200, {
+          supplier: { id: best.id, name: best.name },
+          score: Math.round(bestScore * 100) / 100,
+          items: itemsOf(best),
+          suggestions: [],
+        });
+      }
+      const suggestions = db.suppliers
+        .map((sup) => {
+          let sc = 0;
+          for (const cand of [sup.name, ...(sup.aliases || [])]) sc = Math.max(sc, simRatio(nterm, normalize(cand)));
+          return { sup, sc };
+        })
+        .filter((x) => x.sc >= 0.35)
+        .sort((a, b) => b.sc - a.sc)
+        .slice(0, 3)
+        .map((x) => ({
+          id: x.sup.id, name: x.sup.name, score: Math.round(x.sc * 100) / 100,
+          count: db.items.filter((i) => i.supplier_id === x.sup.id && i.active !== false).length,
+        }));
+      return send(res, 200, { supplier: null, suggestions, items: [] });
+    }
 
     /* ------------------------------ الصيدليات ----------------------------- */
     if (p === '/api/pharmacies' && req.method === 'GET') {
