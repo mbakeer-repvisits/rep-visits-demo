@@ -2607,6 +2607,21 @@ const server = http.createServer(async (req, res) => {
       if (u.id === me.id) return send(res, 400, { error: 'مش ممكن تعطّل حسابك انت' });
       if (u.role === 'super') return send(res, 403, { error: 'المدير العام ميتعطّلش من هنا' });
       if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+      // حذف نهائي (purge) للحسابات اللي ملهاش أي بيانات — غير كده تعطيل
+      const purge = new URL(req.url, 'http://x').searchParams.get('purge') === '1';
+      if (purge) {
+        const hasVisits = (db.visits || []).some((v) => v.rep_id === u.id);
+        const hasOrders = (db.orders || []).some((o) => o.rep_id === u.id);
+        if (hasVisits || hasOrders) {
+          return send(res, 400, { error: 'الحساب ده ليه زيارات أو طلبات — بيتعطّل مش بيتحذف' });
+        }
+        db.users = (db.users || []).filter((x) => x.id !== u.id);
+        for (const c of db.companies || []) {
+          if (c.rep_ids) c.rep_ids = c.rep_ids.filter((x) => x !== u.id);
+        }
+        saveDb();
+        return send(res, 200, { ok: true, deleted: true });
+      }
       // تعطيل مش حذف: زياراته وطلباته بتفضل باسمه
       u.active = false;
       u.disabled_at = now();
