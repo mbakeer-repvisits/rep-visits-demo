@@ -21,7 +21,7 @@ function readBrand() {
   const fallback = {
     ar: 'جولة', en: 'Gawla', store: 'جولة — زيارات المندوبين', tagline: 'زيارات · خط سير · أوردرات',
     logo: '/brand/logo.png', splash: '/brand/splash-poster.png',
-    theme: { primary: '#0A3F49', dark: '#072C33', soft: '#E6EEEF', accent: '#8FD3D8', bg: '#F3F5F5' },
+    theme: { primary: '#0A3F49', dark: '#062B33', soft: '#E8F0F1', accent: '#8FD3D8', bg: '#F1F4F5', ink: '#0D2124', line: '#E0E7E8', muted: '#5E7376', c1: '#0A3F49', c2: '#12616C' },
   };
   try {
     return Object.assign(fallback, JSON.parse(fs.readFileSync(path.join(ROOT, 'brand.json'), 'utf8')));
@@ -1093,11 +1093,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && p === '/theme.css') {
     const t = (readBrand().theme) || {};
     const css = ':root{' +
+      '--bg:' + (t.bg || '#F1F4F5') + ';' +
+      '--ink:' + (t.ink || '#0D2124') + ';' +
+      '--line:' + (t.line || '#E0E7E8') + ';' +
+      '--muted:' + (t.muted || '#5E7376') + ';' +
       '--primary:' + (t.primary || '#0A3F49') + ';' +
-      '--primary-dark:' + (t.dark || '#072C33') + ';' +
-      '--primary-soft:' + (t.soft || '#E6EEEF') + ';' +
+      '--primary-dark:' + (t.dark || '#062B33') + ';' +
+      '--primary-soft:' + (t.soft || '#E8F0F1') + ';' +
       '--accent:' + (t.accent || '#8FD3D8') + ';' +
-      '--bg:' + (t.bg || '#F3F5F5') + ';' +
+      '--brand-c1:' + (t.c1 || '#0A3F49') + ';' +
+      '--brand-c2:' + (t.c2 || '#12616C') + ';' +
       '}';
     res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(css);

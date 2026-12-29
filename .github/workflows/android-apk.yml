@@ -61,8 +61,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.7
-          name: جولة v1.1.7 (APK)
+          tag_name: v1.1.8
+          name: جولة v1.1.8 (APK)
           body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.vercel.app)
           files: out/rep-visits.apk
           fail_on_unmatched_files: true
