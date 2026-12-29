@@ -57,11 +57,18 @@ jobs:
           script: |
             set -x
             adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm grant com.mbakeer.repvisits android.permission.CAMERA || true
+            adb shell pm grant com.mbakeer.repvisits android.permission.RECORD_AUDIO || true
+            adb shell pm grant com.mbakeer.repvisits android.permission.ACCESS_FINE_LOCATION || true
+            adb shell pm grant com.mbakeer.repvisits android.permission.ACCESS_COARSE_LOCATION || true
+            adb shell am force-stop com.mbakeer.repvisits
             adb logcat -c
             adb shell am start -n com.mbakeer.repvisits/.MainActivity
-            sleep 6
+            sleep 1
+            adb exec-out screencap -p > shot-loading.png || true
+            sleep 4
             adb exec-out screencap -p > shot-early.png || true
-            sleep 40
+            sleep 35
             adb exec-out screencap -p > shot-loaded.png || true
             adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' > focus.txt || true
             adb logcat -d > logcat.txt || true
@@ -71,7 +78,7 @@ jobs:
       - name: Collect evidence
         run: |
           mkdir -p out
-          cp shot-early.png shot-loaded.png logcat.txt focus.txt packages.txt out/ 2>/dev/null || true
+          cp shot-loading.png shot-early.png shot-loaded.png logcat.txt focus.txt packages.txt out/ 2>/dev/null || true
           ls -la out
 
       - uses: actions/upload-artifact@v4
@@ -83,10 +90,11 @@ jobs:
       - name: Publish evidence to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: emulator-1.0.1
+          tag_name: emulator-1.0.1b
           name: Emulator evidence 1.0.1
           body: Screenshots and logcat from running the APK on an Android emulator.
           files: |
+            out/shot-loading.png
             out/shot-early.png
             out/shot-loaded.png
             out/logcat.txt
