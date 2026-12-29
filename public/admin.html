@@ -62,6 +62,7 @@
     <button data-tab="deals">الديلات</button>
     <button data-tab="hours">ساعات العمل</button>
     <button data-tab="track">مسار اليوم</button>
+    <button data-tab="vmap">خريطة الزيارات</button>
     <button data-tab="offers">العروض</button>
     <button data-tab="catalog">الكتالوج</button>
     <button data-tab="companies" id="tab-btn-companies">الشركات</button>
@@ -238,6 +239,25 @@
         </div>
         <div id="track-map"></div>
         <p class="tiny muted" id="track-days" style="margin:8px 2px 0">—</p>
+      </div>
+    </div>
+
+    <div id="tab-vmap" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">خريطة الزيارات في فترة</p>
+        <div class="filter-actions">
+          <label class="field" style="margin:0">من<input id="vm-from" type="date"></label>
+          <label class="field" style="margin:0">إلى<input id="vm-to" type="date"></label>
+          <button id="vm-load" class="btn primary small">اعرض</button>
+          <span class="grow"></span>
+          <span id="vm-sum" class="small muted">—</span>
+        </div>
+        <div id="vmap-map"></div>
+        <p class="tiny muted" style="margin:8px 2px 0">الدواير الخضرا = عملاء اتزاروا (حجم الدايرة على عدد الزيارات) · الرمادي = عميل بدون زيارات في الفترة.</p>
+        <table class="admin-table" id="vm-areas" style="margin-top:10px">
+          <thead><tr><th>المنطقة</th><th>زيارات</th><th>عملاء اتزاروا</th><th>عملاء بدون زيارات</th></tr></thead>
+          <tbody><tr><td colspan="4" class="empty">—</td></tr></tbody>
+        </table>
       </div>
     </div>
 
@@ -472,6 +492,7 @@ function switchTab(tab) {
   if (tab === 'orders') { loadFilters(); loadOrders(); }
   if (tab === 'catalog') { loadCatalog(); loadAliases(); }
   if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
+  if (tab === 'vmap' && typeof loadVisitMap === 'function') loadVisitMap();
 }
 
 function init() {

@@ -1669,6 +1669,57 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* --------------------------------- الأدمن ------------------------------ */
+    // خريطة الزيارات في فترة: المدير يشوف فرعه، المدير العام يشوف الكل
+    if (p === '/api/admin/visits-map' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const q = new URL(req.url, 'http://x').searchParams;
+      const fromS = q.get('from');
+      const toS = q.get('to');
+      const fromT = fromS ? new Date(fromS + 'T00:00:00') : new Date(Date.now() - 29 * 864e5);
+      const toT = toS ? new Date(toS + 'T23:59:59') : new Date();
+      const inRange = (t) => { const d = new Date(t); return d >= fromT && d <= toT; };
+      const reps = (db.users || []).filter((u) => u.role === 'rep' && (isSuper(me) || sameBranch(me, u)));
+      const repIds = new Set(reps.map((u) => u.id));
+      const repName = new Map(reps.map((u) => [u.id, u.name]));
+      const visits = (db.visits || []).filter((v) => repIds.has(v.rep_id) && inRange(v.created_at));
+      const perPh = new Map();
+      const extra = [];
+      for (const v of visits) {
+        if (v.pharmacy_id) perPh.set(v.pharmacy_id, (perPh.get(v.pharmacy_id) || 0) + 1);
+        else extra.push({ id: v.id, name: v.pharmacy_name || 'عميل غير مسجلة', lat: v.lat, lng: v.lng, area: '', visits: 1, rep_name: repName.get(v.rep_id) || '' });
+      }
+      const areas = new Map();
+      const points = [];
+      for (const ph of db.pharmacies || []) {
+        const ar = ph.area || 'بدون منطقة';
+        if (!isSuper(me) && !sameBranch(me, { branches: [ar], area: ar })) continue;
+        const n = perPh.get(ph.id) || 0;
+        const a = areas.get(ar) || { area: ar, visits: 0, clients: 0, clients_without: 0 };
+        a.visits += n; a.clients += n ? 1 : 0; a.clients_without += n ? 0 : 1;
+        areas.set(ar, a);
+        points.push({ id: ph.id, name: ph.name, area: ar, lat: ph.lat, lng: ph.lng, visits: n });
+      }
+      const repStats = reps.map((u) => ({
+        id: u.id, name: u.name,
+        visits: visits.filter((v) => v.rep_id === u.id).length,
+        clients: new Set(visits.filter((v) => v.rep_id === u.id).map((v) => v.pharmacy_id || v.pharmacy_name)).size,
+      }));
+      return send(res, 200, {
+        from: fromT.toISOString().slice(0, 10),
+        to: toT.toISOString().slice(0, 10),
+        totals: {
+          visits: visits.length,
+          clients: new Set(visits.map((v) => v.pharmacy_id || v.pharmacy_name)).size,
+          clients_without: [...areas.values()].reduce((s2, a) => s2 + a.clients_without, 0),
+          areas: areas.size,
+        },
+        areas: [...areas.values()].sort((a, b) => b.visits - a.visits),
+        points,
+        extra_points: extra,
+        reps: repStats,
+      });
+    }
+
     if (p === '/api/admin/summary' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const reps = db.users.filter((u) => u.role === 'rep').map((u) => {
