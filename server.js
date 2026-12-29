@@ -1124,7 +1124,8 @@ function dealsSummary(list) {
 }
 
 /* --------------------------- عملاء محتاجين زيارة --------------------------- */
-function staleCustomers(days) {
+function staleCustomers(days, opts) {
+  const o = opts || {};
   const cutoff = Date.now() - days * 86400000;
   return db.pharmacies
     .filter((p) => p.status === 'approved')
@@ -1133,10 +1134,23 @@ function staleCustomers(days) {
       const last = visits[0] || null;
       const dealsCount = (db.deals || []).filter((d) => d.pharmacy_id === p.id).length;
       const daysSince = last ? Math.floor((Date.now() - new Date(last.created_at).getTime()) / 86400000) : null;
+      // الفرع تبع المندوب اللي كوّد أو سجّل العميل أول مرة
+      const codings = (db.codings || [])
+        .filter((c) => c.pharmacy_id === p.id && c.status !== 'cancelled')
+        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const firstCoding = codings[0] || null;
+      const ownerId = firstCoding && firstCoding.rep_id ? firstCoding.rep_id : p.created_by;
+      const owner = (db.users || []).find((u) => u.id === ownerId) || null;
+      const coderBranch = owner ? (branchesOf(owner)[0] || '—')
+        : (firstCoding && firstCoding.by_company ? 'الشركة' : '—');
       return {
         id: p.id,
         name: p.name,
         area: p.area || 'غير محددة',
+        coded_by_name: firstCoding ? (firstCoding.rep_name || (owner ? owner.name : '—')) : (owner ? owner.name : '—'),
+        coded_by_branch: coderBranch,
+        coded_by_company: !!(firstCoding && firstCoding.by_company),
+        registered_at: p.created_at || null,
         address: p.address || '',
         last_visit_at: last ? last.created_at : null,
         last_visit_date: last ? dateKey(new Date(last.created_at)) : null,
@@ -1146,6 +1160,9 @@ function staleCustomers(days) {
       };
     })
     .filter((x) => x.last_visit_at == null || new Date(x.last_visit_at).getTime() < cutoff)
+    .filter((x) => !o.branch || x.coded_by_branch === o.branch)
+    .filter((x) => !o.branches || o.branches.length === 0
+      || o.branches.includes(x.coded_by_branch) || o.branches.includes(x.area))
     .sort((a, b) => (b.days_since == null ? 9999 : b.days_since) - (a.days_since == null ? 9999 : a.days_since));
 }
 
@@ -2206,8 +2223,13 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/stale' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const days = Number(q.get('days')) || settings().stale_days || 7;
-      const list = staleCustomers(days);
-      return send(res, 200, { days, count: list.length, customers: list });
+      const branch = String(q.get('branch') || '').trim();
+      const list = staleCustomers(days, {
+        branch: branch || null,
+        branches: isSuper(me) ? null : branchesOf(me),
+      });
+      const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
+      return send(res, 200, { days, branch, branches, count: list.length, customers: list });
     }
 
     if (p === '/api/admin/workhours' && req.method === 'GET') {

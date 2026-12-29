@@ -5,8 +5,17 @@ let staleTimer = null;
 
 async function loadStale(notify) {
   const days = Number($('#stale-days').value) || 7;
+  const branchSel = $('#stale-branch');
+  const branch = branchSel ? branchSel.value : '';
   try {
-    const r = await api('/api/admin/stale?days=' + days);
+    const r = await api('/api/admin/stale?days=' + days + (branch ? '&branch=' + encodeURIComponent(branch) : ''));
+    if (branchSel) {
+      const cur = branchSel.value;
+      branchSel.innerHTML = ['<option value="">كل الفروع</option>']
+        .concat((r.branches || []).map((b) => `<option value="${esc(b)}">${esc(b)}</option>`))
+        .join('');
+      branchSel.value = cur || '';
+    }
     $('#stale-sum').textContent = r.count
       ? `${r.count} عميل معتمدة محتاجة زيارة (${r.days} يوم)`
       : 'كل العملاء اتزاروا في الفترة دي ✓';
@@ -14,7 +23,8 @@ async function loadStale(notify) {
       ? r.customers.slice(0, 12).map((c) => `<li>
           <div class="v-main">
             <div class="v-name">${esc(c.name)}</div>
-            <div class="v-note">${esc(c.area)} · ${c.last_visit_date ? 'آخر زيارة ' + c.last_visit_date + ' (' + c.days_since + ' يوم)' : 'مفيش زيارات مسجلة'}</div>
+            <div class="v-note">${esc(c.area)} · فرع ${esc(c.coded_by_branch || '—')}${c.coded_by_name && c.coded_by_name !== '—' ? ' · كوّده ' + esc(c.coded_by_name) : ''}</div>
+            <div class="v-note">${c.last_visit_date ? 'آخر زيارة ' + c.last_visit_date + ' (' + c.days_since + ' يوم)' : 'مفيش زيارات مسجلة'}</div>
           </div>
           <span class="tag ${c.last_visit_date ? 'wait' : 'wait'}">${c.last_visit_date ? c.days_since + ' يوم' : 'جديد'}</span>
         </li>`).join('')
@@ -26,6 +36,7 @@ async function loadStale(notify) {
 }
 
 $('#stale-days').addEventListener('change', () => loadStale(false));
+if ($('#stale-branch')) $('#stale-branch').addEventListener('change', () => loadStale(false));
 $('#stale-notify').addEventListener('click', async () => {
   if (!window.Notification) return toast('المتصفح ده مش بيدعم الإشعارات');
   const p = await Notification.requestPermission();
