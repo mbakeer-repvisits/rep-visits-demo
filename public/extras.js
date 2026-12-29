@@ -323,15 +323,27 @@ async function loadNotifications() {
       list.innerHTML = '<li class="empty">مفيش إشعارات من الفرع</li>';
       return;
     }
-    list.innerHTML = r.notifications.slice(0, 8).map((n) => `
-      <li data-notif="${n.id}">
+    list.innerHTML = r.notifications.slice(0, 8).map((n) => {
+      // إشعار فرع مكتوب من المشرف
+      if (n.kind === 'announcement') {
+        return `<li data-notif="${n.id}" class="ann">
+          <span class="v-time">${n.time}</span>
+          <div class="v-main">
+            <div class="v-name">إشعار من الفرع <span class="small muted">· ${escapeHtml(n.by_name || '')}</span></div>
+            <div class="v-note">${escapeHtml(n.text || '')}</div>
+          </div>
+          ${n.seen ? '' : '<span class="tag wait">جديد</span>'}
+        </li>`;
+      }
+      return `<li data-notif="${n.id}">
         <span class="v-time">${n.time}</span>
         <div class="v-main">
           <div class="v-name">${escapeHtml(n.pharmacy_name)} — ${escapeHtml(n.item_name)}</div>
           <div class="v-note">${escapeHtml(n.kind_label)}${n.note ? ' · ' + escapeHtml(n.note) : ''}${n.seen ? '' : ' · جديد'}</div>
         </div>
         ${n.seen ? '' : '<span class="tag wait">جديد</span>'}
-      </li>`).join('');
+      </li>`;
+    }).join('');
     list.querySelectorAll('[data-notif]').forEach((li) => li.addEventListener('click', async () => {
       try { await api('/api/notifications/seen', { method: 'POST', body: { ids: [li.dataset.notif] } }); } catch (e) {}
       loadNotifications();
@@ -340,9 +352,27 @@ async function loadNotifications() {
 }
 
 const _enterApp2 = enterApp;
+let announcedOnce = false;
 enterApp = async function () {
   await _enterApp2();
   await loadNotifications();
+  // أول ما يفتح البرنامج: يقوله عندك إشعارات فرع جديدة
+  if (!announcedOnce) {
+    announcedOnce = true;
+    setTimeout(async () => {
+      try {
+        const r = await api('/api/notifications');
+        const fresh = (r.notifications || []).filter((n) => !n.seen);
+        if (fresh.length) {
+          const first = fresh[0];
+          const msg = first.kind === 'announcement'
+            ? `عندك ${fresh.length} إشعار جديد من الفرع: ${String(first.text || '').slice(0, 60)}`
+            : `عندك ${fresh.length} إشعار جديد من الفرع`;
+          toast(msg, 6000);
+        }
+      } catch (e) { /* تجاهل */ }
+    }, 1200);
+  }
   if (!notifTimer) notifTimer = setInterval(loadNotifications, 60000);
   if (typeof restoreLocalDraft === 'function') setTimeout(restoreLocalDraft, 400);
 };

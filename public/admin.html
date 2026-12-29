@@ -64,6 +64,7 @@
     <button data-tab="track">مسار اليوم</button>
     <button data-tab="offers">العروض</button>
     <button data-tab="catalog">الكتالوج</button>
+    <button data-tab="announce">إشعارات الفرع</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
 
@@ -251,6 +252,44 @@
         <table class="admin-table" id="offers-table">
           <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
           <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ إشعارات الفرع ============================ -->
+    <div id="tab-announce" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">إشعار / كومنت للمندوبين</p>
+        <label class="field">النص
+          <textarea id="ann-text" rows="3" placeholder="مثال: فرع طنطا قافل بكرة — بلّغ الصيدليات قبلها"></textarea>
+        </label>
+        <div class="filter-actions" style="align-items:flex-end">
+          <label class="field" style="margin:0">يتبعت لمين
+            <select id="ann-target">
+              <option value="all">كل المندوبين</option>
+              <option value="area">مناديب منطقة</option>
+              <option value="rep">مندوب معيّن</option>
+              <option value="pharmacy">صيدلية معيّنة</option>
+            </select>
+          </label>
+          <label class="field" style="margin:0" id="ann-rep-wrap">المندوب
+            <select id="ann-rep"><option value="">—</option></select>
+          </label>
+          <label class="field" style="margin:0;display:none" id="ann-area-wrap">المنطقة
+            <input id="ann-area" placeholder="مثال: طنطا">
+          </label>
+          <label class="field" style="margin:0;display:none" id="ann-ph-wrap">الصيدلية
+            <select id="ann-ph"><option value="">—</option></select>
+          </label>
+          <button id="ann-send" class="btn primary small">ابعت الإشعار</button>
+        </div>
+        <p class="small muted" style="margin:8px 2px 0">المندوب هيشوفه في «إشعارات الفرع» في الرئيسية، وهيتعلّم مقروء لما يفتحه.</p>
+      </div>
+      <div class="card pad">
+        <p class="section-title">الإشعارات اللي اتبعتت</p>
+        <table class="admin-table" id="ann-table">
+          <thead><tr><th>الوقت</th><th>النص</th><th>لمين</th><th>بواسطة</th><th>قرأه</th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
         </table>
       </div>
     </div>

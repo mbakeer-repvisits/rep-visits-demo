@@ -190,6 +190,68 @@ $('#s-save').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 
+/* ------------------------- إشعارات الفرع (المشرف) ------------------------- */
+async function loadAnnouncements() {
+  try {
+    // قوايم المندوبين والصيدليات
+    const reps = await api('/api/admin/summary');
+    const repSel = $('#ann-rep');
+    if (repSel) repSel.innerHTML = '<option value="">—</option>' + (reps.reps || []).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+    const phs = await api('/api/pharmacies?status=all');
+    const phSel = $('#ann-ph');
+    if (phSel) phSel.innerHTML = '<option value="">—</option>' + (phs.pharmacies || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    const r = await api('/api/announcements');
+    const tb = $('#ann-table tbody');
+    tb.innerHTML = (r.announcements || []).length
+      ? r.announcements.map((a) => `<tr>
+          <td class="mono">${a.time}</td>
+          <td>${esc(a.text)}</td>
+          <td class="muted">${esc(a.target_label || 'الكل')}</td>
+          <td class="muted">${esc(a.by_name || '')}</td>
+          <td class="mono">${a.seen_count || 0}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="empty">مفيش إشعارات لسه</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+function syncAnnTargets() {
+  const t = $('#ann-target').value;
+  $('#ann-rep-wrap').style.display = t === 'rep' ? '' : 'none';
+  $('#ann-area-wrap').style.display = t === 'area' ? '' : 'none';
+  $('#ann-ph-wrap').style.display = t === 'pharmacy' ? '' : 'none';
+}
+
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'ann-target') syncAnnTargets();
+});
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest && e.target.closest('#ann-send');
+  if (!btn) return;
+  const text = ($('#ann-text').value || '').trim();
+  if (!text) return toast('اكتب نص الإشعار');
+  const type = $('#ann-target').value;
+  const body = { text, target_type: type };
+  if (type === 'rep') {
+    body.target_id = $('#ann-rep').value;
+    if (!body.target_id) return toast('اختار المندوب');
+  } else if (type === 'area') {
+    body.target_name = ($('#ann-area').value || '').trim();
+    if (!body.target_name) return toast('اكتب اسم المنطقة');
+  } else if (type === 'pharmacy') {
+    body.target_id = $('#ann-ph').value;
+    if (!body.target_id) return toast('اختار الصيدلية');
+  }
+  btn.disabled = true;
+  try {
+    await api('/api/announcements', { method: 'POST', body });
+    $('#ann-text').value = '';
+    toast('الإشعار اتبعت ✓');
+    await loadAnnouncements();
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; }
+});
+
 /* ---------------------- ربط التابات والتحميل الأولي ---------------------- */
 document.querySelectorAll('#tabs button').forEach((b) => {
   b.addEventListener('click', () => {
@@ -199,6 +261,7 @@ document.querySelectorAll('#tabs button').forEach((b) => {
     if (tab === 'track') { if (!$('#t-date').value) $('#t-date').value = todayKey(); loadTrack(); }
     if (tab === 'offers') loadAdminOffers();
     if (tab === 'settings') loadSettings();
+    if (tab === 'announce') loadAnnouncements();
   });
 });
 

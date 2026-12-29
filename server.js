@@ -402,6 +402,22 @@ function withSupplier(items) {
   }));
 }
 
+/* --------------------- إشعارات الفرع (رسايل من المشرف) --------------------- */
+/* المشرف بيكتب كومنت/إشعار ويوجّهه: للكل، أو لمناديب فرع/منطقة، أو لمندوب، أو لصيدلية */
+
+function announcementFor(a, me) {
+  if (me.role === 'admin') return true;
+  if (a.target_type === 'all') return true;
+  if (a.target_type === 'rep') return a.target_id === me.id;
+  if (a.target_type === 'area') return (me.area || '') === (a.target_name || '');
+  if (a.target_type === 'pharmacy') return true; // بتظهر لكل المندوبين وتتحسب في الكارت
+  return false;
+}
+
+function announcementUnseen(a, me) {
+  return !(Array.isArray(a.seen_by) && a.seen_by.includes(me.id));
+}
+
 /* ------------------------------ التكويد ------------------------------ */
 /* الصيدلية تعتبر «متكوّدة» لو فيه تكويد: المندوب نفسه عمله، أو حد من الشركة عمله */
 
@@ -520,6 +536,7 @@ function migrate() {
   db.deals = db.deals || [];
   db.suppliers = db.suppliers || [];
   db.codings = db.codings || [];
+  db.announcements = db.announcements || [];
   db.notifications = db.notifications || [];
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
@@ -2263,15 +2280,96 @@ const server = http.createServer(async (req, res) => {
           time: timeLabel(n.created_at),
           date: dateKey(new Date(n.created_at)),
         }));
+      const anns = (db.announcements || [])
+        .filter((a) => a.status !== 'cancelled' && announcementFor(a, me))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 40)
+        .map((a) => ({
+          id: a.id,
+          kind: 'announcement',
+          kind_label: 'إشعار من الفرع',
+          text: a.text,
+          by_name: a.created_by_name || 'الفرع',
+          target_label: a.target_label || 'الكل',
+          seen: !announcementUnseen(a, me),
+          created_at: a.created_at,
+          time: timeLabel(a.created_at),
+          date: dateKey(new Date(a.created_at)),
+        }));
+      const merged = anns.concat(list).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 40);
       return send(res, 200, {
-        notifications: list,
-        unseen: list.filter((n) => !n.seen).length,
+        notifications: merged,
+        unseen: merged.filter((n) => !n.seen).length,
       });
+    }
+
+    /* ------------------------- إشعارات الفرع (إنشاء) ------------------------- */
+    if (p === '/api/announcements' && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'إرسال الإشعارات للمشرفين بس' });
+      const b = await readBody(req);
+      const text = String(b.text || '').trim();
+      if (!text) return send(res, 400, { error: 'اكتب نص الإشعار' });
+      const type = ['all', 'rep', 'area', 'pharmacy'].includes(b.target_type) ? b.target_type : 'all';
+      let targetId = null;
+      let targetName = '';
+      let targetLabel = 'كل المندوبين';
+      if (type === 'rep') {
+        const u = (db.users || []).find((x) => x.id === b.target_id);
+        if (!u) return send(res, 400, { error: 'اختار المندوب' });
+        targetId = u.id; targetName = u.name; targetLabel = 'المندوب: ' + u.name;
+      } else if (type === 'area') {
+        targetName = String(b.target_name || '').trim();
+        if (!targetName) return send(res, 400, { error: 'اكتب اسم المنطقة' });
+        targetLabel = 'منطقة: ' + targetName;
+      } else if (type === 'pharmacy') {
+        const ph = db.pharmacies.find((x) => x.id === b.target_id);
+        if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
+        targetId = ph.id; targetName = ph.name; targetLabel = 'الصيدلية: ' + ph.name;
+      }
+      const a = {
+        id: id('an'), text: text.slice(0, 600),
+        target_type: type, target_id: targetId, target_name: targetName, target_label: targetLabel,
+        created_by: me.id, created_by_name: me.name,
+        status: 'active', seen_by: [], created_at: now(),
+      };
+      db.announcements.push(a);
+      saveDb();
+      return send(res, 200, { announcement: a });
+    }
+
+    if (p === '/api/announcements' && req.method === 'GET') {
+      const list = (db.announcements || [])
+        .filter((a) => a.status !== 'cancelled')
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 60)
+        .map((a) => ({
+          id: a.id, text: a.text, target_type: a.target_type, target_label: a.target_label,
+          by_name: a.created_by_name, date: dateKey(new Date(a.created_at)), time: timeLabel(a.created_at),
+          seen_count: (a.seen_by || []).length,
+        }));
+      return send(res, 200, { announcements: list });
+    }
+
+    const annSeen = /^\/api\/announcements\/([\w]+)\/seen$/.exec(p);
+    if (annSeen && req.method === 'POST') {
+      const a = (db.announcements || []).find((x) => x.id === annSeen[1]);
+      if (!a) return send(res, 404, { error: 'الإشعار مش موجود' });
+      a.seen_by = Array.isArray(a.seen_by) ? a.seen_by : [];
+      if (!a.seen_by.includes(me.id)) a.seen_by.push(me.id);
+      saveDb();
+      return send(res, 200, { ok: true });
     }
 
     if (p === '/api/notifications/seen' && req.method === 'POST') {
       const b = await readBody(req);
       const ids = Array.isArray(b.ids) ? b.ids : null;
+      // إشعارات الفرع بتتعلّم مقروءة لنفس المندوب
+      for (const a of db.announcements || []) {
+        if (ids && !ids.includes(a.id)) continue;
+        if (!announcementFor(a, me)) continue;
+        a.seen_by = Array.isArray(a.seen_by) ? a.seen_by : [];
+        if (!a.seen_by.includes(me.id)) a.seen_by.push(me.id);
+      }
       for (const n of db.notifications || []) {
         if (n.rep_id !== me.id) continue;
         if (!ids || ids.includes(n.id)) n.seen = true;
