@@ -1,0 +1,532 @@
+/* ================= تطبيق المندوب - نسخة تجريبية ================= */
+const $ = (s) => document.querySelector(s);
+const DEMO_POS = { lat: 30.79, lng: 31.001 }; // وسط طنطا - موقع احتياطي لو GPS مش متاح
+
+const state = {
+  token: localStorage.getItem('rv_token') || null,
+  user: null,
+  pos: null,
+  accuracy: null,
+  demoLoc: false,
+  pharmacies: [],
+  visits: [],
+  suggestion: null,
+  shift: { active: false, started_at: null },
+  map: null,
+  meMarker: null,
+  meCircle: null,
+  phLayer: null,
+  watchId: null,
+  pingTimer: null,
+  visitPhoto: null,
+  addPhoto: null,
+  addMap: null,
+  addMarker: null,
+};
+
+/* ------------------------------- API ------------------------------- */
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}),
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) { logout(); throw new Error(data.error || 'محتاج تسجيل دخول'); }
+  if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+  return data;
+}
+
+function toast(msg, ms = 2400) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ------------------------------ الدخول ------------------------------ */
+$('#login-btn').addEventListener('click', async () => {
+  const btn = $('#login-btn');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/login', {
+      method: 'POST',
+      body: { username: $('#username').value, password: $('#password').value },
+    });
+    state.token = r.token;
+    localStorage.setItem('rv_token', r.token);
+    state.user = r.user;
+    await enterApp();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
+
+function logout() {
+  state.token = null;
+  localStorage.removeItem('rv_token');
+  stopTracking();
+  $('#app-screen').classList.add('hidden');
+  $('#login-screen').classList.remove('hidden');
+}
+
+async function boot() {
+  if (!state.token) return;
+  try {
+    const r = await api('/api/me');
+    state.user = r.user;
+    await enterApp();
+  } catch (e) { /* رجّعنا لشاشة الدخول */ }
+}
+
+async function enterApp() {
+  $('#login-screen').classList.add('hidden');
+  $('#app-screen').classList.remove('hidden');
+  $('#rep-name').textContent = state.user.name;
+  if (!state.map) initMap();
+  setTimeout(() => state.map && state.map.invalidateSize(), 60);
+
+  await ensurePosition(true);
+  await Promise.all([loadPharmacies(), loadVisits(), typeof loadOrders === 'function' ? loadOrders() : Promise.resolve()]);
+  await loadShiftState();
+}
+
+/* ------------------------------ الخريطة ------------------------------ */
+const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+function initMap() {
+  state.map = L.map('map', { zoomControl: false, attributionControl: true })
+    .setView([DEMO_POS.lat, DEMO_POS.lng], 16);
+  L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(state.map);
+  L.control.zoom({ position: 'topright' }).addTo(state.map);
+  state.phLayer = L.layerGroup().addTo(state.map);
+}
+
+function pinIcon(ph, near) {
+  const cls = ph.status === 'pending' ? 'pending' : near ? 'near' : '';
+  const label = near
+    ? `<div class="pin-label">${escapeHtml(ph.name)}</div>`
+    : '';
+  return L.divIcon({
+    className: '',
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    html: `<div class="pin-wrap"><div class="pin-ph ${cls}"></div>${label}</div>`,
+  });
+}
+
+function meIcon() {
+  return L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: '<div class="pin-wrap"><div class="pin-me"></div></div>' });
+}
+
+function updateMe() {
+  if (!state.map || !state.pos) return;
+  const ll = [state.pos.lat, state.pos.lng];
+  if (!state.meMarker) {
+    state.meMarker = L.marker(ll, { icon: meIcon(), zIndexOffset: 900, interactive: false }).addTo(state.map);
+    state.meCircle = L.circle(ll, {
+      radius: Math.max(state.accuracy || 12, 12),
+      color: '#1668e3', weight: 1, opacity: .35, fillColor: '#1668e3', fillOpacity: .08,
+    }).addTo(state.map);
+  } else {
+    state.meMarker.setLatLng(ll);
+    state.meCircle.setLatLng(ll).setRadius(Math.max(state.accuracy || 12, 12));
+  }
+}
+
+function drawPharmacies() {
+  if (!state.map) return;
+  state.phLayer.clearLayers();
+  for (const ph of state.pharmacies) {
+    const near = ph.status === 'approved' && ph.distance_m != null && ph.distance_m <= 400;
+    L.marker([ph.lat, ph.lng], { icon: pinIcon(ph, near), title: ph.name })
+      .on('click', () => toast(`${ph.name} — ${fmtDist(ph.distance_m)}`))
+      .addTo(state.phLayer);
+  }
+}
+
+function fmtDist(m) {
+  if (m == null) return '—';
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} كم` : `${m} م`;
+}
+
+/* ------------------------------ الموقع ------------------------------ */
+function ensurePosition(centerMap, force) {
+  const fresh = state.pos && state.posAt && Date.now() - state.posAt < 60000;
+  if (fresh && !force) {
+    if (centerMap && state.map) state.map.setView([state.pos.lat, state.pos.lng], 16);
+    return Promise.resolve(state.pos);
+  }
+  return new Promise((resolve) => {
+    const fallback = () => {
+      state.pos = { ...DEMO_POS };
+      state.posAt = Date.now();
+      state.accuracy = 25;
+      state.demoLoc = true;
+      $('#geo-note').classList.remove('hidden');
+      updateMe();
+      if (centerMap && state.map) state.map.setView([state.pos.lat, state.pos.lng], 16);
+      resolve(state.pos);
+    };
+    if (!navigator.geolocation) return fallback();
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        state.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+        state.posAt = Date.now();
+        state.accuracy = Math.round(p.coords.accuracy || 20);
+        state.demoLoc = false;
+        $('#geo-note').classList.add('hidden');
+        updateMe();
+        if (centerMap && state.map) state.map.setView([state.pos.lat, state.pos.lng], 16);
+        resolve(state.pos);
+      },
+      fallback,
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+    );
+  });
+}
+
+$('#locate-btn').addEventListener('click', async () => {
+  await ensurePosition(true);
+  await loadPharmacies();
+  toast('اتحدد موقعك');
+});
+
+/* --------------------------- الصيدليات --------------------------- */
+async function loadPharmacies() {
+  const q = state.pos ? `?lat=${state.pos.lat}&lng=${state.pos.lng}&status=all` : '?status=all';
+  const r = await api('/api/pharmacies' + q);
+  state.pharmacies = r.pharmacies;
+  renderPharmacies();
+  drawPharmacies();
+}
+
+function renderPharmacies() {
+  const approved = state.pharmacies.filter((p) => p.status === 'approved').slice(0, 8);
+  const pending = state.pharmacies.filter((p) => p.status === 'pending' && p.created_by === state.user.id);
+  const list = $('#ph-list');
+  const items = approved.map((p) => {
+    const near = p.distance_m != null && p.distance_m <= 100;
+    return `<li data-id="${p.id}">
+      <div class="ph-avatar">${phIconSvg()}</div>
+      <div class="ph-main">
+        <div class="ph-name">${escapeHtml(p.name)}${near ? '<span class="badge-near">قريب</span>' : ''}</div>
+        <div class="ph-sub">${escapeHtml(p.address || 'طنطا')}</div>
+      </div>
+      <div class="ph-side">
+        <div class="ph-dist ${p.distance_m > 1000 ? 'far' : ''}">${fmtDist(p.distance_m)}</div>
+        <button class="btn mini" data-order="${p.id}">طلب</button>
+      </div>
+    </li>`;
+  });
+  const pend = pending.map((p) => `<li>
+      <div class="ph-avatar" style="background:#fff7e6;color:#8a6414">${phIconSvg()}</div>
+      <div class="ph-main">
+        <div class="ph-name">${escapeHtml(p.name)}</div>
+        <div class="ph-sub">بانتظار اعتماد المشرف</div>
+      </div>
+      <div class="ph-dist far">${fmtDist(p.distance_m)}</div>
+    </li>`);
+  list.innerHTML = items.concat(pend).join('') || '<li class="empty">مفيش صيدليات قريبة</li>';
+  $('#ph-count').textContent = String(approved.length + pending.length);
+
+  // الضغط على صيدلية يفتح تسجيل زيارة عليها
+  list.querySelectorAll('li[data-id]').forEach((li) => {
+    li.addEventListener('click', () => openVisitModal(li.dataset.id));
+  });
+  list.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof openOrderSheet === 'function') openOrderSheet({ pharmacyId: b.dataset.order });
+  }));
+}
+
+function phIconSvg() {
+  return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+}
+
+/* ----------------------------- الزيارات ----------------------------- */
+async function loadVisits() {
+  const r = await api('/api/visits');
+  state.visits = r.visits;
+  renderVisits();
+}
+
+function renderVisits() {
+  const list = $('#visit-list');
+  $('#visit-count').textContent = String(state.visits.length);
+  if (!state.visits.length) {
+    list.innerHTML = '<li class="empty">مفيش زيارات مسجلة النهاردة</li>';
+    return;
+  }
+  list.innerHTML = state.visits.map((v) => `
+    <li>
+      <span class="v-time">${v.time}</span>
+      <div class="v-main">
+        <div class="v-name">${escapeHtml(v.pharmacy_name)}</div>
+        <div class="v-note">${escapeHtml(v.note || (v.source === 'geofence' ? 'تأكيد تلقائي من الموقع' : 'زيارة مسجلة'))}${
+          v.order_count ? ` · <span class="tag-order">طلب ${v.order_status === 'sent' ? 'مرسل' : 'مسودة'}</span>` : ''
+        }</div>
+      </div>
+      ${v.photo ? `<img class="v-thumb" src="${v.photo}" alt="">` : ''}
+    </li>`).join('');
+}
+
+/* ------------------------------ الشيفت ------------------------------ */
+async function loadShiftState() {
+  const r = await api('/api/ping', { method: 'POST', body: { lat: state.pos.lat, lng: state.pos.lng, accuracy: state.accuracy } });
+  state.shift = r.shift;
+  paintShift();
+  if (r.suggestion) showSuggestion(r.suggestion);
+}
+
+function paintShift() {
+  const btn = $('#shift-btn');
+  const on = !!state.shift.active;
+  btn.classList.toggle('on', on);
+  btn.classList.toggle('off', !on);
+  $('#shift-label').textContent = on ? 'الشيفت شغال' : 'بدء الشيفت';
+  $('#clock').textContent = on && state.shift.started_at
+    ? `بدأ ${new Date(state.shift.started_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`
+    : 'الشيفت متوقف';
+}
+
+$('#shift-btn').addEventListener('click', async () => {
+  const btn = $('#shift-btn');
+  btn.disabled = true;
+  try {
+    if (state.shift.active) {
+      const r = await api('/api/shift/stop', { method: 'POST' });
+      state.shift = r.shift;
+      stopTracking();
+      hideSuggestion();
+      toast('الشيفت اتوقف');
+    } else {
+      const r = await api('/api/shift/start', { method: 'POST' });
+      state.shift = r.shift;
+      startTracking();
+      if (typeof trackTick === 'function') trackTick();
+      toast('الشيفت بدأ — بنتابع موقعك');
+    }
+    paintShift();
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
+
+function startTracking() {
+  if (!navigator.geolocation) return;
+  if (state.watchId != null) navigator.geolocation.clearWatch(state.watchId);
+  state.watchId = navigator.geolocation.watchPosition(
+    (p) => {
+      state.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      state.posAt = Date.now();
+      state.accuracy = Math.round(p.coords.accuracy || 20);
+      state.demoLoc = false;
+      $('#geo-note').classList.add('hidden');
+      updateMe();
+      ping();
+    },
+    () => { state.demoLoc = true; $('#geo-note').classList.remove('hidden'); },
+    { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 }
+  );
+  clearInterval(state.pingTimer);
+  state.pingTimer = setInterval(ping, 15000);
+  ping();
+}
+
+function stopTracking() {
+  if (state.watchId != null) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
+  clearInterval(state.pingTimer);
+  state.pingTimer = null;
+}
+
+async function ping() {
+  if (!state.pos) return;
+  try {
+    const r = await api('/api/ping', {
+      method: 'POST',
+      body: { lat: state.pos.lat, lng: state.pos.lng, accuracy: state.accuracy },
+    });
+    state.shift = r.shift;
+    paintShift();
+    if (r.suggestion) showSuggestion(r.suggestion);
+    else if (state.suggestion) hideSuggestion();
+  } catch (e) { /* تجاهل */ }
+}
+
+/* ---------------------------- مرشح الزيارة ---------------------------- */
+function showSuggestion(s) {
+  if (state.suggestion && state.suggestion.id === s.id) return;
+  state.suggestion = s;
+  $('#sug-title').textContent = 'أنت قريب من ' + s.pharmacy_name;
+  $('#sug-sub').textContent = `على بعد ${s.distance_m} متر · تسجل زيارة؟`;
+  $('#suggestion').classList.remove('hidden');
+}
+function hideSuggestion() {
+  state.suggestion = null;
+  $('#suggestion').classList.add('hidden');
+}
+
+$('#sug-confirm').addEventListener('click', async () => {
+  if (!state.suggestion) return;
+  try {
+    await api(`/api/suggestions/${state.suggestion.id}/confirm`, { method: 'POST', body: {} });
+    hideSuggestion();
+    toast('الزيارة اتسجلت ✓');
+    await Promise.all([loadVisits(), loadPharmacies()]);
+  } catch (e) { toast(e.message); }
+});
+
+$('#sug-dismiss').addEventListener('click', async () => {
+  if (!state.suggestion) return;
+  try { await api(`/api/suggestions/${state.suggestion.id}/dismiss`, { method: 'POST', body: {} }); } catch (e) {}
+  hideSuggestion();
+});
+
+/* --------------------------- مودال الزيارة --------------------------- */
+function closeModal(id) { $('#' + id).classList.add('hidden'); }
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+
+async function openVisitModal(preselectId) {
+  const sel = $('#visit-pharmacy');
+  const approved = state.pharmacies.filter((p) => p.status === 'approved');
+  sel.innerHTML = approved.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} — ${fmtDist(p.distance_m)}</option>`).join('');
+  const nearest = approved.find((p) => p.distance_m != null && p.distance_m <= 100) || approved[0];
+  sel.value = preselectId || (nearest ? nearest.id : '');
+  state.visitPhoto = null;
+  $('#visit-photo-preview').classList.add('hidden');
+  $('#visit-note').value = '';
+  if (typeof resetDeals === 'function') resetDeals();
+  $('#visit-loc-text').textContent = 'جاري تحديد الموقع…';
+  $('#visit-modal').classList.remove('hidden');
+  await ensurePosition(false);
+  $('#visit-loc-text').textContent = state.demoLoc
+    ? 'الموقع التجريبي مستخدم (GPS مش متاح)'
+    : `الموقع اتحدد — دقة ±${state.accuracy} متر`;
+  await loadPharmacies();
+  const fresh = state.pharmacies.filter((p) => p.status === 'approved');
+  sel.innerHTML = fresh.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} — ${fmtDist(p.distance_m)}</option>`).join('');
+  sel.value = preselectId || (fresh.find((p) => p.distance_m != null && p.distance_m <= 100) || fresh[0] || {}).id;
+}
+
+$('#visit-btn').addEventListener('click', () => openVisitModal());
+$('#visit-photo-btn').addEventListener('click', () => $('#visit-photo').click());
+$('#visit-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#visit-photo-preview', (d) => (state.visitPhoto = d)));
+
+$('#visit-save').addEventListener('click', async () => {
+  const btn = $('#visit-save');
+  btn.disabled = true;
+  try {
+    const p = await ensurePosition(false);
+    const saved = await api('/api/visits', {
+      method: 'POST',
+      body: {
+        pharmacy_id: $('#visit-pharmacy').value,
+        lat: p.lat, lng: p.lng,
+        photo: state.visitPhoto,
+        note: $('#visit-note').value,
+        source: 'manual',
+      },
+    });
+    if (typeof flushDeals === 'function') await flushDeals(saved.visit.id);
+    closeModal('visit-modal');
+    toast('الزيارة اتحفظت ✓');
+    await Promise.all([loadVisits(), loadPharmacies()]);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
+
+/* -------------------------- مودال إضافة صيدلية -------------------------- */
+$('#add-ph-btn').addEventListener('click', async () => {
+  $('#add-name').value = '';
+  state.addPhoto = null;
+  $('#add-photo-preview').classList.add('hidden');
+  $('#add-modal').classList.remove('hidden');
+  await ensurePosition(false);
+  initAddMap();
+});
+
+function initAddMap() {
+  const pos = state.pos || DEMO_POS;
+  if (!state.addMap) {
+    state.addMap = L.map('add-map', { zoomControl: true, attributionControl: false }).setView([pos.lat, pos.lng], 17);
+    L.tileLayer(TILE, { maxZoom: 19 }).addTo(state.addMap);
+    state.addMarker = L.marker([pos.lat, pos.lng], { draggable: true, icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: '<div class="pin-wrap"><div class="pin-ph"></div></div>' }) }).addTo(state.addMap);
+    state.addMarker.on('dragend', updateAddCoords);
+    state.addMap.on('click', (e) => { state.addMarker.setLatLng(e.latlng); updateAddCoords(); });
+  } else {
+    state.addMap.setView([pos.lat, pos.lng], 17);
+    state.addMarker.setLatLng([pos.lat, pos.lng]);
+  }
+  setTimeout(() => state.addMap.invalidateSize(), 80);
+  updateAddCoords();
+}
+
+function updateAddCoords() {
+  const ll = state.addMarker.getLatLng();
+  $('#add-coords').innerHTML = `<span class="coords">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</span>`;
+}
+
+$('#add-locate').addEventListener('click', async () => {
+  await ensurePosition(false);
+  if (state.addMap) { state.addMap.setView([state.pos.lat, state.pos.lng], 17); state.addMarker.setLatLng([state.pos.lat, state.pos.lng]); updateAddCoords(); }
+});
+
+$('#add-photo-btn').addEventListener('click', () => $('#add-photo').click());
+$('#add-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#add-photo-preview', (d) => (state.addPhoto = d)));
+
+$('#add-save').addEventListener('click', async () => {
+  const name = $('#add-name').value.trim();
+  if (!name) return toast('اكتب اسم الصيدلية');
+  const ll = state.addMarker.getLatLng();
+  const btn = $('#add-save');
+  btn.disabled = true;
+  try {
+    await api('/api/pharmacies', {
+      method: 'POST',
+      body: { name, lat: ll.lat, lng: ll.lng, photo: state.addPhoto },
+    });
+    closeModal('add-modal');
+    toast('الصيدلية اتحفظت — بانتظار اعتماد المشرف');
+    await loadPharmacies();
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
+
+/* ------------------------------ مساعدات ------------------------------ */
+function readPhoto(file, previewSel, cb) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // تصغير الصورة قبل الرفع (أقصى 1000 بكسل)
+      const max = 1000;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', 0.82);
+      cb(data);
+      const prev = $(previewSel);
+      prev.src = data;
+      prev.classList.remove('hidden');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+boot();

@@ -1,0 +1,1664 @@
+/**
+ * تطبيق زيارات المندوبين - نسخة تجريبية (Demo)
+ * سيرفر واحد بدون أي مكتبات خارجية: Node.js فقط.
+ * التخزين في ملف JSON + صور على القرص.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { buildXlsx, zip } = require('./lib/xlsx');
+const { parseCatalogFile } = require('./lib/catalog');
+const { parseToLines } = require('./lib/parser');
+
+const PORT = process.env.PORT || 3000;
+const ROOT = __dirname;
+const PUB = path.join(ROOT, 'public');
+const DATA_DIR = path.join(ROOT, 'data');
+const PHOTO_DIR = path.join(DATA_DIR, 'photos');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const GEOFENCE_M = 100; // نصف قطر الدايرة بالمتر
+const DEFAULT_SETTINGS = { company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7 };
+
+fs.mkdirSync(PHOTO_DIR, { recursive: true });
+
+/* ------------------------------ أدوات مساعدة ------------------------------ */
+const id = (p) => p + '_' + crypto.randomBytes(6).toString('hex');
+const now = () => new Date().toISOString();
+const TZ = 'Africa/Cairo';
+
+function dateKey(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
+function timeLabel(iso) {
+  return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: TZ, hour: '2-digit', minute: '2-digit',
+  }).format(new Date(iso));
+}
+
+// وقت بأرقام إنجليزية — للتصدير لـ Excel
+function timeLabelEn(iso) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(iso));
+}
+
+// المسافة بالمتر بين نقطتين (Haversine)
+function distanceM(a, b) {
+  const R = 6371000;
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(s)));
+}
+
+function readBody(req, limit = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error('bad json')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function send(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+// حفظ صورة مرفوعة كـ dataURL وإرجاع مسارها
+function savePhoto(dataUrl, prefix = 'p') {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) return null;
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 5 * 1024 * 1024) return null;
+  const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const name = `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(PHOTO_DIR, name), buf);
+  return '/data/photos/' + name;
+}
+
+/* -------------------------------- البيانات -------------------------------- */
+const CENTER = { lat: 30.7900, lng: 31.0010 }; // وسط طنطا
+
+const SEED_PHARMACIES = [
+  ['صيدلية العزبي', 30.7912, 31.0006, 'شارع الجيش'],
+  ['صيدلية سيف', 30.7893, 31.0028, 'شارع البحر'],
+  ['صيدلية مصر', 30.7878, 30.9995, 'ميدان الساعة'],
+  ['صيدلية الشفاء', 30.7925, 30.9982, 'شارع البطل أحمد عبد العزيز'],
+  ['صيدلية النور', 30.7862, 31.0031, 'شارع سعيد'],
+  ['صيدلية الرحمة', 30.7940, 31.0042, 'شارع عمر بن الخطاب'],
+  ['صيدلية ابن سينا', 30.7855, 30.9971, 'شارع القاضي'],
+  ['صيدلية السلام', 30.7888, 31.0062, 'شارع المديرية'],
+  ['صيدلية المدينة', 30.7951, 30.9965, 'شارع الحلو'],
+  ['صيدلية الأمل', 30.7839, 31.0050, 'شارع ترعة الشرق'],
+  ['صيدلية الفارابي', 30.7905, 31.0085, 'شارع النحاس'],
+  ['صيدلية الهدى', 30.7869, 30.9940, 'شارع الجندي'],
+  ['صيدلية الشرق', 30.7931, 31.0098, 'شارع الاستاد'],
+  ['صيدلية الحياة', 30.7818, 30.9998, 'شارع فجر الإسلام'],
+  ['صيدلية العروبة', 30.7972, 31.0021, 'شارع العروبة'],
+];
+
+const SEED_ITEMS = require('./lib/seed-items');
+
+function loadSeedItems() {
+  const candidates = ['catalog.xlsx', 'catalog.csv'];
+  const name = candidates.find((f) => fs.existsSync(path.join(ROOT, 'seed', f)));
+  const file = name ? path.join(ROOT, 'seed', name) : null;
+  try {
+    if (file) {
+      const parsed = parseCatalogFile(fs.readFileSync(file), name);
+      if (parsed.items.length) {
+        return parsed.items.map((it, i) => ({
+          id: 'it_' + String(i + 1).padStart(3, '0'),
+          code: it.code,
+          name: it.name,
+          unit: it.unit,
+          price: it.price,
+          price_retail: it.price_retail != null ? it.price_retail : null,
+          price_multi: !!it.price_multi,
+          active: true,
+          created_at: now(),
+          source: 'catalog',
+        }));
+      }
+    }
+  } catch (e) {
+    console.error('مش قادر أقرا كتالوج البداية:', e.message);
+  }
+  return SEED_ITEMS.map(([code, name, unit, price], i) => ({
+    id: 'it_' + String(i + 1).padStart(3, '0'),
+    code, name, unit, price, price_retail: null, price_multi: false,
+    active: true, created_at: now(), source: 'seed',
+  }));
+}
+
+function seed() {
+  const db = {
+    users: [
+      { id: 'u_rep1', username: 'ahmed', password: '1234', name: 'أحمد سامي', role: 'rep', area: 'طنطا' },
+      { id: 'u_rep2', username: 'mona', password: '1234', name: 'منى خليل', role: 'rep', area: 'المحلة' },
+      { id: 'u_admin', username: 'admin', password: 'admin', name: 'مشرف المبيعات', role: 'admin' },
+    ],
+    items: loadSeedItems(),
+    orders: [],
+    pharmacies: SEED_PHARMACIES.map(([name, lat, lng, address], i) => ({
+      id: 'ph_' + String(i + 1).padStart(2, '0'),
+      name, lat, lng, address,
+      area: i < 8 ? 'طنطا' : i < 12 ? 'المحلة' : 'كفر الزيات',
+      status: i >= 12 ? 'pending' : 'approved',
+      photo: null,
+      created_by: i >= 12 ? 'u_rep1' : 'seed',
+      created_at: now(),
+    })),
+    visits: [],
+    suggestions: [],
+    shifts: {},
+  };
+
+  // زيارتين تجريبيتين النهاردة عشان القوايم تبان مليانة
+  const t = new Date();
+  const v1 = new Date(t.getTime() - 3 * 3600 * 1000).toISOString();
+  const v2 = new Date(t.getTime() - 95 * 60 * 1000).toISOString();
+  db.visits.push({
+    id: id('v'), rep_id: 'u_rep1', pharmacy_id: 'ph_01', pharmacy_name: 'صيدلية العزبي',
+    lat: 30.7912, lng: 31.0006, distance_m: 8, photo: null,
+    note: 'استلام طلبية الشهر + توزيع عينات', source: 'geofence', created_at: v1,
+  });
+  db.visits.push({
+    id: id('v'), rep_id: 'u_rep1', pharmacy_id: 'ph_03', pharmacy_name: 'صيدلية مصر',
+    lat: 30.7878, lng: 30.9995, distance_m: 14, photo: null,
+    note: 'متابعة أرصدة الأصناف', source: 'manual', created_at: v2,
+  });
+
+  // طلبات تجريبية: مرسل، مراجعة، ومسودة
+  const it = (keyword, qty) => {
+    const item = db.items.find((x) => x.name.includes(keyword)) || db.items[0];
+    return {
+      id: id('oi'), item_id: item.id, code: item.code, name: item.name, unit: item.unit,
+      price: item.price, qty, custom: false,
+    };
+  };
+  const o1 = {
+    id: id('o'), seq: 1, rep_id: 'u_rep1', rep_name: 'أحمد سامي',
+    pharmacy_id: 'ph_01', pharmacy_name: 'صيدلية العزبي', visit_id: db.visits[0].id,
+    status: 'sent', note: 'طلبية الشهر — التوصيل يوم الخميس',
+    items: [it('سنسوداين', 12), it('فوكس سيلفر', 24), it('هيمالايا غسول', 10), it('لوريانو شامبو', 8)],
+    created_at: v1, updated_at: v1, sent_at: v1,
+  };
+  const o2 = {
+    id: id('o'), seq: 2, rep_id: 'u_rep1', rep_name: 'أحمد سامي',
+    pharmacy_id: 'ph_03', pharmacy_name: 'صيدلية مصر', visit_id: db.visits[1].id,
+    status: 'sent', note: '',
+    items: [it('سولفاكس', 15), it('نونو زيت', 6), it('بلو لاين', 4)],
+    created_at: v2, updated_at: v2, sent_at: v2,
+  };
+  const o3 = {
+    id: id('o'), seq: 3, rep_id: 'u_rep2', rep_name: 'منى خليل',
+    pharmacy_id: 'ph_05', pharmacy_name: 'صيدلية النور', visit_id: null,
+    status: 'review', note: 'محتاجة تأكيد على سعر الأمبول',
+    items: [it('تويفل', 20), it('سوبر كيدز', 2), { id: id('oi'), item_id: null, code: '', name: 'مناديل مبللة 80 قطعة', unit: 'باكو', price: 25, qty: 6, custom: true, needs_review: true }],
+    created_at: new Date(t.getTime() - 40 * 60 * 1000).toISOString(),
+    updated_at: new Date(t.getTime() - 25 * 60 * 1000).toISOString(),
+    sent_at: null,
+  };
+  db.orders.push(o1, o2, o3);
+
+  // ديلات تجريبية
+  const deal = (keyword, qty, price, result, ph, rep, when, note) => {
+    const item = db.items.find((x) => x.name.includes(keyword)) || db.items[0];
+    return {
+      id: id('d'), rep_id: rep.id, rep_name: rep.name,
+      pharmacy_id: ph.id, pharmacy_name: ph.name, visit_id: null,
+      item_id: item.id, code: item.code, name: item.name, unit: item.unit,
+      qty, price, result, note: note || '', created_at: when,
+    };
+  };
+  const rep1 = db.users[0];
+  const rep2 = db.users[1];
+  db.deals = [
+    deal('سنسوداين', 12, 27.58, 'agreed', db.pharmacies[0], rep1, v1, 'اتفقنا على 12 علبة'),
+    deal('فوكس سيلفر', 24, 11.2, 'agreed', db.pharmacies[0], rep1, v1, ''),
+    deal('تويفل', 10, 43.41, 'refused', db.pharmacies[2], rep1, v2, 'عندهم ستوك'),
+    deal('هيمالايا', 6, 105.25, 'agreed', db.pharmacies[4], rep2, new Date(t.getTime() - 40 * 60 * 1000).toISOString(), ''),
+  ];
+
+  // عروض واصلّة للمندوبين
+  db.offers = [
+    {
+      id: id('of'), title: 'عرض الأسبوع: سنسوداين خصم 15%',
+      body: 'خصم إضافي 15% على معجون أسنان سنسوداين لكل صيدلية تطلب 12 علبة أو أكتر، العرض ساري لحد آخر الشهر.',
+      source: 'message', pharmacy_id: null, area: 'طنطا',
+      created_at: new Date(t.getTime() - 5 * 3600 * 1000).toISOString(), active: true,
+    },
+    {
+      id: id('of'), title: 'عرض هيمالايا — زجاجة إضافية',
+      body: 'مع كل 6 زجاجات هيمالايا غسول، زجاجة إضافية هدية للصيدلية.',
+      source: 'notification', pharmacy_id: 'ph_01', area: null,
+      created_at: new Date(t.getTime() - 90 * 60 * 1000).toISOString(), active: true,
+    },
+    {
+      id: id('of'), title: 'تصفية تويفل',
+      body: 'خصم 20% على تويفل منظف متعدد الأغراض 500 مل.',
+      source: 'message', pharmacy_id: null, area: 'المحلة',
+      created_at: new Date(t.getTime() - 26 * 3600 * 1000).toISOString(), active: true,
+    },
+  ];
+  db.offer_actions = [
+    {
+      id: id('oa'), offer_id: db.offers[1].id, rep_id: rep2.id, rep_name: rep2.name,
+      kind: 'visit', ref_id: null, note: 'اتكلمنا في العرض',
+      created_at: new Date(t.getTime() - 30 * 60 * 1000).toISOString(),
+    },
+  ];
+  db.settings = { ...DEFAULT_SETTINGS };
+  return db;
+}
+
+/** إضافة الحقول الجديدة لقاعدة بيانات قديمة */
+function migrate() {
+  for (const p of db.pharmacies || []) {
+    if (!p.area) {
+      const i = Number(String(p.id).replace(/\D/g, '')) || 0;
+      p.area = i && i <= 8 ? 'طنطا' : i <= 12 ? 'المحلة' : 'كفر الزيات';
+    }
+  }
+  db.deals = db.deals || [];
+  db.notifications = db.notifications || [];
+  db.offers = db.offers || [];
+  db.offer_actions = db.offer_actions || [];
+  db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  saveDb();
+
+  // مسار تجريبي لليوم عشان صفحة «مسار اليوم» تبان فيها بيانات
+  const today = dateKey();
+  if (!fs.existsSync(trackFile(today))) {
+    const route = [
+      [30.7912, 31.0006], [30.7908, 31.0012], [30.7903, 31.0021], [30.7898, 31.0029],
+      [30.7893, 31.0034], [30.7888, 31.0026], [30.7882, 31.0014], [30.7878, 30.9995],
+      [30.7874, 30.9985], [30.7869, 30.9979], [30.7863, 30.9988], [30.7862, 31.0031],
+      [30.7868, 31.0042], [30.7875, 31.0053], [30.7884, 31.0061], [30.7895, 31.0055],
+    ];
+    const start = new Date();
+    start.setHours(9, 5, 0, 0);
+    const points = route.map(([lat, lng], i) => ({
+      rep_id: 'u_rep1', lat, lng,
+      ts: new Date(start.getTime() + i * 8 * 60000).toISOString(),
+      accuracy: 12 + (i % 4) * 3,
+      area: areaAt({ lat, lng }),
+    }));
+    const route2 = [
+      [30.7925, 30.9982], [30.7929, 30.9991], [30.7931, 31.0002], [30.7927, 31.0011],
+    ];
+    const start2 = new Date();
+    start2.setHours(10, 0, 0, 0);
+    for (let i = 0; i < route2.length; i++) {
+      points.push({
+        rep_id: 'u_rep2', lat: route2[i][0], lng: route2[i][1],
+        ts: new Date(start2.getTime() + i * 9 * 60000).toISOString(),
+        accuracy: 15, area: areaAt({ lat: route2[i][0], lng: route2[i][1] }),
+      });
+    }
+    saveTrack(today, { date: today, points });
+  }
+}
+
+function loadDb() {
+  if (!fs.existsSync(DB_FILE)) {
+    const db = seed();
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+    return db;
+  }
+  return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+}
+
+let db = loadDb();
+function saveDb() {
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DB_FILE);
+}
+
+// migrate() بتتنادى بعد تعريف الإعدادات
+
+/* --------------------------------- الجلسات -------------------------------- */
+const sessions = new Map(); // token -> userId
+function userFromReq(req) {
+  const h = req.headers['authorization'] || '';
+  const token = h.replace(/^Bearer\s+/i, '');
+  const uid = sessions.get(token);
+  return uid ? db.users.find((u) => u.id === uid) : null;
+}
+
+/* -------------------------------- المنطق --------------------------------- */
+function shiftOf(repId) {
+  return db.shifts[repId] || { active: false, started_at: null, last_lat: null, last_lng: null, last_seen: null };
+}
+
+// حساب المرشح على السيرفر: أقرب صيدلية معتمدة جوه 100 متر
+function evaluateGeofence(repId, pos, allowCreate = true) {
+  const approved = db.pharmacies.filter((p) => p.status === 'approved');
+  let nearest = null;
+  let best = Infinity;
+  for (const p of approved) {
+    const d = distanceM(pos, p);
+    if (d < best) { best = d; nearest = p; }
+  }
+  if (!nearest || best > GEOFENCE_M) return { nearest, distance_m: best === Infinity ? null : best, suggestion: null };
+  if (!allowCreate) return { nearest, distance_m: best, suggestion: null };
+
+  const open = db.suggestions.find(
+    (s) => s.rep_id === repId && s.pharmacy_id === nearest.id && s.status === 'open' &&
+      Date.now() - new Date(s.created_at).getTime() < 15 * 60 * 1000
+  );
+  if (open) return { nearest, distance_m: best, suggestion: open };
+
+  // لو اتسجلت زيارة لنفس الصيدلية آخر ساعة، منزعجوش
+  const recent = db.visits.find(
+    (v) => v.rep_id === repId && v.pharmacy_id === nearest.id &&
+      Date.now() - new Date(v.created_at).getTime() < 60 * 60 * 1000
+  );
+  if (recent) return { nearest, distance_m: best, suggestion: null };
+
+  const s = {
+    id: id('sg'), rep_id: repId, pharmacy_id: nearest.id, pharmacy_name: nearest.name,
+    distance_m: best, status: 'open', created_at: now(),
+  };
+  db.suggestions.push(s);
+  saveDb();
+  return { nearest, distance_m: best, suggestion: s };
+}
+
+function addVisit(repId, { pharmacy, lat, lng, photo, note, source }) {
+  const v = {
+    id: id('v'),
+    rep_id: repId,
+    pharmacy_id: pharmacy ? pharmacy.id : null,
+    pharmacy_name: pharmacy ? pharmacy.name : 'صيدلية غير مسجلة',
+    lat, lng,
+    distance_m: pharmacy ? distanceM({ lat, lng }, pharmacy) : null,
+    photo: photo || null,
+    note: note || '',
+    source: source || 'manual',
+    created_at: now(),
+  };
+  db.visits.push(v);
+  saveDb();
+  return v;
+}
+
+function publicVisit(v) {
+  const linked = (db.orders || []).filter((o) => o.visit_id === v.id);
+  return {
+    ...v,
+    time: timeLabel(v.created_at),
+    order_count: linked.length,
+    order_status: linked.length ? linked[linked.length - 1].status : null,
+  };
+}
+
+/* --------------------------- الكتالوج والطلبات --------------------------- */
+const STATUS_LABEL = { draft: 'مسودة', review: 'مراجعة', sent: 'مرسل' };
+const STATUS_ORDER = { draft: 0, review: 1, sent: 2 };
+
+function money(n) {
+  return n == null ? null : Math.round(Number(n) * 100) / 100;
+}
+
+function lineTotal(line) {
+  if (line.price == null) return null;
+  return money(Number(line.price) * Number(line.qty));
+}
+
+function orderTotals(o) {
+  const items = o.items || [];
+  const qty = items.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+  const priced = items.filter((l) => l.price != null);
+  const total = priced.length ? money(priced.reduce((s, l) => s + lineTotal(l), 0)) : null;
+  return {
+    lines: items.length,
+    qty,
+    total,
+    unpriced: items.length - priced.length,
+  };
+}
+
+function publicOrder(o) {
+  const t = orderTotals(o);
+  return {
+    ...o,
+    status_label: STATUS_LABEL[o.status] || o.status,
+    seq_label: o.seq ? String(o.seq).padStart(3, '0') : '—',
+    date: dateKey(new Date(o.created_at)),
+    time: timeLabel(o.created_at),
+    sent_time: o.sent_at ? timeLabel(o.sent_at) : null,
+    items: (o.items || []).map((l) => ({
+      ...l,
+      line_total: lineTotal(l),
+      fulfil_label: l.fulfil ? FULFIL_LABEL[l.fulfil] : null,
+    })),
+    totals: t,
+  };
+}
+
+function cleanItems(raw) {
+  const out = [];
+  for (const l of Array.isArray(raw) ? raw : []) {
+    const name = String(l.name || '').trim();
+    const qty = Number(l.qty);
+    if (!name) continue;
+    if (!isFinite(qty) || qty <= 0) continue;
+    const catalogItem = l.item_id ? (db.items || []).find((x) => x.id === l.item_id) : null;
+    const custom = !catalogItem;
+    const provided = l.price == null || l.price === '' ? null : money(l.price);
+    const basePrice = catalogItem ? catalogItem.price : null;
+    const price = provided != null ? provided : basePrice;
+    const price_edited = provided != null && basePrice != null && money(basePrice) !== provided;
+    out.push({
+      id: l.id && String(l.id).startsWith('oi_') ? l.id : id('oi'),
+      item_id: catalogItem ? catalogItem.id : null,
+      code: catalogItem ? catalogItem.code : String(l.code || '').trim(),
+      name: catalogItem ? catalogItem.name : name,
+      unit: String((catalogItem ? catalogItem.unit : l.unit) || 'علبة').trim(),
+      price,
+      price_edited,
+      price_ref: basePrice,
+      qty: Math.round(qty * 1000) / 1000,
+      custom,
+      needs_review: !!l.needs_review,
+      raw: String(l.raw || '').trim(),
+      suggestions: Array.isArray(l.suggestions) ? l.suggestions.slice(0, 3) : [],
+      note: String(l.note || '').trim(),
+    });
+  }
+  return out;
+}
+
+function filterOrders(params, me) {
+  const from = params.get('from') || '';
+  const to = params.get('to') || '';
+  const repId = params.get('rep_id') || '';
+  const phId = params.get('pharmacy_id') || '';
+  const status = params.get('status') || '';
+  const onlyId = params.get('order_id') || '';
+  return (db.orders || [])
+    .filter((o) => (onlyId ? o.id === onlyId : true))
+    .filter((o) => (me.role === 'admin' ? true : o.rep_id === me.id))
+    .filter((o) => {
+      const d = dateKey(new Date(o.created_at));
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      if (repId && repId !== 'all' && o.rep_id !== repId) return false;
+      if (phId && phId !== 'all' && o.pharmacy_id !== phId) return false;
+      if (status && status !== 'all' && o.status !== status) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+
+/* --------------------------- المسار اليومي --------------------------- */
+const TRACK_DIR = path.join(DATA_DIR, 'tracks');
+fs.mkdirSync(TRACK_DIR, { recursive: true });
+
+function settings() {
+  db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  return db.settings;
+}
+
+function trackFile(date) {
+  return path.join(TRACK_DIR, date + '.json');
+}
+
+function loadTrack(date) {
+  try {
+    return JSON.parse(fs.readFileSync(trackFile(date), 'utf8'));
+  } catch (e) {
+    return { date, points: [] };
+  }
+}
+
+function saveTrack(date, data) {
+  const tmp = trackFile(date) + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, trackFile(date));
+}
+
+function trackDates() {
+  try {
+    return fs.readdirSync(TRACK_DIR)
+      .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .map((f) => f.slice(0, 10))
+      .sort()
+      .reverse();
+  } catch (e) {
+    return [];
+  }
+}
+
+/** منطقة النقطة: أقرب صيدلية معتمدة في حدود 400 متر */
+function areaAt(pos) {
+  let best = null;
+  let bd = Infinity;
+  for (const p of db.pharmacies) {
+    const d = distanceM(pos, p);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best || bd > 400) return 'خارج النطاق';
+  return best.area || 'غير محددة';
+}
+
+function trackStats(points) {
+  if (!points.length) return { points: 0, distance_km: 0, start: null, end: null, start_label: null, end_label: null };
+  const sorted = points.slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  let dist = 0;
+  for (let i = 1; i < sorted.length; i++) dist += distanceM(sorted[i - 1], sorted[i]);
+  return {
+    points: sorted.length,
+    distance_km: Math.round((dist / 1000) * 10) / 10,
+    start: sorted[0].ts,
+    end: sorted[sorted.length - 1].ts,
+    start_label: timeLabel(sorted[0].ts),
+    end_label: timeLabel(sorted[sorted.length - 1].ts),
+  };
+}
+
+/** ساعات العمل اليومية لكل مندوب ولكل منطقة */
+function workHoursFor(date) {
+  const track = loadTrack(date);
+  const reps = db.users.filter((u) => u.role === 'rep');
+  const rows = reps.map((rep) => {
+    const pts = track.points.filter((p) => p.rep_id === rep.id).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+    const visits = db.visits
+      .filter((v) => v.rep_id === rep.id && dateKey(new Date(v.created_at)) === date)
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+    const areas = new Map();
+    let totalMin = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const area = p.area || 'خارج النطاق';
+      const cur = areas.get(area) || { area, minutes: 0, start: p.ts, end: p.ts, points: 0 };
+      cur.points++;
+      if (new Date(p.ts) < new Date(cur.start)) cur.start = p.ts;
+      if (new Date(p.ts) > new Date(cur.end)) cur.end = p.ts;
+      if (i + 1 < pts.length) {
+        const gap = (new Date(pts[i + 1].ts) - new Date(p.ts)) / 60000;
+        if (gap > 0 && gap <= 15) { cur.minutes += gap; totalMin += gap; }
+      }
+      areas.set(area, cur);
+    }
+
+    // لو مفيش مسار مسجل، نحسب من الزيارات
+    if (!pts.length && visits.length) {
+      for (let i = 0; i < visits.length; i++) {
+        const v = visits[i];
+        const area = v.area || (db.pharmacies.find((p) => p.id === v.pharmacy_id) || {}).area || 'غير محددة';
+        const cur = areas.get(area) || { area, minutes: 0, start: v.created_at, end: v.created_at, points: 0 };
+        cur.points++;
+        if (new Date(v.created_at) < new Date(cur.start)) cur.start = v.created_at;
+        if (new Date(v.created_at) > new Date(cur.end)) cur.end = v.created_at;
+        if (i + 1 < visits.length) {
+          const gap = (new Date(visits[i + 1].created_at) - new Date(v.created_at)) / 60000;
+          if (gap > 0 && gap <= 180) { cur.minutes += gap; totalMin += gap; }
+        }
+        areas.set(area, cur);
+      }
+    }
+
+    const areaList = Array.from(areas.values())
+      .map((a) => ({
+        area: a.area,
+        minutes: Math.round(a.minutes),
+        hours: Math.round((a.minutes / 60) * 10) / 10,
+        start_label: a.start ? timeLabel(a.start) : null,
+        end_label: a.end ? timeLabel(a.end) : null,
+        points: a.points,
+      }))
+      .sort((a, b) => b.minutes - a.minutes);
+
+    const start = pts.length ? pts[0].ts : (visits[0] ? visits[0].created_at : null);
+    const end = pts.length ? pts[pts.length - 1].ts : (visits.length ? visits[visits.length - 1].created_at : null);
+    return {
+      rep_id: rep.id,
+      rep_name: rep.name,
+      source: pts.length ? 'track' : visits.length ? 'visits' : 'none',
+      start: start,
+      end: end,
+      start_label: start ? timeLabel(start) : null,
+      end_label: end ? timeLabel(end) : null,
+      hours: Math.round((totalMin / 60) * 10) / 10,
+      minutes: Math.round(totalMin),
+      areas: areaList,
+      visits: visits.length,
+    };
+  });
+  return {
+    date,
+    interval_min: settings().track_interval_min,
+    reps: rows,
+    totals: {
+      hours: Math.round(rows.reduce((s, r) => s + r.hours, 0) * 10) / 10,
+      reps: rows.filter((r) => r.hours > 0).length,
+    },
+  };
+}
+
+/* ------------------------------ الديلات ------------------------------ */
+const DEAL_RESULT = { agreed: 'موافق', refused: 'رافض' };
+const FULFIL_LABEL = { ok: 'اتوفر', missing: 'مش موجود', changed: 'كمية اتعدلت' };
+
+function publicDeal(d) {
+  return {
+    ...d,
+    result_label: DEAL_RESULT[d.result] || d.result,
+    date: dateKey(new Date(d.created_at)),
+    time: timeLabel(d.created_at),
+    value: d.price != null ? money(Number(d.price) * Number(d.qty)) : null,
+  };
+}
+
+function filterDeals(params, me) {
+  const from = params.get('from') || '';
+  const to = params.get('to') || '';
+  const repId = params.get('rep_id') || '';
+  const phId = params.get('pharmacy_id') || '';
+  const result = params.get('result') || '';
+  return (db.deals || [])
+    .filter((d) => (me.role === 'admin' ? true : d.rep_id === me.id))
+    .filter((d) => {
+      const day = dateKey(new Date(d.created_at));
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+      if (repId && repId !== 'all' && d.rep_id !== repId) return false;
+      if (phId && phId !== 'all' && d.pharmacy_id !== phId) return false;
+      if (result && result !== 'all' && d.result !== result) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+
+function dealsSummary(list) {
+  const byItem = new Map();
+  let agreed = 0;
+  let refused = 0;
+  let agreedValue = 0;
+  for (const d of list) {
+    const key = d.code || d.name;
+    const cur = byItem.get(key) || { code: d.code || '—', name: d.name, agreed_qty: 0, refused_qty: 0, value: 0, count: 0 };
+    cur.count++;
+    if (d.result === 'agreed') {
+      cur.agreed_qty += Number(d.qty) || 0;
+      cur.value += (Number(d.price) || 0) * (Number(d.qty) || 0);
+      agreed++;
+      agreedValue += (Number(d.price) || 0) * (Number(d.qty) || 0);
+    } else {
+      cur.refused_qty += Number(d.qty) || 0;
+      refused++;
+    }
+    byItem.set(key, cur);
+  }
+  return {
+    count: list.length,
+    agreed,
+    refused,
+    agreed_value: money(agreedValue),
+    items: Array.from(byItem.values())
+      .map((x) => ({ ...x, value: money(x.value) }))
+      .sort((a, b) => b.value - a.value),
+  };
+}
+
+/* --------------------------- عملاء محتاجين زيارة --------------------------- */
+function staleCustomers(days) {
+  const cutoff = Date.now() - days * 86400000;
+  return db.pharmacies
+    .filter((p) => p.status === 'approved')
+    .map((p) => {
+      const visits = db.visits.filter((v) => v.pharmacy_id === p.id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const last = visits[0] || null;
+      const dealsCount = (db.deals || []).filter((d) => d.pharmacy_id === p.id).length;
+      const daysSince = last ? Math.floor((Date.now() - new Date(last.created_at).getTime()) / 86400000) : null;
+      return {
+        id: p.id,
+        name: p.name,
+        area: p.area || 'غير محددة',
+        address: p.address || '',
+        last_visit_at: last ? last.created_at : null,
+        last_visit_date: last ? dateKey(new Date(last.created_at)) : null,
+        last_rep: last ? (db.users.find((u) => u.id === last.rep_id) || {}).name || '—' : '—',
+        days_since: daysSince,
+        deals_count: dealsCount,
+      };
+    })
+    .filter((x) => x.last_visit_at == null || new Date(x.last_visit_at).getTime() < cutoff)
+    .sort((a, b) => (b.days_since == null ? 9999 : b.days_since) - (a.days_since == null ? 9999 : a.days_since));
+}
+
+/* ----------------------------- تصدير Excel ----------------------------- */
+const ITEM_COLUMNS = [
+  { title: 'م', type: 'int', width: 5 },
+  { title: 'رقم الطلب', type: 'text', width: 12 },
+  { title: 'التاريخ', type: 'text', width: 12 },
+  { title: 'الوقت', type: 'text', width: 9 },
+  { title: 'المندوب', type: 'text', width: 16 },
+  { title: 'الصيدلية', type: 'text', width: 22 },
+  { title: 'كود الصنف', type: 'text', width: 12 },
+  { title: 'اسم الصنف', type: 'text', width: 30 },
+  { title: 'الوحدة', type: 'text', width: 16 },
+  { title: 'الكمية', type: 'int', width: 8 },
+  { title: 'سعر الوحدة', type: 'money', width: 12 },
+  { title: 'الإجمالي', type: 'money', width: 12 },
+  { title: 'مصدر الصنف', type: 'text', width: 13 },
+  { title: 'حالة الطلب', type: 'text', width: 11 },
+  { title: 'ملاحظة الطلب', type: 'text', width: 28 },
+];
+
+const ORDER_COLUMNS = [
+  { title: 'رقم الطلب', type: 'text', width: 12 },
+  { title: 'التاريخ', type: 'text', width: 12 },
+  { title: 'الوقت', type: 'text', width: 9 },
+  { title: 'المندوب', type: 'text', width: 16 },
+  { title: 'الصيدلية', type: 'text', width: 24 },
+  { title: 'عدد الأصناف', type: 'int', width: 11 },
+  { title: 'إجمالي الكميات', type: 'int', width: 13 },
+  { title: 'الإجمالي (ج.م)', type: 'money', width: 14 },
+  { title: 'الحالة', type: 'text', width: 10 },
+  { title: 'وقت الإرسال', type: 'text', width: 11 },
+];
+
+function shortNo(o) {
+  return o.seq ? String(o.seq).padStart(3, '0') : '—';
+}
+
+function orderItemRows(list) {
+  const rows = [];
+  let n = 0;
+  list.forEach((o, oi) => {
+    const po = publicOrder(o);
+    for (const l of po.items) {
+      n++;
+      rows.push([
+        n, shortNo(o), po.date, timeLabelEn(o.created_at), po.rep_name, po.pharmacy_name,
+        l.code || '—', l.name, l.unit, l.qty, l.price, l.line_total,
+        l.custom ? 'نص حر' : 'كتالوج', po.status_label, o.note || '',
+      ]);
+    }
+  });
+  return rows;
+}
+
+function orderSummaryRows(list) {
+  return list.map((o, i) => {
+    const po = publicOrder(o);
+    return [
+      shortNo(o), po.date, timeLabelEn(o.created_at), po.rep_name, po.pharmacy_name,
+      po.totals.lines, po.totals.qty, po.totals.total, po.status_label,
+      o.sent_at ? timeLabelEn(o.sent_at) : '—',
+    ];
+  });
+}
+
+function filterLabel(params) {
+  const parts = [];
+  if (params.get('from') || params.get('to')) {
+    parts.push(`الفترة: ${params.get('from') || 'البداية'} ← ${params.get('to') || 'النهاردة'}`);
+  }
+  const repId = params.get('rep_id');
+  if (repId && repId !== 'all') {
+    const u = db.users.find((x) => x.id === repId);
+    parts.push('المندوب: ' + (u ? u.name : repId));
+  }
+  const phId = params.get('pharmacy_id');
+  if (phId && phId !== 'all') {
+    const ph = db.pharmacies.find((x) => x.id === phId);
+    parts.push('الصيدلية: ' + (ph ? ph.name : phId));
+  }
+  const st = params.get('status');
+  if (st && st !== 'all') parts.push('الحالة: ' + (STATUS_LABEL[st] || st));
+  return parts.length ? parts.join(' • ') : 'كل الطلبات';
+}
+
+function buildOrdersXlsx(list, params) {
+  const label = filterLabel(params);
+  const stamp = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  const items = orderItemRows(list);
+  const total = list.reduce((s, o) => s + (orderTotals(o).total || 0), 0);
+  if (items.length) {
+    items.push(['', '', '', '', '', '', '', 'الإجمالي', '', '', '', money(total), '', '', '']);
+  }
+  return buildXlsx([
+    {
+      name: 'الطلبات',
+      title: 'طلبات المندوبين — تفاصيل الأصناف',
+      subtitle: `${label} • عدد الطلبات: ${list.length} • تاريخ التصدير: ${stamp}`,
+      columns: ITEM_COLUMNS,
+      rows: items.length ? items : [['', '', '', '', '', 'مفيش طلبات في الفلتر ده', '', '', '', '', '', '', '', '', '']],
+    },
+    {
+      name: 'ملخص',
+      title: 'ملخص الطلبات',
+      subtitle: `${label} • تاريخ التصدير: ${stamp}`,
+      columns: ORDER_COLUMNS,
+      rows: orderSummaryRows(list),
+    },
+  ]);
+}
+
+function safeFilePart(s) {
+  return String(s || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'طلب';
+}
+
+function buildOrdersZip(list, params) {
+  const files = [];
+  files.push({ name: 'كل-الطلبات.xlsx', data: buildOrdersXlsx(list, params) });
+  list.forEach((o) => {
+    const po = publicOrder(o);
+    const one = buildOrdersXlsx([o], new Map());
+    files.push({
+      name: `${shortNo(o)}-${safeFilePart(po.pharmacy_name)}-${po.date}.xlsx`,
+      data: one,
+    });
+  });
+  return zip(files);
+}
+
+/* ---------------------------------- HTTP ---------------------------------- */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+
+function serveFile(res, filePath) {
+  fs.readFile(filePath, (err, buf) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found'); return; }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(buf);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+  const q = url.searchParams;
+
+  // ملفات ثابتة
+  if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUB, 'index.html'));
+  if (req.method === 'GET' && p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
+  if (req.method === 'GET' && p.startsWith('/data/photos/')) {
+    const name = path.basename(p);
+    return serveFile(res, path.join(PHOTO_DIR, name));
+  }
+  if (req.method === 'GET' && !p.startsWith('/api/')) {
+    const safe = path.normalize(p).replace(/^(\.\.[/\\])+/, '');
+    return serveFile(res, path.join(PUB, safe));
+  }
+
+  try {
+    /* ------------------------------- الدخول ------------------------------- */
+    if (p === '/api/login' && req.method === 'POST') {
+      const b = await readBody(req);
+      const u = db.users.find(
+        (x) => x.username === String(b.username || '').trim() && x.password === String(b.password || '')
+      );
+      if (!u) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
+      const token = crypto.randomBytes(24).toString('hex');
+      sessions.set(token, u.id);
+      return send(res, 200, { token, user: { id: u.id, name: u.name, role: u.role, area: u.area || '' } });
+    }
+
+    const me = userFromReq(req);
+    if (!me) return send(res, 401, { error: 'محتاج تسجيل دخول' });
+
+    if (p === '/api/me') return send(res, 200, { user: { id: me.id, name: me.name, role: me.role } });
+
+    /* ------------------------------ الصيدليات ----------------------------- */
+    if (p === '/api/pharmacies' && req.method === 'GET') {
+      const lat = parseFloat(q.get('lat'));
+      const lng = parseFloat(q.get('lng'));
+      const status = q.get('status') || 'approved';
+      let list = db.pharmacies.filter((x) => (status === 'all' ? true : x.status === status));
+      if (!isNaN(lat) && !isNaN(lng)) {
+        list = list
+          .map((x) => ({ ...x, distance_m: distanceM({ lat, lng }, x) }))
+          .sort((a, b) => a.distance_m - b.distance_m);
+      }
+      return send(res, 200, { pharmacies: list, geofence_m: GEOFENCE_M });
+    }
+
+    if (p === '/api/pharmacies' && req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      const lat = parseFloat(b.lat);
+      const lng = parseFloat(b.lng);
+      if (!name) return send(res, 400, { error: 'اسم الصيدلية مطلوب' });
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'حدد مكان الصيدلية على الخريطة' });
+      const ph = {
+        id: id('ph'), name, lat, lng, address: String(b.address || '').trim(),
+        status: 'pending', photo: savePhoto(b.photo, 'ph'),
+        created_by: me.id, created_at: now(),
+      };
+      db.pharmacies.push(ph);
+      saveDb();
+      return send(res, 200, { pharmacy: ph });
+    }
+
+    /* ------------------------------- الزيارات ------------------------------ */
+    if (p === '/api/visits' && req.method === 'GET') {
+      const today = dateKey();
+      const list = db.visits
+        .filter((v) => (q.get('all') === '1' ? true : dateKey(new Date(v.created_at)) === today))
+        .filter((v) => (me.role === 'admin' || v.rep_id === me.id))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .map(publicVisit);
+      return send(res, 200, { visits: list, date: today });
+    }
+
+    if (p === '/api/visits' && req.method === 'POST') {
+      const b = await readBody(req);
+      const lat = parseFloat(b.lat);
+      const lng = parseFloat(b.lng);
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'الموقع غير متاح، فعّل GPS وحاول تاني' });
+      let ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph && b.lat && b.lng) {
+        // لو مفيش صيدلية مختارة، خد أقرب صيدلية معتمدة جوه 100 متر
+        const ev = evaluateGeofence(me.id, { lat, lng }, false);
+        if (ev.nearest && ev.distance_m <= GEOFENCE_M) ph = ev.nearest;
+      }
+      const v = addVisit(me.id, { pharmacy: ph, lat, lng, photo: savePhoto(b.photo, 'v'), note: b.note, source: b.source });
+      if (b.suggestion_id) {
+        const s = db.suggestions.find((x) => x.id === b.suggestion_id);
+        if (s) { s.status = 'confirmed'; saveDb(); }
+      }
+      return send(res, 200, { visit: publicVisit(v) });
+    }
+
+    /* -------------------------------- الشيفت ------------------------------- */
+    if (p === '/api/shift/start' && req.method === 'POST') {
+      const s = shiftOf(me.id);
+      s.active = true; s.started_at = now();
+      db.shifts[me.id] = s; saveDb();
+      return send(res, 200, { shift: s });
+    }
+    if (p === '/api/shift/stop' && req.method === 'POST') {
+      const s = shiftOf(me.id);
+      s.active = false; s.ended_at = now();
+      db.shifts[me.id] = s; saveDb();
+      return send(res, 200, { shift: s });
+    }
+
+    /* -------------------------- تحديث الموقع (ping) ------------------------- */
+    if (p === '/api/ping' && req.method === 'POST') {
+      const b = await readBody(req);
+      const lat = parseFloat(b.lat);
+      const lng = parseFloat(b.lng);
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'إحداثيات غير صالحة' });
+      const s = shiftOf(me.id);
+      s.last_lat = lat; s.last_lng = lng; s.last_seen = now();
+      s.last_accuracy = b.accuracy != null ? Math.round(b.accuracy) : null;
+      db.shifts[me.id] = s;
+      const ev = evaluateGeofence(me.id, { lat, lng }, !!s.active);
+      saveDb();
+      return send(res, 200, {
+        shift: s,
+        nearest: ev.nearest ? { id: ev.nearest.id, name: ev.nearest.name, distance_m: ev.distance_m } : null,
+        suggestion: ev.suggestion,
+        geofence_m: GEOFENCE_M,
+      });
+    }
+
+    if (p === '/api/suggestions' && req.method === 'GET') {
+      const list = db.suggestions.filter(
+        (s) => s.rep_id === me.id && s.status === 'open' &&
+          Date.now() - new Date(s.created_at).getTime() < 15 * 60 * 1000
+      );
+      return send(res, 200, { suggestions: list });
+    }
+
+    const sm = /^\/api\/suggestions\/([\w]+)\/(confirm|dismiss)$/.exec(p);
+    if (sm && req.method === 'POST') {
+      const s = db.suggestions.find((x) => x.id === sm[1] && x.rep_id === me.id);
+      if (!s) return send(res, 404, { error: 'المرشح مش موجود' });
+      if (sm[2] === 'dismiss') { s.status = 'dismissed'; saveDb(); return send(res, 200, { ok: true }); }
+      const ph = db.pharmacies.find((x) => x.id === s.pharmacy_id);
+      const b = await readBody(req);
+      const sh = shiftOf(me.id);
+      const v = addVisit(me.id, {
+        pharmacy: ph, lat: sh.last_lat, lng: sh.last_lng,
+        photo: savePhoto(b.photo, 'v'), note: b.note || 'زيارة مؤكدة من تتبع الموقع', source: 'geofence',
+      });
+      s.status = 'confirmed'; saveDb();
+      return send(res, 200, { visit: publicVisit(v) });
+    }
+
+    /* --------------------------------- الأدمن ------------------------------ */
+    if (p === '/api/admin/summary' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const reps = db.users.filter((u) => u.role === 'rep').map((u) => {
+        const s = shiftOf(u.id);
+        const visitsToday = db.visits.filter(
+          (v) => v.rep_id === u.id && dateKey(new Date(v.created_at)) === dateKey()
+        ).length;
+        return {
+          id: u.id, name: u.name, area: u.area,
+          shift_active: !!s.active, started_at: s.started_at,
+          last_lat: s.last_lat, last_lng: s.last_lng, last_seen: s.last_seen,
+          last_seen_label: s.last_seen ? timeLabel(s.last_seen) : null,
+          visits_today: visitsToday,
+          orders_today: (db.orders || []).filter(
+            (o) => o.rep_id === u.id && o.status === 'sent' && dateKey(new Date(o.created_at)) === dateKey()
+          ).length,
+        };
+      });
+      const sentToday = (db.orders || []).filter(
+        (o) => o.status === 'sent' && dateKey(new Date(o.created_at)) === dateKey()
+      );
+      return send(res, 200, {
+        reps,
+        orders_stats: {
+          sent_today: sentToday.length,
+          value_today: money(sentToday.reduce((s, o) => s + (orderTotals(o).total || 0), 0)),
+          pending: (db.orders || []).filter((o) => o.status !== 'sent').length,
+        },
+        visits: db.visits
+          .filter((v) => dateKey(new Date(v.created_at)) === dateKey())
+          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+          .map(publicVisit),
+        pending: db.pharmacies.filter((x) => x.status === 'pending'),
+        pharmacies: db.pharmacies,
+        geofence_m: GEOFENCE_M,
+      });
+    }
+
+    const am = /^\/api\/admin\/pharmacies\/([\w]+)\/(approve|reject)$/.exec(p);
+    if (am && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const ph = db.pharmacies.find((x) => x.id === am[1]);
+      if (!ph) return send(res, 404, { error: 'الصيدلية مش موجودة' });
+      ph.status = am[2] === 'approve' ? 'approved' : 'rejected';
+      ph.reviewed_at = now();
+      saveDb();
+      return send(res, 200, { pharmacy: ph });
+    }
+
+    /* ------------------------------- الكتالوج ------------------------------ */
+    if (p === '/api/items' && req.method === 'GET') {
+      const term = String(q.get('q') || '').trim().toLowerCase();
+      const limit = Math.min(Number(q.get('limit')) || 20, 500);
+      let list = (db.items || []).filter((x) => x.active !== false);
+      if (term) {
+        list = list.filter(
+          (x) => String(x.name || '').toLowerCase().includes(term) || String(x.code || '').toLowerCase().includes(term)
+        );
+      }
+      return send(res, 200, { items: list.slice(0, limit), total: (db.items || []).length });
+    }
+
+    if (p === '/api/items/all' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      return send(res, 200, { items: db.items || [], count: (db.items || []).length });
+    }
+
+    if (p === '/api/items/template.csv' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const csv = '\uFEFF' + [
+        'كود,اسم الصنف,الوحدة,السعر',
+        'AUG625,أوجمنتين 625 مجم,علبة 14 قرص,210',
+        'PAN500,بنادول إكسترا,علبة 24 قرص,45',
+        'NEBAMP,أمبول جلسات تنفس,أمبول,',
+      ].join('\r\n');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="items-template.csv"; filename*=UTF-8''${encodeURIComponent('نموذج-الكتالوج.csv')}`,
+      });
+      return res.end(csv);
+    }
+
+    if (p === '/api/items/import' && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'استيراد الكتالوج للمشرفين بس' });
+      const b = await readBody(req, 20 * 1024 * 1024);
+      let parsed;
+      try {
+        if (b.base64) {
+          const buf = Buffer.from(String(b.base64), 'base64');
+          parsed = parseCatalogFile(buf, String(b.filename || ''));
+        } else if (b.csv) {
+          parsed = parseCatalogFile(Buffer.from(String(b.csv), 'utf8'), 'paste.csv');
+        } else {
+          return send(res, 400, { error: 'مفيش ملف ولا نص' });
+        }
+      } catch (e) {
+        return send(res, 400, { error: 'مش قادر أقرا الملف: ' + e.message });
+      }
+      if (!parsed.items.length) return send(res, 400, { error: 'مفيش أصناف مقروءة — تأكد إن فيه عمود اسم' });
+      let added = 0;
+      let updated = 0;
+      for (const it of parsed.items) {
+        const match = it.code
+          ? (db.items || []).find((x) => String(x.code).toLowerCase() === it.code.toLowerCase())
+          : (db.items || []).find((x) => x.name === it.name);
+        if (match) {
+          match.name = it.name;
+          match.unit = it.unit || match.unit;
+          match.price = it.price != null ? it.price : match.price;
+          match.price_retail = it.price_retail != null ? it.price_retail : match.price_retail;
+          match.price_multi = !!it.price_multi;
+          match.code = it.code || match.code;
+          match.active = true;
+          updated++;
+        } else {
+          db.items.push({
+            id: id('it'), code: it.code, name: it.name, unit: it.unit, price: it.price,
+            price_retail: it.price_retail != null ? it.price_retail : null,
+            price_multi: !!it.price_multi,
+            active: true, created_at: now(), source: 'import',
+          });
+          added++;
+        }
+      }
+      saveDb();
+      return send(res, 200, { added, updated, skipped: parsed.skipped, total: db.items.length });
+    }
+
+    if (p === '/api/items' && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'إضافة أصناف للمشرفين بس' });
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      if (!name) return send(res, 400, { error: 'اسم الصنف مطلوب' });
+      const code = String(b.code || '').trim();
+      if (code && (db.items || []).some((x) => String(x.code).toLowerCase() === code.toLowerCase())) {
+        return send(res, 400, { error: 'الكود مستخدم لصنف تاني' });
+      }
+      const item = {
+        id: id('it'), code, name, unit: String(b.unit || 'علبة').trim(),
+        price: b.price === '' || b.price == null ? null : money(b.price),
+        active: true, created_at: now(), source: 'manual',
+      };
+      db.items.push(item);
+      saveDb();
+      return send(res, 200, { item });
+    }
+
+    const im = /^\/api\/items\/([\w]+)$/.exec(p);
+    if (im && req.method === 'DELETE') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const i = (db.items || []).findIndex((x) => x.id === im[1]);
+      if (i < 0) return send(res, 404, { error: 'الصنف مش موجود' });
+      db.items.splice(i, 1);
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
+    /* -------------------------------- الطلبات ------------------------------- */
+    if (p === '/api/orders/parse' && req.method === 'POST') {
+      const b = await readBody(req);
+      const text = String(b.text || '').trim();
+      if (!text) return send(res, 400, { error: 'اكتب أو املي الطلب الأول' });
+      const lines = parseToLines(text, db.items || []);
+      return send(res, 200, {
+        lines,
+        matched: lines.filter((l) => !l.needs_review).length,
+        review: lines.filter((l) => l.needs_review).length,
+      });
+    }
+
+    if (p === '/api/orders' && req.method === 'POST') {
+      const b = await readBody(req);
+      const items = cleanItems(b.items);
+      if (!items.length) return send(res, 400, { error: 'ضيف صنف واحد على الأقل' });
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
+      let visitId = null;
+      if (b.visit_id) {
+        const v = db.visits.find((x) => x.id === b.visit_id && x.rep_id === me.id);
+        if (v) visitId = v.id;
+      }
+      if (!visitId) {
+        const todayVisit = db.visits
+          .filter((v) => v.rep_id === me.id && v.pharmacy_id === ph.id && dateKey(new Date(v.created_at)) === dateKey())
+          .sort((a, b2) => new Date(b2.created_at) - new Date(a.created_at))[0];
+        if (todayVisit) visitId = todayVisit.id;
+      }
+      const nextSeq = (db.orders || []).reduce((m, x) => Math.max(m, Number(x.seq) || 0), 0) + 1;
+      const o = {
+        id: id('o'), seq: nextSeq, rep_id: me.id, rep_name: me.name,
+        pharmacy_id: ph.id, pharmacy_name: ph.name, visit_id: visitId,
+        status: 'draft', note: String(b.note || '').trim(), items,
+        created_at: now(), updated_at: now(), sent_at: null,
+      };
+      db.orders.push(o);
+      // أي صنف كان معلق لنفس الصيدلية واتطلب تاني → يتقفل
+      let coveredNow = 0;
+      for (const old of db.orders) {
+        if (old.id === o.id || old.pharmacy_id !== o.pharmacy_id) continue;
+        for (const line of old.items || []) {
+          if (!line.fulfil || line.fulfil === 'ok' || line.covered) continue;
+          const match = items.some((it) => (it.item_id && it.item_id === line.item_id) || (!it.item_id && it.name === line.name));
+          if (match) {
+            line.covered = true;
+            line.covered_at = now();
+            line.covered_by = 'أوردر جديد #' + (o.seq || '');
+            for (const nt of db.notifications) if (nt.line_id === line.id) nt.covered = true;
+            coveredNow++;
+          }
+        }
+      }
+      saveDb();
+      return send(res, 200, { order: publicOrder(o), covered_pending: coveredNow });
+    }
+
+    if (p === '/api/orders' && req.method === 'GET') {
+      const list = filterOrders(q, me);
+      return send(res, 200, {
+        orders: list.map(publicOrder),
+        count: list.length,
+        totals: list.reduce(
+          (acc, o) => {
+            const t = orderTotals(o);
+            acc.orders++;
+            acc.items += t.qty;
+            acc.value += t.total || 0;
+            return acc;
+          },
+          { orders: 0, items: 0, value: 0 }
+        ),
+      });
+    }
+
+    const om = /^\/api\/orders\/([\w]+)$/.exec(p);
+    if (om && req.method === 'GET') {
+      const o = db.orders.find((x) => x.id === om[1]);
+      if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      return send(res, 200, { order: publicOrder(o) });
+    }
+
+    if (om && req.method === 'PATCH') {
+      const o = db.orders.find((x) => x.id === om[1]);
+      if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
+      const b = await readBody(req);
+      if (b.items) {
+        const items = cleanItems(b.items);
+        if (!items.length) return send(res, 400, { error: 'ضيف صنف واحد على الأقل' });
+        o.items = items;
+      }
+      if (b.note != null) o.note = String(b.note).trim();
+      if (b.status && ['draft', 'review'].includes(b.status)) o.status = b.status;
+      o.updated_at = now();
+      saveDb();
+      return send(res, 200, { order: publicOrder(o) });
+    }
+
+    if (om && req.method === 'DELETE') {
+      const i = db.orders.findIndex((x) => x.id === om[1]);
+      if (i < 0) return send(res, 404, { error: 'الطلب مش موجود' });
+      const o = db.orders[i];
+      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
+      db.orders.splice(i, 1);
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
+    const sendM = /^\/api\/orders\/([\w]+)\/send$/.exec(p);
+    if (sendM && req.method === 'POST') {
+      const o = db.orders.find((x) => x.id === sendM[1]);
+      if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل قبل كده' });
+      if (!(o.items || []).length) return send(res, 400, { error: 'الطلب مفيهوش أصناف' });
+      const pending = (o.items || []).filter((l) => l.needs_review);
+      if (pending.length) {
+        return send(res, 400, {
+          error: `فيه ${pending.length} صنف محتاج مراجعة قبل الإرسال: ${pending.map((l) => l.name).join('، ')}`,
+          needs_review: pending.map((l) => l.id),
+        });
+      }
+      o.status = 'sent';
+      o.sent_at = now();
+      o.updated_at = now();
+      saveDb();
+      return send(res, 200, { order: publicOrder(o) });
+    }
+
+    /* ----------------------------- تصدير الطلبات ---------------------------- */
+    if (p === '/api/export/orders.xlsx' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      const list = filterOrders(q, me);
+      const buf = buildOrdersXlsx(list, q);
+      const name = `طلبات-المندوبين-${dateKey()}.xlsx`;
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="orders-${dateKey()}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
+    }
+
+    if (p === '/api/export/orders.zip' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      const list = filterOrders(q, me);
+      if (!list.length) return send(res, 400, { error: 'مفيش طلبات في الفلتر ده' });
+      const buf = buildOrdersZip(list, q);
+      const name = `طلبات-${dateKey()}.zip`;
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="orders-${dateKey()}.zip"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
+    }
+
+    /* -------------------------------- الديلات ------------------------------- */
+    if (p === '/api/deals' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 400, { error: 'اختار الصيدلية' });
+      const qty = Number(b.qty);
+      if (!isFinite(qty) || qty <= 0) return send(res, 400, { error: 'الكمية غلط' });
+      const result = b.result === 'refused' ? 'refused' : 'agreed';
+      const catalogItem = b.item_id ? (db.items || []).find((x) => x.id === b.item_id) : null;
+      const name = catalogItem ? catalogItem.name : String(b.name || '').trim();
+      if (!name) return send(res, 400, { error: 'اكتب اسم الصنف' });
+      const price = b.price == null || b.price === '' ? (catalogItem ? catalogItem.price : null) : money(b.price);
+      let visitId = null;
+      if (b.visit_id) {
+        const v = db.visits.find((x) => x.id === b.visit_id && x.rep_id === me.id);
+        if (v) visitId = v.id;
+      }
+      const d = {
+        id: id('d'), rep_id: me.id, rep_name: me.name,
+        pharmacy_id: ph.id, pharmacy_name: ph.name, visit_id: visitId,
+        item_id: catalogItem ? catalogItem.id : null,
+        code: catalogItem ? catalogItem.code : String(b.code || '').trim(),
+        name, unit: catalogItem ? catalogItem.unit : String(b.unit || 'قطعة'),
+        qty, price, result, note: String(b.note || '').trim(),
+        created_at: now(),
+      };
+      db.deals.push(d);
+      saveDb();
+      return send(res, 200, { deal: publicDeal(d) });
+    }
+
+    if (p === '/api/deals' && req.method === 'GET') {
+      const list = filterDeals(q, me);
+      return send(res, 200, { deals: list.map(publicDeal), summary: dealsSummary(list), count: list.length });
+    }
+
+    if (p === '/api/admin/stale' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const days = Number(q.get('days')) || settings().stale_days || 7;
+      const list = staleCustomers(days);
+      return send(res, 200, { days, count: list.length, customers: list });
+    }
+
+    if (p === '/api/admin/workhours' && req.method === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const date = q.get('date') || dateKey();
+      return send(res, 200, workHoursFor(date));
+    }
+
+    if (p === '/api/track' && req.method === 'POST') {
+      const b = await readBody(req);
+      const lat = parseFloat(b.lat);
+      const lng = parseFloat(b.lng);
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'إحداثيات غير صالحة' });
+      const ts = b.ts ? new Date(b.ts).toISOString() : now();
+      const date = dateKey(new Date(ts));
+      const data = loadTrack(date);
+      data.points.push({
+        rep_id: me.id, lat, lng, ts,
+        accuracy: b.accuracy != null ? Math.round(b.accuracy) : null,
+        area: areaAt({ lat, lng }),
+      });
+      saveTrack(date, data);
+      return send(res, 200, { ok: true, date, points: data.points.filter((x) => x.rep_id === me.id).length, interval_min: settings().track_interval_min });
+    }
+
+    if (p === '/api/track/day' && req.method === 'GET') {
+      const date = q.get('date') || dateKey();
+      const data = loadTrack(date);
+      const repId = q.get('rep_id') || '';
+      const points = data.points.filter((x) => (me.role === 'admin' ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
+      return send(res, 200, { date, points, stats: trackStats(points), interval_min: settings().track_interval_min });
+    }
+
+    if (p === '/api/track/days' && req.method === 'GET') {
+      return send(res, 200, { days: trackDates(), today: dateKey() });
+    }
+
+    if (p === '/api/settings' && req.method === 'GET') {
+      return send(res, 200, { settings: settings() });
+    }
+
+    if (p === '/api/admin/settings' && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'الإعدادات للمشرفين بس' });
+      const b = await readBody(req);
+      const s2 = settings();
+      if (b.track_interval_min != null) s2.track_interval_min = Math.max(1, Math.min(60, Math.round(Number(b.track_interval_min) || 2)));
+      if (b.stale_days != null) s2.stale_days = Math.max(1, Math.min(90, Math.round(Number(b.stale_days) || 7)));
+      if (b.company) s2.company = String(b.company).slice(0, 80);
+      db.settings = s2;
+      saveDb();
+      return send(res, 200, { settings: s2 });
+    }
+
+    if (p === '/api/offers' && req.method === 'GET') {
+      const offers = (db.offers || []).filter((o) => o.active !== false);
+      const actions = db.offer_actions || [];
+      return send(res, 200, {
+        offers: offers.map((o) => {
+          const mine = actions.filter((a) => a.offer_id === o.id && a.rep_id === me.id);
+          return {
+            ...o,
+            date: dateKey(new Date(o.created_at)),
+            time: timeLabel(o.created_at),
+            worked: mine.length > 0,
+            worked_at: mine.length ? timeLabel(mine[mine.length - 1].created_at) : null,
+            actions: me.role === 'admin'
+              ? actions.filter((a) => a.offer_id === o.id).map((a) => ({ rep_id: a.rep_id, rep_name: a.rep_name, kind: a.kind, time: timeLabel(a.created_at) }))
+              : [],
+          };
+        }),
+      });
+    }
+
+    if (p === '/api/offers' && req.method === 'POST') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'إضافة العروض للمشرفين بس' });
+      const b = await readBody(req);
+      const title = String(b.title || '').trim();
+      if (!title) return send(res, 400, { error: 'عنوان العرض مطلوب' });
+      const o = {
+        id: id('of'), title, body: String(b.body || '').trim(),
+        source: b.source === 'notification' ? 'notification' : 'message',
+        pharmacy_id: b.pharmacy_id || null, area: b.area ? String(b.area) : null,
+        created_at: now(), active: true,
+      };
+      db.offers.push(o);
+      saveDb();
+      return send(res, 200, { offer: o });
+    }
+
+    const ofm = /^\/api\/offers\/([\w]+)\/worked$/.exec(p);
+    if (ofm && req.method === 'POST') {
+      const o = db.offers.find((x) => x.id === ofm[1]);
+      if (!o) return send(res, 404, { error: 'العرض مش موجود' });
+      const b = await readBody(req);
+      const a = {
+        id: id('oa'), offer_id: o.id, rep_id: me.id, rep_name: me.name,
+        kind: b.kind === 'order' ? 'order' : 'visit',
+        ref_id: b.ref_id || null,
+        note: String(b.note || '').trim(),
+        created_at: now(),
+      };
+      db.offer_actions.push(a);
+      saveDb();
+      return send(res, 200, { action: a });
+    }
+
+    /* --------------------- حالة الأصناف من الفرع/المشرف --------------------- */
+    const linesM = /^\/api\/orders\/([\w]+)\/lines$/.exec(p);
+    if (linesM && req.method === 'PATCH') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'تحديث حالة الأصناف للفرع/المشرف بس' });
+      const o = db.orders.find((x) => x.id === linesM[1]);
+      if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (o.status !== 'sent') return send(res, 400, { error: 'الطلب لسه ما اترسلش — الحالة بتتحدث بعد الإرسال' });
+      const b = await readBody(req);
+      const updates = Array.isArray(b.lines) ? b.lines : [];
+      if (!updates.length) return send(res, 400, { error: 'مفيش أصناف للتحديث' });
+      let changed = 0;
+      for (const upd of updates) {
+        const line = (o.items || []).find((l) => l.id === upd.id);
+        if (!line) continue;
+        const fulfil = ['ok', 'missing', 'changed'].includes(upd.fulfil) ? upd.fulfil : null;
+        if (!fulfil) continue;
+        line.fulfil = fulfil;
+        line.fulfil_at = now();
+        line.fulfil_by = me.name;
+        line.fulfil_note = String(upd.note || '').trim();
+        if (fulfil === 'changed') {
+          const q = Number(upd.fulfil_qty);
+          line.fulfil_qty = isFinite(q) && q >= 0 ? q : 0;
+        } else if (fulfil === 'missing') {
+          line.fulfil_qty = 0;
+        } else {
+          line.fulfil_qty = Number(line.qty);
+        }
+        if (fulfil === 'ok') {
+          line.covered = true;
+          for (const n of db.notifications) if (n.line_id === line.id) n.covered = true;
+        } else {
+          line.covered = false;
+          db.notifications.push({
+            id: id('n'), rep_id: o.rep_id, order_id: o.id, order_seq: o.seq, line_id: line.id,
+            pharmacy_id: o.pharmacy_id, pharmacy_name: o.pharmacy_name,
+            item_name: line.name, code: line.code, item_id: line.item_id,
+            kind: fulfil === 'missing' ? 'missing' : 'changed',
+            old_qty: Number(line.qty), new_qty: line.fulfil_qty,
+            note: line.fulfil_note, created_at: now(), seen: false, covered: false,
+          });
+        }
+        changed++;
+      }
+      o.fulfil_updated_at = now();
+      saveDb();
+      return send(res, 200, { order: publicOrder(o), updated: changed });
+    }
+
+    /* ---------------------------- إشعارات المندوب ---------------------------- */
+    if (p === '/api/notifications' && req.method === 'GET') {
+      const list = (db.notifications || [])
+        .filter((n) => (me.role === 'admin' ? true : n.rep_id === me.id))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 40)
+        .map((n) => ({
+          ...n,
+          kind_label: n.kind === 'missing' ? 'الصنف مش موجود' : `الكمية اتعدلت من ${n.old_qty} لـ ${n.new_qty}`,
+          time: timeLabel(n.created_at),
+          date: dateKey(new Date(n.created_at)),
+        }));
+      return send(res, 200, {
+        notifications: list,
+        unseen: list.filter((n) => !n.seen).length,
+      });
+    }
+
+    if (p === '/api/notifications/seen' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ids = Array.isArray(b.ids) ? b.ids : null;
+      for (const n of db.notifications || []) {
+        if (n.rep_id !== me.id) continue;
+        if (!ids || ids.includes(n.id)) n.seen = true;
+      }
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
+    /* ------------------------- طلبات معلقة في ملف العميل ------------------------- */
+    const pendM = /^\/api\/pharmacies\/([\w]+)\/pending$/.exec(p);
+    if (pendM && req.method === 'GET') {
+      const ph = db.pharmacies.find((x) => x.id === pendM[1]);
+      if (!ph) return send(res, 404, { error: 'الصيدلية مش موجودة' });
+      const lines = [];
+      for (const o of db.orders) {
+        if (o.pharmacy_id !== ph.id) continue;
+        for (const l of o.items || []) {
+          if (l.fulfil && l.fulfil !== 'ok' && !l.covered) {
+            lines.push({
+              line_id: l.id, order_id: o.id, order_seq: o.seq,
+              order_date: dateKey(new Date(o.created_at)), order_time: timeLabel(o.created_at),
+              item_id: l.item_id, code: l.code, name: l.name, unit: l.unit,
+              qty: l.qty, fulfil_qty: l.fulfil_qty, price: l.price,
+              kind: l.fulfil, kind_label: FULFIL_LABEL[l.fulfil],
+              note: l.fulfil_note || '', fulfil_at: l.fulfil_at || null,
+            });
+          }
+        }
+      }
+      return send(res, 200, { pharmacy: { id: ph.id, name: ph.name, area: ph.area }, count: lines.length, lines });
+    }
+
+    const coverM = /^\/api\/pharmacies\/([\w]+)\/pending\/cover$/.exec(p);
+    if (coverM && req.method === 'POST') {
+      const b = await readBody(req);
+      const ids = Array.isArray(b.line_ids) ? b.line_ids : [];
+      let n = 0;
+      for (const o of db.orders) {
+        if (o.pharmacy_id !== coverM[1]) continue;
+        for (const l of o.items || []) {
+          if (ids.includes(l.id) && !l.covered) {
+            l.covered = true;
+            l.covered_at = now();
+            l.covered_by = me.name;
+            for (const nt of db.notifications) if (nt.line_id === l.id) nt.covered = true;
+            n++;
+          }
+        }
+      }
+      saveDb();
+      return send(res, 200, { covered: n });
+    }
+
+    return send(res, 404, { error: 'المسار غير موجود' });
+  } catch (e) {
+    return send(res, 400, { error: e.message || 'خطأ في الطلب' });
+  }
+});
+
+migrate();
+
+server.listen(PORT, () => {
+  console.log(`زيارات المندوبين demo شغال على http://localhost:${PORT}`);
+});

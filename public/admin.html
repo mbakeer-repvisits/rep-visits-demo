@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لوحة المشرف — زيارات المندوبين</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e7c66'/%3E%3Cpath d='M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="admin-body">
+
+<!-- دخول المشرف -->
+<section id="login-screen" class="screen">
+  <div class="login-wrap">
+    <div class="brand-badge" style="background:#123a33">
+      <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19V7l8-4 8 4v12"/><path d="M9 19v-5h6v5"/>
+      </svg>
+    </div>
+    <h1>لوحة المشرف</h1>
+    <p class="sub">متابعة المندوبين والطلبات واعتماد الصيدليات</p>
+    <div class="card login-card">
+      <label class="field">اسم المستخدم
+        <input id="username" value="admin" autocomplete="username">
+      </label>
+      <label class="field">كلمة المرور
+        <input id="password" type="password" value="admin" autocomplete="current-password">
+      </label>
+      <button id="login-btn" class="btn primary block">دخول</button>
+      <p class="hint">حساب تجريبي: <b>admin</b> / <b>admin</b></p>
+      <a class="admin-link" href="/">تطبيق المندوب ←</a>
+    </div>
+  </div>
+</section>
+
+<!-- اللوحة -->
+<section id="dash" class="hidden">
+  <header class="admin-head">
+    <div>
+      <h1>لوحة المشرف</h1>
+      <div class="sub">آخر تحديث <span id="updated">—</span> · بتتحدث كل 10 ثواني</div>
+    </div>
+    <a class="btn ghost small" href="/">تطبيق المندوب</a>
+  </header>
+
+  <nav class="admin-tabs" id="tabs">
+    <button data-tab="home" class="active">اللوحة</button>
+    <button data-tab="orders">الطلبات</button>
+    <button data-tab="deals">الديلات</button>
+    <button data-tab="hours">ساعات العمل</button>
+    <button data-tab="track">مسار اليوم</button>
+    <button data-tab="offers">العروض</button>
+    <button data-tab="catalog">الكتالوج</button>
+    <button data-tab="settings">الإعدادات</button>
+  </nav>
+
+  <div class="admin-wrap">
+
+    <!-- ============================ اللوحة ============================ -->
+    <div id="tab-home" class="tab-pane">
+      <div class="stat-row">
+        <div class="stat"><div class="num" id="st-visits">0</div><div class="lbl">زيارات النهاردة</div></div>
+        <div class="stat"><div class="num" id="st-orders">0</div><div class="lbl">طلبات مرسلة النهاردة</div></div>
+        <div class="stat"><div class="num" id="st-value">0</div><div class="lbl">قيمة طلبات النهاردة (ج.م)</div></div>
+        <div class="stat"><div class="num" id="st-pending">0</div><div class="lbl">صيدليات بانتظار الاعتماد</div></div>
+      </div>
+
+      <div class="card pad">
+        <div class="sec-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <p class="section-title" style="margin:0">عملاء محتاجين زيارة</p>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="stale-days" class="mini-select">
+              <option value="7">أكتر من أسبوع</option>
+              <option value="10">أكتر من 10 أيام</option>
+              <option value="30">أكتر من شهر</option>
+            </select>
+            <button id="stale-notify" class="btn ghost small">فعّل الإشعارات</button>
+          </div>
+        </div>
+        <p class="tiny muted" id="stale-sum" style="margin:8px 2px 6px">—</p>
+        <ul id="stale-list" class="stale-list"></ul>
+      </div>
+
+      <div class="card pad" style="padding:12px">
+        <p class="section-title">آخر موقع للمندوبين</p>
+        <div id="admin-map"></div>
+        <p class="tiny muted" id="rep-line" style="margin:8px 2px 0">—</p>
+      </div>
+
+      <div class="card pad">
+        <p class="section-title">صيدليات بانتظار الاعتماد</p>
+        <table class="admin-table" id="pending-table">
+          <thead><tr><th>الاسم</th><th>أضافها</th><th>الوقت</th><th></th></tr></thead>
+          <tbody><tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="card pad">
+        <p class="section-title">زيارات اليوم</p>
+        <table class="admin-table" id="visits-table">
+          <thead><tr><th>الوقت</th><th>الصيدلية</th><th>ملاحظة</th><th>المصدر</th></tr></thead>
+          <tbody><tr><td colspan="4" class="empty">مفيش زيارات</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ الطلبات ============================ -->
+    <div id="tab-orders" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">فلترة الطلبات</p>
+        <div class="filter-grid">
+          <label class="field">من تاريخ
+            <input id="f-from" type="date">
+          </label>
+          <label class="field">إلى تاريخ
+            <input id="f-to" type="date">
+          </label>
+          <label class="field">المندوب
+            <select id="f-rep"><option value="all">كل المندوبين</option></select>
+          </label>
+          <label class="field">الصيدلية
+            <select id="f-ph"><option value="all">كل الصيدليات</option></select>
+          </label>
+          <label class="field">الحالة
+            <select id="f-status">
+              <option value="all">كل الحالات</option>
+              <option value="sent">مرسل</option>
+              <option value="review">مراجعة</option>
+              <option value="draft">مسودة</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-actions">
+          <button id="f-apply" class="btn primary small">تطبيق</button>
+          <button id="f-clear" class="btn ghost small">كل الطلبات</button>
+          <button id="f-today" class="btn ghost small">النهاردة</button>
+          <span class="grow"></span>
+          <button id="export-xlsx" class="btn small export-btn">تصدير Excel</button>
+          <button id="export-zip" class="btn ghost small">ملف لكل طلب (ZIP)</button>
+        </div>
+        <p class="tiny muted" id="orders-summary" style="margin:10px 2px 0">—</p>
+      </div>
+
+      <div class="card pad">
+        <p class="section-title">الطلبات</p>
+        <table class="admin-table orders-table" id="orders-table">
+          <thead>
+            <tr><th>#</th><th>الوقت</th><th>المندوب</th><th>الصيدلية</th><th>أصناف</th><th>إجمالي</th><th>الحالة</th><th></th></tr>
+          </thead>
+          <tbody><tr><td colspan="8" class="empty">مفيش طلبات في الفلتر ده</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ الديلات ============================ -->
+    <div id="tab-deals" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">فلترة الديلات</p>
+        <div class="filter-grid">
+          <label class="field">من تاريخ<input id="d-from" type="date"></label>
+          <label class="field">إلى تاريخ<input id="d-to" type="date"></label>
+          <label class="field">المندوب<select id="d-rep"><option value="all">كل المندوبين</option></select></label>
+          <label class="field">النتيجة<select id="d-result"><option value="all">الكل</option><option value="agreed">موافق</option><option value="refused">رافض</option></select></label>
+        </div>
+        <div class="filter-actions">
+          <button id="d-apply" class="btn primary small">تطبيق</button>
+          <button id="d-today" class="btn ghost small">النهاردة</button>
+          <button id="d-clear" class="btn ghost small">كل الفترات</button>
+          <span class="grow"></span>
+          <span id="d-sum" class="small muted">—</span>
+        </div>
+      </div>
+      <div class="card pad">
+        <p class="section-title">تقرير الديلات — التجميع حسب الصنف</p>
+        <table class="admin-table" id="deals-summary">
+          <thead><tr><th>الكود</th><th>الصنف</th><th>كمية موافق</th><th>كمية رافض</th><th>القيمة</th><th>عدد</th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card pad">
+        <p class="section-title">كل الديلات</p>
+        <table class="admin-table" id="deals-table">
+          <thead><tr><th>الوقت</th><th>المندوب</th><th>الصيدلية</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>النتيجة</th></tr></thead>
+          <tbody><tr><td colspan="7" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ ساعات العمل ============================ -->
+    <div id="tab-hours" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">ساعات العمل اليومية</p>
+        <div class="filter-actions">
+          <label class="field" style="margin:0">اليوم<input id="h-date" type="date"></label>
+          <button id="h-load" class="btn primary small">اعرض</button>
+          <span class="grow"></span>
+          <span id="h-sum" class="small muted">—</span>
+        </div>
+      </div>
+      <div class="card pad">
+        <table class="admin-table" id="hours-table">
+          <thead><tr><th>المندوب</th><th>البداية</th><th>النهاية</th><th>الساعات</th><th>المناطق</th><th>المصدر</th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ مسار اليوم ============================ -->
+    <div id="tab-track" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">مسار اليوم</p>
+        <div class="filter-actions">
+          <label class="field" style="margin:0">اليوم<input id="t-date" type="date"></label>
+          <label class="field" style="margin:0">المندوب<select id="t-rep"><option value="all">كل المندوبين</option></select></label>
+          <button id="t-load" class="btn primary small">اعرض المسار</button>
+          <span class="grow"></span>
+          <span id="t-sum" class="small muted">—</span>
+        </div>
+        <div id="track-map"></div>
+        <p class="tiny muted" id="track-days" style="margin:8px 2px 0">—</p>
+      </div>
+    </div>
+
+    <!-- ============================ العروض ============================ -->
+    <div id="tab-offers" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">إضافة عرض</p>
+        <div class="filter-grid">
+          <label class="field">العنوان<input id="of-title-in" placeholder="عرض الأسبوع"></label>
+          <label class="field">المصدر<select id="of-source-in"><option value="message">رسالة</option><option value="notification">إشعار</option></select></label>
+          <label class="field">المنطقة (اختياري)<input id="of-area-in" placeholder="طنطا"></label>
+        </div>
+        <label class="field">التفاصيل<textarea id="of-body-in" rows="2"></textarea></label>
+        <button id="of-add" class="btn primary small">أضف العرض</button>
+      </div>
+      <div class="card pad">
+        <p class="section-title">العروض ومين اشتغل عليها</p>
+        <table class="admin-table" id="offers-table">
+          <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ الإعدادات ============================ -->
+    <div id="tab-settings" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">إعدادات الشركة</p>
+        <div class="filter-grid">
+          <label class="field">اسم الشركة<input id="s-company"></label>
+          <label class="field">تسجيل الموقع كل (دقيقة)<input id="s-interval" type="number" min="1" max="60"></label>
+          <label class="field">تنبيه العميل بعد (يوم)<input id="s-stale" type="number" min="1" max="90"></label>
+        </div>
+        <button id="s-save" class="btn primary small">حفظ الإعدادات</button>
+        <p class="tiny muted" style="margin:12px 2px 0;line-height:1.8">
+          تسجيل المسار في الخلفية على الموبايل محتاج صلاحية الموقع «دايمًا (Always)» + إشعار دائم على أندرويد عشان النظام ميقفلش التسجيل،
+          وكل ما الفترة تقصر البطارية تستهلك أسرع. في النسخة دي التسجيل بيشتغل وقت الشيفت بس.
+        </p>
+      </div>
+    </div>
+
+    <!-- ============================ الكتالوج ============================ -->
+    <div id="tab-catalog" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">استيراد كتالوج (CSV أو Excel)</p>
+        <p class="tiny muted" style="margin:0 2px 10px">
+          الأعمدة: <b>كود الصنف</b>، <b>اسم الصنف</b>، <b>الوحدة / الحجم</b>، <b>سعر القطعة</b>، <b>سعر المستهلك</b> — بأي ترتيب.
+          الصنف اللي كوده موجود بيتحدّث، والجديد بيتضاف. لو الخلية فيها أكتر من سعر («13.93 / 15.68») بيتاخد الأول ويتعلم «سعرين».
+        </p>
+        <div class="filter-actions">
+          <input id="cat-file" type="file" accept=".csv,.xlsx,.xls,text/csv" hidden>
+          <button id="cat-import-btn" class="btn primary small">اختار ملف واستورد</button>
+          <button id="cat-template" class="btn ghost small">تنزيل نموذج CSV</button>
+          <span class="grow"></span>
+          <input id="cat-search" class="cat-search" placeholder="ابحث في الكتالوج">
+        </div>
+        <p class="tiny" id="cat-msg" style="margin:10px 2px 0"></p>
+      </div>
+
+      <div class="card pad">
+        <p class="section-title">الأصناف <span class="pill" id="cat-count">0</span></p>
+        <table class="admin-table" id="catalog-table">
+          <thead><tr><th>الكود</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر القطعة</th><th>سعر المستهلك</th><th></th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const DEMO_POS = { lat: 30.79, lng: 31.001 };
+let token = localStorage.getItem('rv_admin_token');
+let map = null, layer = null, timer = null;
+let orders = [];
+let items = [];
+let openOrderId = null;
+
+const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) { token = null; localStorage.removeItem('rv_admin_token'); showLogin(); throw new Error('محتاج تسجيل دخول'); }
+  if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+  return data;
+}
+
+function toast(m) {
+  const t = $('#toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400);
+}
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ج.م');
+
+function showLogin() { $('#dash').classList.add('hidden'); $('#login-screen').classList.remove('hidden'); clearInterval(timer); }
+function showDash() { $('#login-screen').classList.add('hidden'); $('#dash').classList.remove('hidden'); }
+
+$('#login-btn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/login', { method: 'POST', body: { username: $('#username').value, password: $('#password').value } });
+    if (r.user.role !== 'admin') throw new Error('الحساب ده مش مشرف');
+    token = r.token; localStorage.setItem('rv_admin_token', token);
+    showDash(); await init(); timer = setInterval(refresh, 10000);
+  } catch (e) { toast(e.message); }
+});
+$('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
+
+/* ------------------------------- التابات ------------------------------- */
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+function switchTab(tab) {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
+  if (tab === 'orders') { loadFilters(); loadOrders(); }
+  if (tab === 'catalog') loadCatalog();
+  if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
+}
+
+function init() {
+  if (!map) {
+    map = L.map('admin-map', { zoomControl: true }).setView([DEMO_POS.lat, DEMO_POS.lng], 15);
+    L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+  }
+  setTimeout(() => map.invalidateSize(), 80);
+  const t = todayKey();
+  $('#f-from').value = t;
+  $('#f-to').value = t;
+  refresh();
+}
+
+/* ------------------------------ اللوحة ------------------------------ */
+async function refresh() {
+  let d;
+  try { d = await api('/api/admin/summary'); } catch (e) { return; }
+  $('#st-visits').textContent = d.visits.length;
+  $('#st-orders').textContent = d.orders_stats.sent_today;
+  $('#st-value').textContent = Number(d.orders_stats.value_today || 0).toLocaleString('en-US');
+  $('#st-pending').textContent = d.pending.length;
+  $('#updated').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+  layer.clearLayers();
+  for (const ph of d.pharmacies) {
+    const color = ph.status === 'approved' ? '#0e7c66' : '#f59e0b';
+    L.circleMarker([ph.lat, ph.lng], { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
+      .bindTooltip(ph.name, { direction: 'top' }).addTo(layer);
+  }
+  const bounds = [];
+  for (const r of d.reps) {
+    if (r.last_lat == null) continue;
+    L.marker([r.last_lat, r.last_lng], {
+      icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: '<div class="pin-wrap"><div class="pin-me"></div><div class="pin-label">' + esc(r.name) + '</div></div>' }),
+    }).addTo(layer);
+    L.circle([r.last_lat, r.last_lng], { radius: 100, color: '#1668e3', weight: 1, fillColor: '#1668e3', fillOpacity: .06 }).addTo(layer);
+    bounds.push([r.last_lat, r.last_lng]);
+  }
+  if (bounds.length) map.setView(bounds[0], 16);
+
+  const active = d.reps.find((r) => r.last_lat != null);
+  $('#rep-line').textContent = active
+    ? `${active.name} · ${active.shift_active ? 'في الشيفت' : 'بره الشيفت'} · آخر إشارة ${active.last_seen_label || '—'} · زيارات النهاردة ${active.visits_today} · طلبات ${active.orders_today}`
+    : 'مفيش موقع مسجل لسه — المندوب لازم يبدأ الشيفت.';
+
+  const pt = $('#pending-table tbody');
+  pt.innerHTML = d.pending.length
+    ? d.pending.map((p) => `<tr>
+        <td><b>${esc(p.name)}</b></td>
+        <td>${p.created_by === 'seed' ? 'بيانات تجريبية' : 'المندوب'}</td>
+        <td>${new Date(p.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</td>
+        <td><button class="btn primary small" data-approve="${p.id}">اعتماد</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr>';
+  pt.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api(`/api/admin/pharmacies/${b.dataset.approve}/approve`, { method: 'POST' }); toast('اتعتمدت ✓'); refresh(); }
+    catch (e) { toast(e.message); }
+  }));
+
+  const vt = $('#visits-table tbody');
+  vt.innerHTML = d.visits.length
+    ? d.visits.map((v) => `<tr>
+        <td>${v.time}</td>
+        <td><b>${esc(v.pharmacy_name)}</b></td>
+        <td class="muted">${esc(v.note || '—')}</td>
+        <td><span class="tag ${v.source === 'geofence' ? 'ok' : ''}">${v.source === 'geofence' ? 'تلقائي' : 'يدوي'}</span></td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="empty">مفيش زيارات النهاردة</td></tr>';
+}
+
+/* ------------------------------ الطلبات ------------------------------ */
+function filterQuery() {
+  const p = new URLSearchParams();
+  const from = $('#f-from').value;
+  const to = $('#f-to').value;
+  const rep = $('#f-rep').value;
+  const ph = $('#f-ph').value;
+  const st = $('#f-status').value;
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  if (rep && rep !== 'all') p.set('rep_id', rep);
+  if (ph && ph !== 'all') p.set('pharmacy_id', ph);
+  if (st && st !== 'all') p.set('status', st);
+  return p;
+}
+
+async function loadFilters() {
+  try {
+    const d = await api('/api/admin/summary');
+    const repSel = $('#f-rep');
+    if (repSel.options.length <= 1) {
+      repSel.innerHTML = '<option value="all">كل المندوبين</option>' +
+        d.reps.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+    }
+    const phSel = $('#f-ph');
+    if (phSel.options.length <= 1) {
+      phSel.innerHTML = '<option value="all">كل الصيدليات</option>' +
+        d.pharmacies.filter((p) => p.status === 'approved').map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    }
+  } catch (e) { /* تجاهل */ }
+}
+
+async function loadOrders() {
+  try {
+    const r = await api('/api/orders?' + filterQuery().toString());
+    orders = r.orders;
+    renderOrders(r.totals);
+  } catch (e) { toast(e.message); }
+}
+
+function renderOrders(totals) {
+  $('#orders-summary').textContent =
+    `${orders.length} طلب · ${totals.items} وحدة · القيمة ${money(totals.value)}` +
+    ` · ${orders.filter((o) => o.status === 'sent').length} مرسل · ${orders.filter((o) => o.status !== 'sent').length} لسه مفتوح`;
+  const tb = $('#orders-table tbody');
+  if (!orders.length) {
+    tb.innerHTML = '<tr><td colspan="8" class="empty">مفيش طلبات في الفلتر ده</td></tr>';
+    return;
+  }
+  const rows = [];
+  for (const o of orders) {
+    const open = openOrderId === o.id;
+    rows.push(`<tr class="ord-row ${open ? 'open' : ''}" data-open="${o.id}">
+      <td class="mono">${o.seq_label}</td>
+      <td>${o.time}</td>
+      <td>${esc(o.rep_name)}</td>
+      <td><b>${esc(o.pharmacy_name)}</b></td>
+      <td>${o.totals.lines}</td>
+      <td class="mono">${money(o.totals.total)}</td>
+      <td><span class="chip ${o.status}">${o.status_label}</span></td>
+      <td class="row-actions">
+        <button class="btn ghost small" data-export="${o.id}" title="تصدير الطلب ده">⬇</button>
+      </td>
+    </tr>`);
+    if (open) {
+      rows.push(`<tr class="ord-detail"><td colspan="8">
+        <table class="detail-table">
+          <thead><tr><th>كود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>حالة الفرع</th></tr></thead>
+          <tbody>${o.items.map((l) => `<tr>
+            <td class="mono">${esc(l.code || '—')}</td>
+            <td>${esc(l.name)}${l.custom ? ' <span class="tag">نص حر</span>' : ''}${l.needs_review ? ' <span class="tag wait">مراجعة</span>' : ''}</td>
+            <td class="muted">${esc(l.unit || '')}</td>
+            <td>${l.qty}</td>
+            <td class="mono">${l.price == null ? '—' : money(l.price)}</td>
+            <td class="mono">${l.line_total == null ? '—' : money(l.line_total)}</td>
+            <td class="fulfil-cell">
+              ${l.fulfil_label ? `<span class="chip ${l.fulfil === 'ok' ? 'sent' : 'review'}">${l.fulfil_label}${l.fulfil === 'changed' ? ' (' + l.fulfil_qty + ')' : ''}</span>` : '<span class="muted small">لسه</span>'}
+              <div class="fulfil-btns">
+                <button class="btn ghost small" data-fulfil="ok" data-order="${o.id}" data-line="${l.id}">اتوفر</button>
+                <button class="btn ghost small" data-fulfil="missing" data-order="${o.id}" data-line="${l.id}">مش موجود</button>
+                <button class="btn ghost small" data-fulfil="changed" data-order="${o.id}" data-line="${l.id}">كمية اتعدلت</button>
+              </div>
+            </td>
+          </tr>`).join('')}</tbody>
+        </table>
+        ${o.note ? `<p class="tiny muted" style="margin:8px 2px 0">ملاحظة: ${esc(o.note)}</p>` : ''}
+      </td></tr>`);
+    }
+  }
+  tb.innerHTML = rows.join('');
+  tb.querySelectorAll('[data-open]').forEach((tr) => tr.addEventListener('click', (e) => {
+    if (e.target.closest('[data-export]')) return;
+    openOrderId = openOrderId === tr.dataset.open ? null : tr.dataset.open;
+    renderOrders(totals);
+  }));
+  tb.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const q = filterQuery();
+    q.set('order_id', b.dataset.export);
+    download('/api/export/orders.xlsx?' + q.toString(), `طلب-${b.dataset.export.slice(-4)}.xlsx`);
+  }));
+}
+
+$('#f-apply').addEventListener('click', loadOrders);
+$('#f-clear').addEventListener('click', () => { $('#f-from').value = ''; $('#f-to').value = ''; $('#f-rep').value = 'all'; $('#f-ph').value = 'all'; $('#f-status').value = 'all'; loadOrders(); });
+$('#f-today').addEventListener('click', () => { const t = todayKey(); $('#f-from').value = t; $('#f-to').value = t; loadOrders(); });
+$('#export-xlsx').addEventListener('click', () => download('/api/export/orders.xlsx?' + filterQuery().toString(), `طلبات-${todayKey()}.xlsx`));
+$('#export-zip').addEventListener('click', () => download('/api/export/orders.zip?' + filterQuery().toString(), `طلبات-${todayKey()}.zip`));
+
+async function download(url, fallbackName) {
+  try {
+    const res = await fetch(url, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || 'التصدير فشل');
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    let name = fallbackName;
+    const star = /filename\*=UTF-8''([^;]+)/.exec(cd);
+    if (star) name = decodeURIComponent(star[1]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('التصدير جاهز ✓');
+  } catch (e) { toast(e.message); }
+}
+
+/* ------------------------------ الكتالوج ------------------------------ */
+async function loadCatalog() {
+  try {
+    const r = await api('/api/items/all');
+    items = r.items;
+    renderCatalog();
+  } catch (e) { toast(e.message); }
+}
+
+function renderCatalog() {
+  const term = ($('#cat-search').value || '').trim().toLowerCase();
+  const list = term
+    ? items.filter((i) => (i.name || '').toLowerCase().includes(term) || (i.code || '').toLowerCase().includes(term))
+    : items;
+  $('#cat-count').textContent = String(items.length);
+  const tb = $('#catalog-table tbody');
+  tb.innerHTML = list.length
+    ? list.map((i) => `<tr>
+        <td class="mono">${esc(i.code || '—')}</td>
+        <td>${esc(i.name)}${i.price_multi ? ' <span class="tag wait" title="الملف فيه أكتر من سعر للصنف">سعرين</span>' : ''}</td>
+        <td class="muted">${esc(i.unit || '')}</td>
+        <td class="mono">${i.price == null ? '—' : money(i.price)}</td>
+        <td class="mono muted">${i.price_retail == null ? '—' : money(i.price_retail)}</td>
+        <td><button class="btn ghost small" data-del-item="${i.id}">حذف</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="empty">مفيش أصناف</td></tr>';
+  tb.querySelectorAll('[data-del-item]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('تحذف الصنف ده من الكتالوج؟')) return;
+    try { await api('/api/items/' + b.dataset.delItem, { method: 'DELETE' }); await loadCatalog(); toast('اتحذف'); }
+    catch (e) { toast(e.message); }
+  }));
+}
+
+$('#cat-search').addEventListener('input', renderCatalog);
+$('#cat-import-btn').addEventListener('click', () => $('#cat-file').click());
+$('#cat-template').addEventListener('click', () => download('/api/items/template.csv', 'نموذج-الكتالوج.csv'));
+
+$('#cat-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const msg = $('#cat-msg');
+  msg.textContent = 'جاري الاستيراد…';
+  msg.className = 'tiny';
+  try {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const r = await api('/api/items/import', {
+      method: 'POST',
+      body: { filename: file.name, base64: btoa(bin) },
+    });
+    msg.className = 'tiny';
+    msg.innerHTML = `تم ✓ اتضاف <b>${r.added}</b> صنف، اتحدّث <b>${r.updated}</b>، واتخطى ${r.skipped} صف. إجمالي الكتالوج: <b>${r.total}</b>.`;
+    await loadCatalog();
+  } catch (err) {
+    msg.className = 'tiny';
+    msg.innerHTML = `<span style="color:#b3261e">${esc(err.message)}</span>`;
+  } finally {
+    e.target.value = '';
+  }
+});
+
+(async function boot() {
+  if (!token) return;
+  try { const r = await api('/api/me'); if (r.user.role !== 'admin') return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
+  catch (e) { showLogin(); }
+})();
+</script>
+<script src="/admin-extras.js"></script>
+</body>
+</html>

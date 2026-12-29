@@ -1,0 +1,244 @@
+/* ============ لوحة المشرف: العملاء + الديلات + الساعات + المسار + العروض + الإعدادات ============ */
+
+/* ------------------------- عملاء محتاجين زيارة ------------------------- */
+let staleTimer = null;
+
+async function loadStale(notify) {
+  const days = Number($('#stale-days').value) || 7;
+  try {
+    const r = await api('/api/admin/stale?days=' + days);
+    $('#stale-sum').textContent = r.count
+      ? `${r.count} صيدلية معتمدة محتاجة زيارة (${r.days} يوم)`
+      : 'كل العملاء اتزاروا في الفترة دي ✓';
+    $('#stale-list').innerHTML = r.customers.length
+      ? r.customers.slice(0, 12).map((c) => `<li>
+          <div class="v-main">
+            <div class="v-name">${esc(c.name)}</div>
+            <div class="v-note">${esc(c.area)} · ${c.last_visit_date ? 'آخر زيارة ' + c.last_visit_date + ' (' + c.days_since + ' يوم)' : 'مفيش زيارات مسجلة'}</div>
+          </div>
+          <span class="tag ${c.last_visit_date ? 'wait' : 'wait'}">${c.last_visit_date ? c.days_since + ' يوم' : 'جديد'}</span>
+        </li>`).join('')
+      : '<li class="empty">مفيش عملاء متأخرين</li>';
+    if (notify && r.count && window.Notification && Notification.permission === 'granted') {
+      new Notification('عملاء محتاجين زيارة', { body: `${r.count} صيدلية عدى عليها أكتر من ${r.days} يوم من غير زيارة` });
+    }
+  } catch (e) { /* تجاهل */ }
+}
+
+$('#stale-days').addEventListener('change', () => loadStale(false));
+$('#stale-notify').addEventListener('click', async () => {
+  if (!window.Notification) return toast('المتصفح ده مش بيدعم الإشعارات');
+  const p = await Notification.requestPermission();
+  if (p === 'granted') { toast('الإشعارات اتفعّلت ✓'); loadStale(true); }
+  else toast('المتصفح رفض الإشعارات');
+});
+
+/* ------------------------------ الديلات ------------------------------ */
+async function loadDeals() {
+  const p = new URLSearchParams();
+  if ($('#d-from').value) p.set('from', $('#d-from').value);
+  if ($('#d-to').value) p.set('to', $('#d-to').value);
+  if ($('#d-rep').value && $('#d-rep').value !== 'all') p.set('rep_id', $('#d-rep').value);
+  if ($('#d-result').value && $('#d-result').value !== 'all') p.set('result', $('#d-result').value);
+  try {
+    const r = await api('/api/deals?' + p.toString());
+    const s = r.summary;
+    $('#d-sum').textContent = `${s.count} ديل · ${s.agreed} موافق · ${s.refused} رافض · قيمة الموافق ${money(s.agreed_value)}`;
+    $('#deals-summary tbody').innerHTML = s.items.length
+      ? s.items.map((i) => `<tr>
+          <td class="mono">${esc(i.code)}</td>
+          <td>${esc(i.name)}</td>
+          <td class="mono">${i.agreed_qty}</td>
+          <td class="mono muted">${i.refused_qty}</td>
+          <td class="mono">${money(i.value)}</td>
+          <td>${i.count}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" class="empty">مفيش ديلات في الفلتر ده</td></tr>';
+    $('#deals-table tbody').innerHTML = r.deals.length
+      ? r.deals.map((d) => `<tr>
+          <td>${d.date} ${d.time}</td>
+          <td>${esc(d.rep_name)}</td>
+          <td>${esc(d.pharmacy_name)}</td>
+          <td>${esc(d.name)}</td>
+          <td class="mono">${d.qty}</td>
+          <td class="mono">${d.price == null ? '—' : money(d.price)}</td>
+          <td><span class="chip ${d.result === 'agreed' ? 'sent' : 'review'}">${d.result_label}</span></td>
+        </tr>`).join('')
+      : '<tr><td colspan="7" class="empty">مفيش ديلات</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+$('#d-apply').addEventListener('click', loadDeals);
+$('#d-today').addEventListener('click', () => { const t = todayKey(); $('#d-from').value = t; $('#d-to').value = t; loadDeals(); });
+$('#d-clear').addEventListener('click', () => { $('#d-from').value = ''; $('#d-to').value = ''; loadDeals(); });
+
+/* ---------------------------- ساعات العمل ---------------------------- */
+async function loadHours() {
+  const date = $('#h-date').value || todayKey();
+  try {
+    const r = await api('/api/admin/workhours?date=' + date);
+    $('#h-sum').textContent = `${r.date} · إجمالي ${r.totals.hours} ساعة · ${r.totals.reps} مندوب · تسجيل كل ${r.interval_min} دقيقة`;
+    $('#hours-table tbody').innerHTML = r.reps.map((rep) => `<tr>
+        <td><b>${esc(rep.rep_name)}</b></td>
+        <td>${rep.start_label || '—'}</td>
+        <td>${rep.end_label || '—'}</td>
+        <td class="mono"><b>${rep.hours}</b></td>
+        <td>${rep.areas.length
+          ? rep.areas.map((a) => `<span class="area-chip">${esc(a.area)} · ${a.hours} س ${a.start_label ? '(' + a.start_label + ' - ' + a.end_label + ')' : ''}</span>`).join(' ')
+          : '<span class="muted">—</span>'}</td>
+        <td class="muted">${rep.source === 'track' ? 'مسار مسجل' : rep.source === 'visits' ? 'من الزيارات' : 'مفيش بيانات'}</td>
+      </tr>`).join('');
+  } catch (e) { toast(e.message); }
+}
+
+$('#h-load').addEventListener('click', loadHours);
+
+/* ----------------------------- مسار اليوم ----------------------------- */
+let trackMap = null;
+let trackLayer = null;
+
+async function loadTrack() {
+  const date = $('#t-date').value || todayKey();
+  const repId = $('#t-rep').value || 'all';
+  try {
+    const r = await api('/api/track/day?date=' + date + '&rep_id=' + repId);
+    $('#t-sum').textContent = r.points.length
+      ? `${r.points.length} نقطة · ${r.stats.distance_km} كم · من ${r.stats.start_label} إلى ${r.stats.end_label}`
+      : 'مفيش نقاط مسجلة في اليوم ده';
+    if (!trackMap) {
+      trackMap = L.map('track-map', { zoomControl: true }).setView([30.79, 31.001], 13);
+      L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(trackMap);
+      trackLayer = L.layerGroup().addTo(trackMap);
+    }
+    setTimeout(() => trackMap.invalidateSize(), 100);
+    trackLayer.clearLayers();
+    if (!r.points.length) return;
+    const pts = r.points.slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
+    const line = pts.map((p) => [p.lat, p.lng]);
+    L.polyline(line, { color: '#1668e3', weight: 4, opacity: .85 }).addTo(trackLayer);
+    L.circleMarker(line[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#12a05e', fillOpacity: 1 }).bindTooltip('البداية ' + r.stats.start_label).addTo(trackLayer);
+    L.circleMarker(line[line.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#b3261e', fillOpacity: 1 }).bindTooltip('آخر نقطة ' + r.stats.end_label).addTo(trackLayer);
+    trackMap.fitBounds(line, { padding: [24, 24] });
+    const days = await api('/api/track/days');
+    $('#track-days').textContent = 'أيام فيها مسار: ' + (days.days.length ? days.days.join(' · ') : 'مفيش');
+  } catch (e) { toast(e.message); }
+}
+
+$('#t-load').addEventListener('click', loadTrack);
+
+/* ------------------------------- العروض ------------------------------- */
+async function loadAdminOffers() {
+  try {
+    const r = await api('/api/offers');
+    const reps = await api('/api/admin/summary');
+    const repList = reps.reps;
+    $('#offers-table tbody').innerHTML = r.offers.length
+      ? r.offers.map((o) => {
+          const worked = o.actions || [];
+          const workedIds = new Set(worked.map((a) => a.rep_id));
+          const missing = repList.filter((x) => !workedIds.has(x.id));
+          return `<tr>
+            <td><b>${esc(o.title)}</b><div class="tiny muted">${esc(o.body || '')}</div></td>
+            <td>${o.source === 'notification' ? 'إشعار' : 'رسالة'}</td>
+            <td>${o.date} ${o.time}</td>
+            <td>${worked.length ? worked.map((a) => `<span class="area-chip">${esc(a.rep_name)} · ${a.kind === 'order' ? 'أوردر' : 'زيارة'} · ${a.time}</span>`).join(' ') : '<span class="muted">محدش</span>'}</td>
+            <td>${missing.length ? missing.map((x) => `<span class="area-chip miss">${esc(x.name)}</span>`).join(' ') : '<span class="tag ok">الكل خلص</span>'}</td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="5" class="empty">مفيش عروض</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+$('#of-add').addEventListener('click', async () => {
+  const title = $('#of-title-in').value.trim();
+  if (!title) return toast('اكتب عنوان العرض');
+  try {
+    await api('/api/offers', {
+      method: 'POST',
+      body: { title, body: $('#of-body-in').value, source: $('#of-source-in').value, area: $('#of-area-in').value || null },
+    });
+    $('#of-title-in').value = '';
+    $('#of-body-in').value = '';
+    $('#of-area-in').value = '';
+    toast('العرض اتضاف ✓');
+    loadAdminOffers();
+  } catch (e) { toast(e.message); }
+});
+
+/* ------------------------------ الإعدادات ------------------------------ */
+async function loadSettings() {
+  try {
+    const r = await api('/api/settings');
+    $('#s-company').value = r.settings.company || '';
+    $('#s-interval').value = r.settings.track_interval_min;
+    $('#s-stale').value = r.settings.stale_days;
+  } catch (e) { toast(e.message); }
+}
+
+$('#s-save').addEventListener('click', async () => {
+  try {
+    await api('/api/admin/settings', {
+      method: 'POST',
+      body: {
+        company: $('#s-company').value,
+        track_interval_min: Number($('#s-interval').value),
+        stale_days: Number($('#s-stale').value),
+      },
+    });
+    toast('الإعدادات اتحفظت ✓');
+    loadStale(false);
+  } catch (e) { toast(e.message); }
+});
+
+/* ---------------------- ربط التابات والتحميل الأولي ---------------------- */
+document.querySelectorAll('#tabs button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const tab = b.dataset.tab;
+    if (tab === 'deals') { const t = todayKey(); if (!$('#d-from').value) { $('#d-from').value = t; $('#d-to').value = t; } loadDeals(); }
+    if (tab === 'hours') { if (!$('#h-date').value) $('#h-date').value = todayKey(); loadHours(); }
+    if (tab === 'track') { if (!$('#t-date').value) $('#t-date').value = todayKey(); loadTrack(); }
+    if (tab === 'offers') loadAdminOffers();
+    if (tab === 'settings') loadSettings();
+  });
+});
+
+/* بعد ما اللوحة تفتح: نحمّل العملاء المتأخرين + نجهّز قوايم الفلاتر */
+const _initHook = window.init;
+window.addEventListener('load', () => {
+  const wait = setInterval(() => {
+    if (document.querySelector('#dash') && !document.querySelector('#dash').classList.contains('hidden')) {
+      clearInterval(wait);
+      loadStale(false);
+      staleTimer = setInterval(() => loadStale(false), 120000);
+      // قوايم المندوبين في التابات الجديدة
+      api('/api/admin/summary').then((d) => {
+        const opts = d.reps.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+        $('#d-rep').innerHTML = '<option value="all">كل المندوبين</option>' + opts;
+        $('#t-rep').innerHTML = '<option value="all">كل المندوبين</option>' + opts;
+      }).catch(() => {});
+    }
+  }, 800);
+});
+
+/* ------------------ تعليم حالة الأصناف من الفرع/المشرف ------------------ */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-fulfil]');
+  if (!b) return;
+  e.stopPropagation();
+  const fulfil = b.dataset.fulfil;
+  let qty = null;
+  if (fulfil === 'changed') {
+    const ans = prompt('الكمية اللي اتوفّرت فعلاً؟', '');
+    if (ans == null) return;
+    qty = Number(String(ans).replace(/[^\d.]/g, ''));
+    if (!isFinite(qty) || qty < 0) return toast('كمية غير صالحة');
+  }
+  try {
+    await api('/api/orders/' + b.dataset.order + '/lines', {
+      method: 'PATCH',
+      body: { lines: [{ id: b.dataset.line, fulfil, fulfil_qty: qty }] },
+    });
+    toast('اتسجلت حالة الصنف ✓');
+    loadOrders();
+  } catch (err) { toast(err.message); }
+});

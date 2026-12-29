@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e7c66">
+<title>زيارات المندوبين</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e7c66'/%3E%3Cpath d='M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- ============================ شاشة الدخول ============================ -->
+<section id="login-screen" class="screen">
+  <div class="login-wrap">
+    <div class="brand-badge">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>
+      </svg>
+    </div>
+    <h1>زيارات المندوبين</h1>
+    <p class="sub">تسجيل زيارات الصيدليات وتتبع الموقع</p>
+
+    <div class="card login-card">
+      <label class="field">اسم المستخدم
+        <input id="username" value="ahmed" autocomplete="username" inputmode="text">
+      </label>
+      <label class="field">كلمة المرور
+        <input id="password" type="password" value="1234" autocomplete="current-password">
+      </label>
+      <button id="login-btn" class="btn primary block">دخول</button>
+      <p class="hint">حساب تجريبي: <b>ahmed</b> / <b>1234</b></p>
+      <a class="admin-link" href="/admin">دخول المشرف (أدمن) ←</a>
+    </div>
+    <p class="tiny muted">نسخة تجريبية للعرض — البيانات محفوظة على السيرفر</p>
+  </div>
+</section>
+
+<!-- ============================== التطبيق ============================== -->
+<section id="app-screen" class="screen hidden">
+  <header class="topbar">
+    <div class="who">
+      <span class="hello">أهلاً، <b id="rep-name">—</b></span>
+      <span id="clock" class="small muted">—</span>
+      <span id="track-note" class="tiny muted">—</span>
+    </div>
+    <button id="shift-btn" class="btn shift off">
+      <span class="dot"></span><span id="shift-label">بدء الشيفت</span>
+    </button>
+  </header>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div id="geo-note" class="map-badge hidden">موقع تجريبي</div>
+    <button id="locate-btn" class="map-fab" aria-label="موقعي">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+      </svg>
+    </button>
+  </div>
+
+  <main class="content">
+    <section class="card">
+      <div class="sec-head">
+        <h2>الصيدليات القريبة</h2>
+        <span id="ph-count" class="pill">0</span>
+      </div>
+      <ul id="ph-list" class="ph-list"></ul>
+    </section>
+
+    <section class="card">
+      <div class="sec-head">
+        <h2>زيارات اليوم</h2>
+        <span id="visit-count" class="pill">0</span>
+      </div>
+      <ul id="visit-list" class="visit-list"></ul>
+    </section>
+
+    <section class="card">
+      <div class="sec-head">
+        <h2>طلبات اليوم</h2>
+        <span id="order-count" class="pill">0</span>
+      </div>
+      <ul id="order-list" class="visit-list order-list"></ul>
+    </section>
+
+    <section class="card" id="notif-card">
+      <div class="sec-head">
+        <h2>إشعارات من الفرع</h2>
+        <span id="notif-count" class="pill">0</span>
+      </div>
+      <ul id="notif-list" class="visit-list notif-list"></ul>
+    </section>
+
+    <section class="card">
+      <div class="sec-head">
+        <h2>عروض واصلالي</h2>
+        <span id="offer-count" class="pill">0</span>
+      </div>
+      <ul id="offer-list" class="visit-list offer-list"></ul>
+    </section>
+  </main>
+
+  <div id="suggestion" class="suggestion hidden">
+    <div class="sug-top">
+      <div class="sug-icon">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><path d="M9.2 10.2l2 2 3.6-3.8"/>
+        </svg>
+      </div>
+      <div class="sug-text">
+        <b id="sug-title">أنت قريب من صيدلية</b>
+        <span id="sug-sub" class="small muted"></span>
+      </div>
+    </div>
+    <div class="sug-actions">
+      <button id="sug-confirm" class="btn primary tiny-btn">تأكيد الزيارة</button>
+      <button id="sug-dismiss" class="btn ghost tiny-btn">تجاهل</button>
+    </div>
+  </div>
+
+  <nav class="actionbar">
+    <button id="visit-btn" class="btn primary">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
+      </svg>
+      تسجيل زيارة
+    </button>
+    <button id="add-ph-btn" class="btn ghost">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      إضافة صيدلية
+    </button>
+  </nav>
+</section>
+
+<!-- ========================== مودال تسجيل زيارة ========================== -->
+<div id="visit-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تسجيل زيارة</h3>
+      <button class="close" data-close="visit-modal">إغلاق</button>
+    </div>
+
+    <label class="field">الصيدلية
+      <select id="visit-pharmacy"></select>
+    </label>
+
+    <div class="photo-row">
+      <input id="visit-photo" type="file" accept="image/*" capture="environment" hidden>
+      <button id="visit-photo-btn" class="photo-btn">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
+        </svg>
+        <span>صوّر الزيارة</span>
+      </button>
+      <img id="visit-photo-preview" class="photo-preview hidden" alt="صورة الزيارة">
+    </div>
+
+    <label class="field">ملاحظة
+      <textarea id="visit-note" rows="2" placeholder="مثال: استلمت الطلبية واتفقنا على الزيارة الأسبوع الجاي"></textarea>
+    </label>
+
+    <div id="visit-loc" class="loc-line">
+      <span class="dot-mini"></span><span id="visit-loc-text">جاري تحديد الموقع…</span>
+    </div>
+
+    <div class="deals-block">
+      <div class="sec-head" style="margin-bottom:8px">
+        <h4>ديل / اتفاق (اختياري)</h4>
+        <span class="small muted">بيتسجل مع الزيارة</span>
+      </div>
+      <div class="deal-form">
+        <input id="deal-item" placeholder="اسم الصنف" list="deal-items" autocomplete="off">
+        <datalist id="deal-items"></datalist>
+        <input id="deal-qty" inputmode="numeric" placeholder="كمية" value="1">
+        <input id="deal-price" inputmode="decimal" placeholder="سعر">
+        <select id="deal-result">
+          <option value="agreed">موافق</option>
+          <option value="refused">رافض</option>
+        </select>
+        <button id="deal-add" class="btn ghost small" type="button">أضف ديل</button>
+      </div>
+      <ul id="deal-list" class="deal-list"></ul>
+    </div>
+
+    <button id="visit-save" class="btn primary block">حفظ الزيارة</button>
+    <button id="visit-save-order" class="btn ghost block" style="margin-top:8px">حفظ الزيارة + تسجيل طلب</button>
+  </div>
+</div>
+
+<!-- ========================= مودال إضافة صيدلية ========================= -->
+<div id="add-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>إضافة صيدلية</h3>
+      <button class="close" data-close="add-modal">إغلاق</button>
+    </div>
+
+    <label class="field">اسم الصيدلية
+      <input id="add-name" placeholder="مثال: صيدلية النور">
+    </label>
+
+    <div class="field">
+      <span>مكان الصيدلية على الخريطة</span>
+      <span class="small muted">اسحب الدبوس وحدده على باب الصيدلية</span>
+    </div>
+    <div id="add-map" class="mini-map"></div>
+    <div class="row between">
+      <button id="add-locate" class="btn ghost small">استخدم موقعي الحالي</button>
+      <span id="add-coords" class="tiny muted">—</span>
+    </div>
+
+    <div class="photo-row">
+      <input id="add-photo" type="file" accept="image/*" capture="environment" hidden>
+      <button id="add-photo-btn" class="photo-btn">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
+        </svg>
+        <span>صورة الصيدلية</span>
+      </button>
+      <img id="add-photo-preview" class="photo-preview hidden" alt="صورة الصيدلية">
+    </div>
+
+    <button id="add-save" class="btn primary block">حفظ الصيدلية</button>
+    <p class="hint">بتتحفظ «بانتظار الاعتماد» وتظهر في صفحة المشرف.</p>
+  </div>
+</div>
+
+<!-- =========================== مودال تسجيل طلب =========================== -->
+<div id="order-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تسجيل طلب</h3>
+      <button class="close" data-close="order-modal">إغلاق</button>
+    </div>
+
+    <div id="ord-pending" class="pending-block hidden"></div>
+
+    <div class="ord-head">
+      <div>
+        <div class="ord-ph" id="ord-ph">—</div>
+        <div class="small muted" id="ord-meta">—</div>
+      </div>
+      <div class="ord-badges">
+        <span class="chip draft" id="ord-status">مسودة</span>
+        <span class="ord-seq" id="ord-seq">طلب جديد</span>
+      </div>
+    </div>
+
+    <label class="field">الصيدلية
+      <select id="ord-ph-select"></select>
+    </label>
+
+    <div class="voice-card">
+      <div class="voice-head">
+        <button id="ord-mic" class="mic-btn" type="button" disabled aria-label="تسجيل صوتي">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+          </svg>
+        </button>
+        <div class="voice-text">
+          <b>إملاء الطلب بالصوت</b>
+          <span class="small muted">دوس على مايك الكيبورد جوه المربع واتكلم: «أوجمنتين ١٢، بنادول ٢٤»</span>
+        </div>
+        <span class="soon">قريبًا</span>
+      </div>
+      <textarea id="ord-speech" rows="2" placeholder="اكتب أو املي الطلب هنا… مثال: كونكور خمسة، جلوكوفاج تمانية علب"></textarea>
+      <button id="ord-parse" class="btn ghost small block" type="button">حوّل النص لأصناف</button>
+    </div>
+
+    <div class="ord-search">
+      <input id="ord-q" placeholder="ابحث في الكتالوج بالاسم أو الكود">
+      <ul id="ord-results" class="ord-results hidden"></ul>
+    </div>
+
+    <ul id="ord-items" class="ord-items"></ul>
+
+    <label class="field">ملاحظة على الطلب
+      <input id="ord-note" placeholder="مثال: التوصيل يوم الخميس">
+    </label>
+
+    <div class="ord-total"><span>إجمالي الطلب</span><b id="ord-total">—</b></div>
+
+    <div class="ord-actions">
+      <button id="ord-save" class="btn ghost">حفظ كمسودة</button>
+      <button id="ord-review" class="btn primary">مراجعة الطلب</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ مودال المراجعة ============================ -->
+<div id="review-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 id="rev-title">مراجعة الطلب</h3>
+      <button class="close" data-close="review-modal">إغلاق</button>
+    </div>
+    <p class="small muted" id="rev-sub" style="margin:0 0 10px">—</p>
+    <ul id="rev-items" class="ord-items"></ul>
+    <div id="rev-warn" class="warn hidden"></div>
+    <div class="ord-total"><span>إجمالي الطلب</span><b id="rev-total">—</b></div>
+    <button id="rev-send" class="btn primary block">إرسال الطلب للشركة</button>
+    <button id="rev-back" class="btn ghost block" style="margin-top:8px">رجوع للتعديل</button>
+  </div>
+</div>
+
+<!-- ============================ مودال العرض ============================ -->
+<div id="offer-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 id="of-title">عرض</h3>
+      <button class="close" data-close="offer-modal">إغلاق</button>
+    </div>
+    <div class="of-meta"><span id="of-source" class="chip draft">—</span><span id="of-time" class="small muted">—</span></div>
+    <p id="of-body" class="of-body">—</p>
+    <div class="of-actions">
+      <button id="of-visit" class="btn primary small">اعمل زيارة للعرض</button>
+      <button id="of-order" class="btn ghost small">افتح أوردر</button>
+    </div>
+    <button id="of-done" class="btn ghost block" style="margin-top:8px">تم — اتعمل عليه</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/app.js"></script>
+<script src="/orders.js"></script>
+<script src="/extras.js"></script>
+</body>
+</html>
