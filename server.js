@@ -2474,7 +2474,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         users: list.map((u) => ({
           id: u.id, name: u.name, username: u.username, role: u.role,
-          role_label: u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مدير' : 'مندوب',
+          role_label: u.role === 'super' ? 'مالك' : u.role === 'admin' ? 'مدير' : 'مندوب',
           area: u.area || '', branches: branchesOf(u), active: u.active !== false,
           company_id: u.company_id || null,
           company_name: ((db.companies || []).find((c) => c.id === u.company_id) || {}).name || '',
@@ -2488,8 +2488,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/users' && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تضيف مستخدم' });
       const b = await readBody(req);
-      const role = ['rep', 'admin'].includes(b.role) ? b.role : 'rep';
-      if (role === 'admin' && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء' });
+      const role = ['rep', 'admin', 'super'].includes(b.role) ? b.role : 'rep';
+      if ((role === 'admin' || role === 'super') && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء' });
       const name = String(b.name || '').trim();
       const username = String(b.username || '').trim().toLowerCase();
       const password = String(b.password || '').trim();

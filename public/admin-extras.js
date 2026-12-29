@@ -307,6 +307,23 @@ async function loadUsers() {
     // المدير العام بس اللي يشوف اختيار «مدير»
     const roleAdmin = $('#u-role-admin');
     if (roleAdmin) roleAdmin.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
+    const roleSuper = $('#u-role-super');
+    if (roleSuper) roleSuper.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
+    // تبويب الشركات للمالك بس
+    const coTab = $('#tab-btn-companies');
+    if (coTab) coTab.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
+    if (!(r.me && r.me.role === 'super')) {
+      const pane = document.getElementById('tab-companies');
+      if (pane) pane.classList.add('hidden');
+      const btn = document.querySelector('[data-tab="companies"]');
+      if (btn) btn.classList.remove('active');
+      const homeBtn = document.querySelector('[data-tab="home"]');
+      const homePane = document.getElementById('tab-home');
+      if (homeBtn && !document.querySelector('.tab-bar button.active')) {
+        homeBtn.classList.add('active');
+        if (homePane) homePane.classList.remove('hidden');
+      }
+    }
     if (r.me && r.me.role !== 'super') {
       $('#u-role').value = 'rep';
       $('#u-branches').value = (r.me.branches || []).join(', ');

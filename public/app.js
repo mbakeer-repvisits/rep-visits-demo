@@ -373,8 +373,10 @@ function renderVisits() {
 
 /* ------------------------------ الشيفت ------------------------------ */
 async function loadMonthStats() {
-  const el = document.querySelector('#month-stats');
-  if (!el) return;
+  const tEl = document.querySelector('#st-today');
+  const mEl = document.querySelector('#st-month');
+  const pEl = document.querySelector('#st-pos');
+  if (!tEl || !mEl || !pEl) return;
   try {
     const r = await api('/api/visits?all=1');
     const list = r.visits || [];
@@ -385,9 +387,13 @@ async function loadMonthStats() {
     };
     const month = list.filter(sameMonth);
     const today = list.filter((x) => new Date(x.created_at).toDateString() === d.toDateString());
-    const clients = new Set(month.map((x) => x.pharmacy_id || x.pharmacy_name));
-    el.textContent = `الشهر: ${month.length} زيارة · ${clients.size} عميل اتزار · النهاردة: ${today.length} زيارة`;
-  } catch (e) { el.textContent = 'الشهر: —'; }
+    const positive = month.filter((x) => Number(x.order_count || 0) > 0);
+    tEl.textContent = today.length;
+    mEl.textContent = month.length;
+    pEl.textContent = positive.length;
+  } catch (e) {
+    tEl.textContent = '—'; mEl.textContent = '—'; pEl.textContent = '—';
+  }
 }
 
 async function loadShiftState() {

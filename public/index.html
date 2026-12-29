@@ -124,7 +124,21 @@
       </button>
     </div>
     <div class="card pad" style="margin:10px 0 0">
-      <p class="small muted" id="month-stats" style="margin:0">الشهر: —</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center">
+        <div>
+          <div class="small muted">زيارات اليوم</div>
+          <div id="st-today" style="font-size:20px;font-weight:700">0</div>
+        </div>
+        <div>
+          <div class="small muted">زيارات الشهر</div>
+          <div id="st-month" style="font-size:20px;font-weight:700">0</div>
+        </div>
+        <div>
+          <div class="small muted">زيارات إيجابية</div>
+          <div id="st-pos" style="font-size:20px;font-weight:700">0</div>
+          <div class="tiny muted">اللي دخل منها طلبات</div>
+        </div>
+      </div>
     </div>
   </main>
 
