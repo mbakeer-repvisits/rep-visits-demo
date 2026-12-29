@@ -196,7 +196,7 @@ function sizePickHtml(l, idx, attr) {
   if (!l.size_options || !l.size_options.length || l.item_id) return '';
   return `<div class="size-pick"><span class="size-pick-label">اختار التركيز:</span>${
     l.size_options.map((o) => `<button type="button" data-${attr}="${idx}" data-szid="${escapeHtml(o.id)}">${
-      escapeHtml(o.size || o.name)}${o.price != null ? ' — ' + fmtMoney(o.price) + ' ج.م' : ''}</button>`).join('')
+      escapeHtml(o.size || o.name)}${o.price != null ? ' — ' + fmtMoney(o.price) : ''}</button>`).join('')
   }</div>`;
 }
 
