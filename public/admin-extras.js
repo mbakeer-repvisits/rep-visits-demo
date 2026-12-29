@@ -222,13 +222,25 @@ window.addEventListener('load', () => {
 
 /* ------------------ تعليم حالة الأصناف من الفرع/المشرف ------------------ */
 document.addEventListener('click', async (e) => {
+  // «اتنفذ بالكامل» — كل البنود اتوفرت
+  const all = e.target.closest('[data-fulfil-all]');
+  if (all) {
+    e.stopPropagation();
+    if (!confirm('تعليم كل أصناف الطلب «اتوفر»؟')) return;
+    try {
+      await api('/api/orders/' + all.dataset.fulfilAll + '/lines', { method: 'PATCH', body: { all: 'ok' } });
+      toast('الطلب كله اتنفذ ✓');
+      loadOrders();
+    } catch (err) { toast(err.message); }
+    return;
+  }
   const b = e.target.closest('[data-fulfil]');
   if (!b) return;
   e.stopPropagation();
   const fulfil = b.dataset.fulfil;
   let qty = null;
   if (fulfil === 'changed') {
-    const ans = prompt('الكمية اللي اتوفّرت فعلاً؟', '');
+    const ans = prompt('الكمية اللي اتوفّرت فعلاً؟ (المندوب بعت ' + (b.dataset.qty || '—') + ')', b.dataset.qty || '');
     if (ans == null) return;
     qty = Number(String(ans).replace(/[^\d.]/g, ''));
     if (!isFinite(qty) || qty < 0) return toast('كمية غير صالحة');

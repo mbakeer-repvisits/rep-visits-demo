@@ -418,3 +418,5 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .fulfil-cell{min-width:190px}
 .fulfil-btns{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
 .fulfil-btns .btn{font-size:10.5px;padding:3px 7px;border-radius:7px}
+
+.detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 8px;flex-wrap:wrap}

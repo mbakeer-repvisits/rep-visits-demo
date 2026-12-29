@@ -486,6 +486,10 @@ function renderOrders(totals) {
     </tr>`);
     if (open) {
       rows.push(`<tr class="ord-detail"><td colspan="8">
+        <div class="detail-head">
+          <span class="small muted">علّم كل بند، أو خلّص الطلب كله بضغطة</span>
+          <button class="btn primary small" data-fulfil-all="${o.id}">اتنفذ بالكامل ✓</button>
+        </div>
         <table class="detail-table">
           <thead><tr><th>كود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>حالة الفرع</th></tr></thead>
           <tbody>${o.items.map((l) => `<tr>
@@ -500,7 +504,7 @@ function renderOrders(totals) {
               <div class="fulfil-btns">
                 <button class="btn ghost small" data-fulfil="ok" data-order="${o.id}" data-line="${l.id}">اتوفر</button>
                 <button class="btn ghost small" data-fulfil="missing" data-order="${o.id}" data-line="${l.id}">مش موجود</button>
-                <button class="btn ghost small" data-fulfil="changed" data-order="${o.id}" data-line="${l.id}">كمية اتعدلت</button>
+                <button class="btn ghost small" data-fulfil="changed" data-order="${o.id}" data-line="${l.id}" data-qty="${l.qty}">كمية اتعدلت</button>
               </div>
             </td>
           </tr>`).join('')}</tbody>

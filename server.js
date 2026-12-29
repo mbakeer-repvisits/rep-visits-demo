@@ -1536,7 +1536,11 @@ const server = http.createServer(async (req, res) => {
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
       if (o.status !== 'sent') return send(res, 400, { error: 'الطلب لسه ما اترسلش — الحالة بتتحدث بعد الإرسال' });
       const b = await readBody(req);
-      const updates = Array.isArray(b.lines) ? b.lines : [];
+      let updates = Array.isArray(b.lines) ? b.lines : [];
+      // زرار «اتنفذ بالكامل»: كل البنود اتوفرت بضغطة
+      if (b.all === 'ok') {
+        updates = (o.items || []).map((l) => ({ id: l.id, fulfil: 'ok' }));
+      }
       if (!updates.length) return send(res, 400, { error: 'مفيش أصناف للتحديث' });
       let changed = 0;
       for (const upd of updates) {
