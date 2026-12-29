@@ -502,11 +502,13 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 
 
 /* ===== تسجيل الخروج + زر الرجوع الكبير ===== */
-.top-actions{display:flex;align-items:center;gap:8px}
+.topbar .who{min-width:0;flex:1 1 auto;overflow:hidden}
+.topbar .who > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .icon-btn{
-  width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.35);
-  background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;
-  cursor:pointer;
+  width:42px;height:42px;border-radius:12px;border:1px solid #f0c4c4;
+  background:#fdeeee;color:#c0392b;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;flex:0 0 auto;
 }
 .icon-btn:active{transform:scale(.96)}
 .big-back{
