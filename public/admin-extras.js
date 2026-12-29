@@ -83,6 +83,24 @@ document.addEventListener('click', async (e) => {
     finally { al.disabled = false; }
     return;
   }
+  const wa = e.target.closest && e.target.closest('#stale-wa');
+  if (wa) {
+    wa.disabled = true;
+    try {
+      const { days, branch } = await downloadStaleXlsx();
+      const text =
+        'عملاء محتاجين زيارة — عدّوا ' + days + ' يوم من غير زيارة' +
+        (branch ? ' — فرع ' + branch : '') + '\n' +
+        'الملف نزل على جهازك (إكسل) وفيه الفرع والمندوب اللي كوّد كل عميل — ارفقه في المحادثة.\n' +
+        'الواتساب بيفتح برسالة جاهزة، ومش بيرفق الملف لوحده.';
+      const url = 'https://wa.me/?text=' + encodeURIComponent(text);
+      const w = window.open(url, '_blank');
+      if (!w) window.location.href = url;
+      toast('الملف نزل — واتساب اتفتح برسالة جاهزة، ارفق الملف');
+    } catch (err) { toast(err.message); }
+    finally { wa.disabled = false; }
+    return;
+  }
   const snd = e.target.closest && e.target.closest('#stale-send');
   if (snd) {
     snd.disabled = true;
