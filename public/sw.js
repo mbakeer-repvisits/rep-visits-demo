@@ -1,20 +1,18 @@
-/* Service worker — cache للأصول الثابتة بس. الصفحات و/api من الشبكة دايمًا. */
-const CACHE = 'rv-static-v1';
-const ASSETS = [
-  '/styles.css',
-  '/app.js',
-  '/orders.js',
-  '/extras.js',
-  '/admin-extras.js',
-  '/vendor/leaflet/leaflet.css',
-  '/vendor/leaflet/leaflet.js',
+/* Service worker v2 — network-first لكل حاجة من نفس الأصل، والكاش fallback بس لو الشبكة وقعت.
+   الهدف: أي نشر جديد يظهر فورًا، ومفيش خلط بين نسخة HTML جديدة وملفات JS قديمة. */
+const CACHE = 'rv-static-v2';
+const PRECACHE = [
   '/icon-192.png',
   '/icon-512.png',
+  '/vendor/leaflet/leaflet.css',
+  '/vendor/leaflet/leaflet.js',
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((c) => c.addAll(PRECACHE).catch(() => {}))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -29,18 +27,21 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
+
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;          // خطوط جوجل وبلاطات الخريطة
-  if (url.pathname.startsWith('/api/')) return;             // داتا لايف
-  const isAsset = ASSETS.includes(url.pathname);
-  if (!isAsset) return;                                     // HTML وأي حاجة تانية: شبكة عادي
+  if (url.origin !== self.location.origin) return;   // خطوط/خرايط برّه
+  if (url.pathname.startsWith('/api/')) return;      // داتا لايف دايمًا من الشبكة
+  if (url.pathname.startsWith('/data/photos/')) return;
+
   e.respondWith(
-    caches.open(CACHE).then(async (c) => {
-      const cached = await c.match(req);
-      const net = fetch(req)
-        .then((res) => { if (res && res.ok) c.put(req, res.clone()); return res; })
-        .catch(() => cached);
-      return cached || net;                                 // stale-while-revalidate
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || Response.error()))
   );
 });
