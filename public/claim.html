@@ -106,7 +106,14 @@ const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionD
     document.getElementById('claim-date').textContent = now.toLocaleDateString('ar-EG');
     document.getElementById('claim-no').textContent = 'CLAIM-' + String(c.id).slice(-6).toUpperCase();
     document.getElementById('c-gen').textContent = now.toLocaleString('ar-EG');
-    document.getElementById('brand-name').textContent = document.title.split('—')[0].trim() || 'جولة';
+    try {
+      const b = await (await fetch('/api/brand')).json();
+      if (b && b.ar) {
+        document.getElementById('brand-name').textContent = b.ar;
+        if (b.tagline) document.getElementById('brand-tag').textContent = b.tagline;
+        if (b.logo) document.querySelector('.brand img').src = b.logo;
+      }
+    } catch (e) { /* سيب الافتراضي */ }
   } catch (e) {
     document.getElementById('c-name').textContent = 'مش قادر أجيب البيانات';
   }
