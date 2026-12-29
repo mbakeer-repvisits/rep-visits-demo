@@ -402,6 +402,34 @@ function withSupplier(items) {
   }));
 }
 
+/* أصناف العرض: بنطلّع الكلمات المميزة من نص العرض (زي «سنسوداين») ونجيب
+   أصناف الكتالوج اللي اسمها فيها، بدل ما نعتمد على تحليل جملة كاملة. */
+const OFFER_STOP = new Set(['عرض', 'خصم', 'خصمك', 'علبه', 'علبة', 'زجاجه', 'زجاجة', 'اضافيه', 'إضافية', 'هديه',
+  'هدية', 'ساري', 'لحد', 'آخر', 'اخر', 'الشهر', 'لكل', 'صيدليه', 'صيدلية', 'اكتر', 'أكتر', 'علي', 'على',
+  'اضافي', 'إضافي', 'منتج', 'مجانا', 'مجاناً', 'الاسبوع', 'الأسبوع', 'تصفيه', 'تصفية', 'سعر', 'اسعار', 'أسعار']);
+
+function offerLines(offer) {
+  const text = normalize([offer.title, offer.body].filter(Boolean).join(' '));
+  const tokens = [...new Set(text.split(/[^\u0621-\u064Aa-z0-9]+/).filter((w) => w.length >= 4 && !OFFER_STOP.has(w)))];
+  const items = (db.items || []).filter((x) => x.active !== false);
+  const picked = [];
+  const seen = new Set();
+  for (const t of tokens) {
+    for (const it of items) {
+      if (seen.has(it.id)) continue;
+      if (!normalize(it.name).includes(t)) continue;
+      seen.add(it.id);
+      picked.push(it);
+      if (picked.length >= 24) break;
+    }
+    if (picked.length >= 24) break;
+  }
+  return picked.map((it) => ({
+    item_id: it.id, code: it.code, name: it.name, unit: it.unit, price: it.price,
+    qty: 1, in_catalog: true, raw: '', typed: '',
+  }));
+}
+
 /* ---------------------- الشركات: تنظيف سؤال المندوب ---------------------- */
 const COMPANY_NOISE = ['اعرض', 'اعرضلي', 'عرض', 'وريني', 'عايز', 'اشوف', 'أشوف', 'كل', 'جميع', 'قايمة', 'قائمة',
   'أصناف', 'اصناف', 'منتجات', 'منتج', 'شركة', 'شركه', 'شركات', 'الخاصة', 'بتاعة', 'بتاع', 'من', 'عن', 'لي', 'لى', 'عند'];
@@ -1725,6 +1753,7 @@ const server = http.createServer(async (req, res) => {
         id: id('o'), seq: nextSeq, rep_id: me.id, rep_name: me.name,
         pharmacy_id: ph.id, pharmacy_name: ph.name, visit_id: visitId,
         status: 'draft', note: String(b.note || '').trim(), items,
+        offer_id: b.offer_id || null, offer_title: b.offer_title ? String(b.offer_title).slice(0, 120) : null,
         created_at: now(), updated_at: now(), sent_at: null,
       };
       db.orders.push(o);
@@ -2049,6 +2078,27 @@ const server = http.createServer(async (req, res) => {
       db.offer_actions.push(a);
       saveDb();
       return send(res, 200, { action: a });
+    }
+
+    // أصناف العرض كطلب: بنحلل نص العرض نفسه ونطلّع منه الأصناف
+    const ofLines = /^\/api\/offers\/([\w]+)\/order-lines$/.exec(p);
+    if (ofLines && req.method === 'GET') {
+      const o = db.offers.find((x) => x.id === ofLines[1]);
+      if (!o) return send(res, 404, { error: 'العرض مش موجود' });
+      const lines = offerLines(o);
+      return send(res, 200, { offer: { id: o.id, title: o.title }, lines });
+    }
+
+    // إلغاء الاتفاق: بنشيل تسجيل «اتعمل عليه» بتاع المندوب نفسه
+    const ofCancel = /^\/api\/offers\/([\w]+)\/worked$/.exec(p);
+    if (ofCancel && req.method === 'DELETE') {
+      const o = db.offers.find((x) => x.id === ofCancel[1]);
+      if (!o) return send(res, 404, { error: 'العرض مش موجود' });
+      const before = (db.offer_actions || []).length;
+      const removed = (db.offer_actions || []).filter((a) => a.offer_id === o.id && (me.role === 'admin' || a.rep_id === me.id));
+      db.offer_actions = (db.offer_actions || []).filter((a) => !(a.offer_id === o.id && (me.role === 'admin' || a.rep_id === me.id)));
+      saveDb();
+      return send(res, 200, { removed: before - (db.offer_actions || []).length, order_ids: removed.map((a) => a.ref_id).filter(Boolean) });
     }
 
     /* --------------------- حالة الأصناف من الفرع/المشرف --------------------- */

@@ -50,6 +50,8 @@ function openOffer(id) {
   $('#of-body').textContent = o.body || '—';
   $('#of-source').textContent = o.source === 'notification' ? 'إشعار' : 'رسالة';
   $('#of-time').textContent = `${o.date} · ${o.time}`;
+  const cancelBtn = $('#of-cancel');
+  if (cancelBtn) cancelBtn.classList.toggle('hidden', !o.worked);
   $('#offer-modal').classList.remove('hidden');
 }
 
@@ -74,15 +76,82 @@ $('#of-visit').addEventListener('click', async () => {
   } catch (e) { /* تجاهل */ }
 });
 
+/* ------------------- طلبية عرض: صيدلية بس والباقي لوحده ------------------- */
+let ofPickerItems = [];
+
+function showOfPhSug() {
+  const input = $('#of-ph-name');
+  const box = $('#of-ph-sug');
+  if (!input || !box) return;
+  const typed = input.value.trim();
+  if (typed.length < 2) { box.classList.add('hidden'); ofPickerItems = []; return; }
+  const { list, note, any } = suggestPharmacies(typed);
+  if (!any) { box.classList.add('hidden'); ofPickerItems = []; return; }
+  ofPickerItems = list.map((x) => x.p);
+  box.innerHTML = '<div class="ps-note">' + (note || 'اختار الصيدلية من اللي موجود') + '</div>' +
+    list.map((x, i) => `
+      <button type="button" data-ofph="${i}">
+        <div class="ps-name">${escapeHtml(x.p.name)}</div>
+        <div class="ps-sub"><span>${escapeHtml([x.p.area, x.p.address].filter(Boolean).join(' · ') || 'بدون عنوان')}</span>
+        ${x.dist != null ? `<span class="ps-dist">${phFmtDist(x.dist)}</span>` : ''}</div>
+      </button>`).join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-ofph]').forEach((b) => b.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const ph = ofPickerItems[+b.dataset.ofph];
+    if (ph) startOfferOrder(ph);
+  }));
+}
+
+async function startOfferOrder(ph) {
+  const o = extras.current;
+  if (!o || !ph) return;
+  $('#of-ph-modal').classList.add('hidden');
+  $('#offer-modal').classList.add('hidden');
+  let lines = [];
+  try {
+    const r = await api('/api/offers/' + o.id + '/order-lines');
+    lines = r.lines || [];
+  } catch (e) { toast(e.message); return; }
+  if (!lines.length) {
+    toast('مش قادر أطلع أصناف من نص العرض — افتح طلب عادي واكتبها');
+    await openOrderSheet({ pharmacyId: ph.id });
+    return;
+  }
+  await openOrderSheet({
+    pharmacyId: ph.id,
+    offer: { id: o.id, title: o.title, lines },
+  });
+  toast('أصناف العرض اتكتبت في الطلب — راجعها وابعت');
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'of-ph-name') showOfPhSug();
+});
+
 $('#of-order').addEventListener('click', async () => {
   if (!extras.current) return;
   const o = extras.current;
-  $('#offer-modal').classList.add('hidden');
-  await openOrderSheet({ pharmacyId: o.pharmacy_id || undefined });
+  const inp = $('#of-ph-name');
+  const box = $('#of-ph-sug');
+  if (inp) inp.value = '';
+  if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+  $('#of-ph-modal').classList.remove('hidden');
+  setTimeout(() => { if (inp) inp.focus(); }, 120);
+});
+
+/* إلغاء الاتفاق: بيتشال تسجيل «اتعمل عليه»، والطلب المرتبط بيفضل زي ما هو */
+$('#of-cancel').addEventListener('click', async () => {
+  if (!extras.current) return;
+  const o = extras.current;
+  const ok = confirm('تلغي الاتفاق على العرض ده؟\n\nهيتشال تسجيل «اتعمل عليه» والعرض يرجع «جديد».\nالطلب اللي اتعمل (لو اتعمل) هيفضل موجود في «طلبات اليوم» — تقدر تمسحه من هناك لو عايز.');
+  if (!ok) return;
   try {
-    await api('/api/offers/' + o.id + '/worked', { method: 'POST', body: { kind: 'order' } });
+    const r = await api('/api/offers/' + o.id + '/worked', { method: 'DELETE' });
+    toast(r.removed ? 'اتلغى الاتفاق — العرض رجع جديد' : 'مفيش اتفاق يتلغي');
+    $('#offer-modal').classList.add('hidden');
     await loadOffers();
-  } catch (e) { /* تجاهل */ }
+  } catch (e) { toast(e.message); }
 });
 
 /* ------------------------------- الديلات ------------------------------- */

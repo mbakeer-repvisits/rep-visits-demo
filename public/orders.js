@@ -40,13 +40,15 @@ function itemCount(items) {
 }
 
 /* ------------------------------ فتح الشيت ------------------------------ */
-async function openOrderSheet({ pharmacyId, visitId } = {}) {
+async function openOrderSheet({ pharmacyId, visitId, offer } = {}) {
   ord.id = null;
   ord.seq_label = '';
   ord.status = 'draft';
   ord.items = [];
   ord.note = '';
   ord.visit_id = visitId || null;
+  ord.offer_id = (offer && offer.id) || null;
+  ord.offer_title = (offer && offer.title) || null;
   const ph = state.pharmacies.find((p) => p.id === pharmacyId) || state.pharmacies[0];
   ord.pharmacy_id = ph ? ph.id : null;
   ord.pharmacy_name = ph ? ph.name : '—';
@@ -61,6 +63,15 @@ async function openOrderSheet({ pharmacyId, visitId } = {}) {
   $('#ord-results').classList.add('hidden');
   if (typeof hideCompany === 'function') hideCompany();
   $('#ord-note').value = '';
+  if (offer && Array.isArray(offer.lines) && offer.lines.length) {
+    ord.items = offer.lines.map((l) => ({
+      item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, price: l.price,
+      qty: Number(l.qty) > 0 ? Number(l.qty) : 1, custom: !l.item_id,
+      in_catalog: !!l.in_catalog, needs_review: false, suggestions: [], raw: l.raw || '', typed: l.typed || '',
+    }));
+    const meta = $('#ord-meta');
+    if (meta) meta.textContent = 'طلبية عرض: ' + (offer.title || '');
+  }
   paintOrderSheet();
   $('#order-modal').classList.remove('hidden');
   loadPendingForPharmacy(ord.pharmacy_id);
@@ -124,6 +135,8 @@ function saveLocalDraft() {
       pharmacy_name: ord.pharmacy_name || '',
       visit_id: ord.visit_id || null,
       status: ord.status || 'draft',
+      offer_id: ord.offer_id || null,
+      offer_title: ord.offer_title || null,
       items: ord.items || [],
       note: $('#ord-note') ? $('#ord-note').value : (ord.note || ''),
       speech: $('#ord-speech') ? $('#ord-speech').value : '',
@@ -154,6 +167,8 @@ function restoreLocalDraft() {
   ord.pharmacy_name = d.pharmacy_name || '';
   ord.visit_id = d.visit_id || null;
   ord.status = d.status || 'draft';
+  ord.offer_id = d.offer_id || null;
+  ord.offer_title = d.offer_title || null;
   ord.items = d.items || [];
   ord.note = d.note || '';
   $('#ord-ph').textContent = ord.pharmacy_name || '—';
@@ -627,6 +642,8 @@ function orderPayload(status) {
     visit_id: ord.visit_id,
     note: ord.note,
     status,
+    offer_id: ord.offer_id || null,
+    offer_title: ord.offer_title || null,
     items: ord.items.map((l) => ({
       id: l.id, item_id: l.item_id, code: l.code, name: l.name, unit: l.unit,
       price: l.price, qty: l.qty, custom: l.custom, needs_review: false,
@@ -833,6 +850,14 @@ $('#rev-send').addEventListener('click', async () => {
     });
     const r = await api('/api/orders/' + reviewState.id + '/send', { method: 'POST' });
     reviewState = r.order;
+    if (reviewState.offer_id) {
+      try {
+        await api('/api/offers/' + reviewState.offer_id + '/worked', {
+          method: 'POST', body: { kind: 'order', ref_id: reviewState.id, note: reviewState.offer_title || '' },
+        });
+        if (typeof loadOffers === 'function') loadOffers();
+      } catch (e) { /* مش مشكلة لو ماسجّلش */ }
+    }
     clearLocalDraft();
     paintReview();
     toast('الطلب اترسل للشركة ✓');
@@ -862,6 +887,15 @@ $('#rev-back').addEventListener('click', async () => {
   $('#ord-ph').textContent = ord.pharmacy_name;
   if ($('#ord-ph-select').querySelector(`option[value="${ord.pharmacy_id}"]`)) $('#ord-ph-select').value = ord.pharmacy_id;
   $('#ord-note').value = ord.note;
+  if (offer && Array.isArray(offer.lines) && offer.lines.length) {
+    ord.items = offer.lines.map((l) => ({
+      item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, price: l.price,
+      qty: Number(l.qty) > 0 ? Number(l.qty) : 1, custom: !l.item_id,
+      in_catalog: !!l.in_catalog, needs_review: false, suggestions: [], raw: l.raw || '', typed: l.typed || '',
+    }));
+    const meta = $('#ord-meta');
+    if (meta) meta.textContent = 'طلبية عرض: ' + (offer.title || '');
+  }
   paintOrderSheet();
   $('#order-modal').classList.remove('hidden');
   loadPendingForPharmacy(ord.pharmacy_id);

@@ -426,10 +426,27 @@
     <div class="of-meta"><span id="of-source" class="chip draft">—</span><span id="of-time" class="small muted">—</span></div>
     <p id="of-body" class="of-body">—</p>
     <div class="of-actions">
-      <button id="of-visit" class="btn primary small">اعمل زيارة للعرض</button>
-      <button id="of-order" class="btn ghost small">افتح أوردر</button>
+      <button id="of-order" class="btn primary small">اعمل طلبية عرض</button>
+      <button id="of-visit" class="btn ghost small">اعمل زيارة للعرض</button>
     </div>
     <button id="of-done" class="btn ghost block" style="margin-top:8px">تم — اتعمل عليه</button>
+    <button id="of-cancel" class="btn danger-soft block hidden" style="margin-top:8px">إلغاء الاتفاق</button>
+  </div>
+</div>
+
+<div id="of-ph-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>صيدلية طلبية العرض</h3>
+      <button class="close" data-close="of-ph-modal">إغلاق</button>
+    </div>
+    <label class="field">اسم الصيدلية
+      <span class="ph-input-wrap">
+        <input id="of-ph-name" placeholder="اكتب اسم الصيدلية" autocomplete="off">
+        <div id="of-ph-sug" class="ph-sug hidden" role="listbox"></div>
+      </span>
+    </label>
+    <p class="small muted" style="margin:6px 2px 0">بس اسم الصيدلية — وأصناف العرض هتتكتب في الطلب لوحدها.</p>
   </div>
 </div>
 
