@@ -453,3 +453,9 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
   .screen-panel{max-width:440px;margin:0 auto;border-inline:1px solid var(--line)}
 }
 .tile-ico{color:var(--primary);display:flex;align-items:center;height:24px}
+
+/* زرار المايك وقت الاستماع */
+.mic-btn.listening{opacity:1;background:#b3261e;animation:micPulse 1.2s infinite}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.45)}70%{box-shadow:0 0 0 12px rgba(179,38,30,0)}100%{box-shadow:0 0 0 0 rgba(179,38,30,0)}}
+.soon-hint{background:#eef2f1;color:#5a6f6a}
+.soon.listening-chip{background:#e8f7ef;color:#0a6b46}

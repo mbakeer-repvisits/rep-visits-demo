@@ -287,3 +287,82 @@ function syncTiles() {
   }
 }
 setInterval(syncTiles, 1200);
+
+/* ------------------------ الإملاء الصوتي (Web Speech API) ------------------------ */
+const speech = {
+  rec: null,
+  listening: false,
+  base: '',
+  supported: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+};
+
+function initSpeech() {
+  const btn = $('#ord-mic');
+  const note = $('#ord-mic-note');
+  if (!btn || !note) return;
+  if (btn.dataset.speechReady === '1') return;
+  btn.dataset.speechReady = '1';
+
+  if (!speech.supported) {
+    btn.disabled = true;
+    note.textContent = 'استخدم مايك الكيبورد';
+    note.classList.add('soon-hint');
+    return;
+  }
+
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new Rec();
+  rec.lang = 'ar-EG';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  speech.rec = rec;
+
+  const hint = document.querySelector('.voice-text .small');
+  if (hint) hint.textContent = 'دوس على المايك واتكلم، أو استخدم مايك الكيبورد جوه المربع';
+
+  const setState = (on) => {
+    speech.listening = on;
+    btn.classList.toggle('listening', on);
+    note.textContent = on ? 'بيسمع… اتكلم' : 'اضغط واتكلم';
+    note.classList.remove('soon-hint');
+    note.classList.toggle('listening-chip', on);
+  };
+
+  rec.onstart = () => setState(true);
+  rec.onresult = (e) => {
+    let finalText = '';
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const chunk = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += chunk + ' ';
+      else interim += chunk;
+    }
+    if (finalText) speech.base = (speech.base ? speech.base + ' ' : '') + finalText.trim();
+    const box = $('#ord-speech');
+    box.value = (speech.base + (interim ? ' ' + interim : '')).trim();
+  };
+  rec.onerror = (e) => {
+    const msgs = {
+      'not-allowed': 'لازم تسمح بالمايك للموقع',
+      'no-speech': 'مسعتش حاجة — جرّب تاني',
+      'audio-capture': 'مفيش مايك متاح',
+      network: 'التحويل محتاج إنترنت — استخدم مايك الكيبورد',
+    };
+    toast(msgs[e.error] || 'الميك مش شغال — استخدم مايك الكيبورد');
+    setState(false);
+  };
+  rec.onend = () => setState(false);
+
+  btn.disabled = false;
+  btn.addEventListener('click', () => {
+    const box = $('#ord-speech');
+    if (speech.listening) { rec.stop(); return; }
+    speech.base = box.value.trim();
+    try { rec.start(); } catch (e) { toast('الميك مشتغلش — جرّب تاني'); }
+  });
+  setState(false);
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpeech);
+else initSpeech();
