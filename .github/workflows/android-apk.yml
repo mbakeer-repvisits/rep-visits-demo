@@ -58,11 +58,18 @@ jobs:
           cp app/build/outputs/apk/release/*.apk out/rep-visits.apk
           ls -la out
 
+      - name: Version from build.gradle
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "APK version $V"
+
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.10
-          name: جولة v1.1.10 (APK)
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: جولة v${{ steps.ver.outputs.version }} (APK)
           body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.vercel.app)
           files: out/rep-visits.apk
           fail_on_unmatched_files: true
