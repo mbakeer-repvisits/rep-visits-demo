@@ -651,10 +651,11 @@ async function loadVisitMap() {
     for (const p of pts) {
       if (p.lat == null || p.lng == null || !vmapLayer) continue;
       const n = Number(p.visits || 0);
+      if (!n) continue; // الأماكن اللي مفيش فيها زيارات تفضل فاضية على الخريطة
       L.circleMarker([p.lat, p.lng], {
-        radius: n ? Math.min(24, 7 + Math.sqrt(n) * 6) : 5,
+        radius: Math.min(24, 7 + Math.sqrt(n) * 6),
         color: '#fff', weight: 2,
-        fillColor: n ? '#12a05e' : '#9aa8a4', fillOpacity: n ? 0.85 : 0.6,
+        fillColor: '#12a05e', fillOpacity: 0.85,
       }).bindTooltip(`${p.name}${p.area ? ' · ' + p.area : ''} — ${n} زيارة`, { direction: 'top' }).addTo(vmapLayer);
     }
     if (vmapMap) {

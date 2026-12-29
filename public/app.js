@@ -376,7 +376,8 @@ async function loadMonthStats() {
   const tEl = document.querySelector('#st-today');
   const mEl = document.querySelector('#st-month');
   const pEl = document.querySelector('#st-pos');
-  if (!tEl || !mEl || !pEl) return;
+  const ptEl = document.querySelector('#st-pos-today');
+  if (!tEl || !mEl || !pEl || !ptEl) return;
   try {
     const r = await api('/api/visits?all=1');
     const list = r.visits || [];
@@ -385,14 +386,16 @@ async function loadMonthStats() {
       const t = new Date(x.created_at);
       return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth();
     };
+    const sameDay = (x) => new Date(x.created_at).toDateString() === d.toDateString();
+    const positive = (x) => Number(x.order_count || 0) > 0;
+    const today = list.filter(sameDay);
     const month = list.filter(sameMonth);
-    const today = list.filter((x) => new Date(x.created_at).toDateString() === d.toDateString());
-    const positive = month.filter((x) => Number(x.order_count || 0) > 0);
     tEl.textContent = today.length;
+    ptEl.textContent = today.filter(positive).length;
     mEl.textContent = month.length;
-    pEl.textContent = positive.length;
+    pEl.textContent = month.filter(positive).length;
   } catch (e) {
-    tEl.textContent = '—'; mEl.textContent = '—'; pEl.textContent = '—';
+    tEl.textContent = '—'; ptEl.textContent = '—'; mEl.textContent = '—'; pEl.textContent = '—';
   }
 }
 
