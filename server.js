@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
 const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey } = require('./lib/parser');
+const STORE = require('./lib/store');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -86,6 +87,24 @@ function send(res, code, obj) {
 }
 
 // حفظ صورة مرفوعة كـ dataURL وإرجاع مسارها
+/** رفع الصور المؤقتة للقاعدة (بتتنادى مع كل حفظ) */
+const pendingPhotos = [];
+const photoMap = new Map(); // اسم الملف المحلي -> id في القاعدة
+
+async function flushPhotos() {
+  if (STORE.MODE === 'file' || !pendingPhotos.length) return;
+  const batch = pendingPhotos.splice(0, pendingPhotos.length);
+  for (const ph of batch) {
+    try {
+      const pid = await STORE.putPhoto(ph.buf, ph.mime);
+      photoMap.set(ph.name, pid);
+    } catch (e) {
+      pendingPhotos.push(ph);
+      console.error('[db] صورة مش اترفعت:', e.message);
+    }
+  }
+}
+
 function savePhoto(dataUrl, prefix = 'p') {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
   const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -95,6 +114,9 @@ function savePhoto(dataUrl, prefix = 'p') {
   const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
   const name = `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(PHOTO_DIR, name), buf);
+  if (STORE.MODE !== 'file') {
+    pendingPhotos.push({ name, buf, mime: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
+  }
   return '/data/photos/' + name;
 }
 
@@ -386,10 +408,59 @@ function loadDb() {
 }
 
 let db = loadDb();
+let dbStatus = STORE.MODE === 'file' ? 'file' : 'connecting';
+let saveTimer = null;
+
+/** حفظ: ملف محلي، أو كتابة على الجداول اللي اتغيرت في Postgres */
 function saveDb() {
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DB_FILE);
+  if (STORE.MODE === 'file') {
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    fs.renameSync(tmp, DB_FILE);
+    return;
+  }
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { flushDb(); }, 150);
+}
+
+async function flushDb() {
+  saveTimer = null;
+  if (STORE.MODE === 'file') return;
+  try {
+    await STORE.saveCollections(db, STORE.COLLECTIONS);
+    await flushPhotos();
+    dbStatus = 'online';
+  } catch (e) {
+    dbStatus = 'offline';
+    console.error('[db] الحفظ فشل — الداتا لسه في الذاكرة وهنعيد المحاولة:', e.message);
+    if (!saveTimer) saveTimer = setTimeout(() => { flushDb(); }, 5000);
+  }
+}
+
+/** تشغيل القاعدة: اتصال + جداول + تحميل الداتا (أو زرع البداية لو فاضية) */
+async function initStore() {
+  if (STORE.MODE === 'file') {
+    console.log('[db] التخزين: ملف محلي data/db.json');
+    return;
+  }
+  console.log('[db] التخزين: Postgres (' + STORE.MODE + ')');
+  try {
+    await STORE.connect();
+    await STORE.ensureSchema();
+    const loaded = await STORE.loadAll();
+    const hasData = (loaded.users || []).length > 0;
+    if (hasData) {
+      db = loaded;
+      console.log('[db] اتقرأ من القاعدة: ' + STORE.COLLECTIONS.map((t) => t + '=' + (loaded[t] || []).length).join(', '));
+    } else {
+      console.log('[db] القاعدة فاضية — زرع بيانات البداية');
+      await STORE.saveCollections(db, STORE.COLLECTIONS);
+    }
+    dbStatus = 'online';
+  } catch (e) {
+    dbStatus = 'offline';
+    console.error('[db] مش قادر أوصل للقاعدة: ' + e.message + ' — التطبيق شغال بالداتا اللي في الذاكرة');
+  }
 }
 
 // migrate() بتتنادى بعد تعريف الإعدادات
@@ -981,6 +1052,19 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUB, 'index.html'));
   if (req.method === 'GET' && p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
   if (req.method === 'GET' && p.startsWith('/data/photos/')) {
+    if (STORE.MODE !== 'file') {
+      const nm = p.slice('/data/photos/'.length);
+      const pid = photoMap.get(nm);
+      if (pid) {
+        try {
+          const ph = await STORE.getPhoto(pid);
+          if (ph) {
+            res.writeHead(200, { 'Content-Type': ph.mime, 'Cache-Control': 'public, max-age=86400' });
+            return res.end(ph.bytes);
+          }
+        } catch (e) { /* نكمل للملف المحلي */ }
+      }
+    }
     const name = path.basename(p);
     return serveFile(res, path.join(PHOTO_DIR, name));
   }
@@ -1000,6 +1084,15 @@ const server = http.createServer(async (req, res) => {
       const token = crypto.randomBytes(24).toString('hex');
       sessions.set(token, u.id);
       return send(res, 200, { token, user: { id: u.id, name: u.name, role: u.role, area: u.area || '' } });
+    }
+
+    // فحص حالة التخزين — مفتوح من غير تسجيل دخول (للمراقبة)
+    if (p === '/api/health' && req.method === 'GET') {
+      const ok = dbStatus === 'online' || STORE.MODE === 'file';
+      return send(res, ok ? 200 : 503, {
+        storage: STORE.MODE, status: dbStatus,
+        counts: { users: (db.users || []).length, items: (db.items || []).length, orders: (db.orders || []).length },
+      });
     }
 
     const me = userFromReq(req);
@@ -1816,8 +1909,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-migrate();
-
-server.listen(PORT, () => {
-  console.log(`زيارات المندوبين demo شغال على http://localhost:${PORT}`);
+initStore().then(() => {
+  migrate();
+  server.listen(PORT, () => {
+    console.log(`زيارات المندوبين demo شغال على http://localhost:${PORT} | التخزين: ${STORE.MODE}`);
+  });
 });
+
+process.on('SIGTERM', async () => { try { await flushDb(); await STORE.close(); } catch (e) { /* تجاهل */ } process.exit(0); });

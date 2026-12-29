@@ -113,3 +113,40 @@ data/                  قاعدة البيانات JSON + الصور (بتتول
 - **الديل بقى خطوة أساسية:** زرار كبير «تسجيل ديل / اتفاق» في شاشة الزيارة (بعدّاد الديلات) بيفتح مودال الديل بدل المربع الصغير.
 - **إملاء الديل بالصوت:** نفس Web Speech API (ar-EG) جوه مودال الديل، والنص بيتحول لصنف + كمية + سعر (`POST /api/deals/parse` → `parseDealText` في lib/parser.js). يفهم «سنسوداين ١٢ علبة بسعر ٢٥» و«٢٠ علبة ٤٣ جنيه» وتركيزات زي «٢٠ مل».
 - الديلات بتتحفظ مربوطة بالزيارة والصيدلية (حتى لو الصيدلية اتضافت في نفس الزيارة).
+
+## قاعدة بيانات Postgres (Neon) — اختياري (مرحلة 6)
+
+التخزين بقى قابل للتبديل من غير أي تغيير في السلوك:
+
+- **مفيش `DATABASE_URL`** -> التطبيق شغال على الملف المحلي `data/db.json` + صور في `data/photos` زي الأول بالظبط.
+- **فيه `DATABASE_URL`** -> كل الداتا بتتحفظ في Postgres (Neon)، والصور بتتخزن في القاعدة نفسها، فمفيش داتا بتضيع مع restart أو نشر جديد على Render.
+
+### المتغيرات
+
+| المتغير | إلزامي | الوصف |
+|---|---|---|
+| `DATABASE_URL` | لأ | رابط Neon كامل: `postgresql://user:pass@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require`. لو مش موجود -> ملف محلي. |
+| `PORT` | لأ | بورت السيرفر (Render بيحدده لوحده). |
+| `PGLITE_DIR` | لأ (اختبار بس) | قاعدة WASM محلية بديلة لـPostgres عشان تجرب من غير سيرفر. |
+
+### الجداول
+
+`users, items, pharmacies, visits, orders, order_lines, aliases, notifications, deals, offers, offer_actions, shifts, suggestions, settings, photos`
+
+- كل جدول فيه `id` + عمود `doc jsonb` فيه نفس الحقول اللي كانت في `db.json` بالحرف.
+- `order_lines` جدول مفكوك (order_id, item_id, code, name, unit, price, qty, fulfil, custom, covered) للتقارير والاستعلام.
+- `photos` بتخزن الصورة نفسها (bytea + mime) عشان تفضل بعد restart.
+
+### الخطوات على Neon
+
+1. حساب على neon.tech + مشروع جديد (أقرب ريجن: Frankfurt).
+2. من لوحة المشروع انسخ Connection string (Pooled).
+3. شغّل الترحيل مرة واحدة: `DATABASE_URL="postgresql://..." node migrate.js`.
+4. أول تشغيل للسيرفر هيزرع بيانات البداية لو الجداول فاضية (لوج: `[db] القاعدة فاضية — زرع بيانات البداية`).
+5. على Render: زوّد `DATABASE_URL` في Environment، وStart Command: `node server.js`.
+
+### لو القاعدة وقعت
+
+- السيرفر بيكمل بالداتا اللي في الذاكرة وبيطبع `[db] مش قادر أوصل للقاعدة...`.
+- الحفظ بيعيد المحاولة كل 5 ثواني، ومفيش أي حذف للداتا.
+- `GET /api/health` بيرجع 200 مع `status: online` أو 503 مع `status: offline`.
