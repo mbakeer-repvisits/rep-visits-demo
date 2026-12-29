@@ -528,3 +528,8 @@ body.has-big-back .content{padding-bottom:86px}
 .size-pick-label{font-size:12px;color:#555}
 .size-pick button{border:1.5px solid #1f7a4d;background:#fff;color:#14563a;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:600;min-height:40px}
 .size-pick button:active{background:#e8f5ee}
+
+/* اقتراح واحد للصنف اللي شبه اللي اتكتب بالصوت */
+.sug-one{display:flex;align-items:center;gap:8px;flex-basis:100%;order:3;margin:6px 0 2px;font-size:12.5px}
+.sug-label{color:#666}
+.sug-one button{border:1.5px dashed #1f7a4d;background:#f4fbf7;color:#14563a;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;min-height:38px}

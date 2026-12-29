@@ -200,6 +200,29 @@ function sizePickHtml(l, idx, attr) {
   }</div>`;
 }
 
+/** اقتراح واحد بضغطة للصنف اللي شبه اللي اتكتب بالصوت */
+function suggestHtml(l, idx, attr) {
+  if (!l.suggest || l.item_id) return '';
+  const sg = l.suggest;
+  return `<div class="sug-one"><span class="sug-label">قريب من:</span><button type="button" data-${attr}="${idx}">${
+    escapeHtml(sg.name)}${sg.price != null ? ' — ' + fmtMoney(sg.price) : ''}</button></div>`;
+}
+
+function applySuggest(l, sg) {
+  if (!sg) return false;
+  l.item_id = sg.id;
+  l.code = sg.code;
+  l.name = sg.name;
+  l.unit = sg.unit;
+  l.price = sg.price;
+  l.custom = false;
+  l.needs_review = false;
+  l.in_catalog = true;
+  l.suggest = null;
+  l.size_options = null;
+  return true;
+}
+
 function applySizePick(l, itemId) {
   const o = (l.size_options || []).find((x) => x.id === itemId);
   if (!o) return false;
@@ -244,6 +267,7 @@ function paintOrderSheet() {
           }</div>
         </div>
         ${sizePickHtml(l, i, 'szpick')}
+        ${suggestHtml(l, i, 'sugpick')}
         <div class="oi-side">
           <div class="qty-box">
             <button data-minus="${i}" aria-label="أقل">−</button>
@@ -259,6 +283,16 @@ function paintOrderSheet() {
         </div>
       </li>`).join('');
 
+  list.querySelectorAll('[data-sugpick]').forEach((b) => b.addEventListener('click', () => {
+    const l = ord.items[+b.dataset.sugpick];
+    if (!l) return;
+    const sg = l.suggest;
+    if (applySuggest(l, sg)) {
+      if (l.typed && l.typed.trim()) saveAlias(l.typed, sg.id);
+      paintOrderSheet();
+      toast('اتحدد: ' + l.name);
+    }
+  }));
   list.querySelectorAll('[data-szpick]').forEach((b) => b.addEventListener('click', () => {
     const l = ord.items[+b.dataset.szpick];
     if (l && applySizePick(l, b.dataset.szid)) { paintOrderSheet(); toast('اتحدد: ' + l.name); }
@@ -430,6 +464,7 @@ $('#ord-parse').addEventListener('click', async () => {
         qty: l.qty, custom: !l.item_id, in_catalog: !!l.in_catalog,
         raw: l.raw, typed: l.typed || l.name,
         size_options: l.needs_size_choice ? (l.size_options || null) : null,
+        suggest: l.suggest || null,
       });
     }
     // النص الخام بيفضل ظاهر عشان يصلّح أي كلمة غلط من المايك
@@ -550,7 +585,7 @@ function paintReview() {
         }</div>
         ${l.item_id ? '' : (l.size_options && l.size_options.length
           ? `<div class="oi-flag">الصنف ليه أكتر من تركيز — اختار التركيز قبل الإرسال</div>${sizePickHtml(l, i, 'rsz')}`
-          : '<div class="oi-flag">مش في الكتالوج — اتسجل بالاسم اللي كتبته</div>')}
+          : `<div class="oi-flag">مش في الكتالوج — اتسجل بالاسم اللي كتبته</div>${suggestHtml(l, i, 'rsugpick')}`)}
       </div>
       <div class="oi-side">
         ${ro ? `<div class="qty-ro">${l.qty}</div>` : `<div class="qty-box">
@@ -604,6 +639,15 @@ function paintReview() {
       paintReview();
     });
   });
+  $('#rev-items').querySelectorAll('[data-rsugpick]').forEach((b) => b.addEventListener('click', () => {
+    const l = reviewState.items[+b.dataset.rsugpick];
+    if (!l) return;
+    const sg = l.suggest;
+    if (applySuggest(l, sg)) {
+      if (l.typed && l.typed.trim()) saveAlias(l.typed, sg.id);
+      paintReview();
+    }
+  }));
   $('#rev-items').querySelectorAll('[data-rsz]').forEach((b) => b.addEventListener('click', () => {
     const l = reviewState.items[+b.dataset.rsz];
     if (l && applySizePick(l, b.dataset.szid)) paintReview();
