@@ -2738,6 +2738,20 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    // إلغاء إشعار (المدير العام أو صاحب الإشعار)
+    const annDel = /^\/api\/announcements\/([\w]+)$/.exec(p);
+    if (annDel && req.method === 'DELETE') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تلغي إشعار' });
+      const a = (db.announcements || []).find((x) => x.id === annDel[1]);
+      if (!a) return send(res, 404, { error: 'الإشعار مش موجود' });
+      if (!isSuper(me) && a.created_by !== me.id) return send(res, 403, { error: 'الإشعار ده مش بتاعك' });
+      a.status = 'cancelled';
+      a.cancelled_at = now();
+      a.cancelled_by = me.name;
+      saveDb();
+      return send(res, 200, { ok: true, cancelled: true });
+    }
+
     /* ------------------------- إشعارات الفرع (إنشاء) ------------------------- */
     if (p === '/api/announcements' && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'إرسال الإشعارات للمشرفين بس' });

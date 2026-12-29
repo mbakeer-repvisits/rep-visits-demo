@@ -500,8 +500,9 @@ async function loadAnnouncements() {
           <td class="muted">${esc(a.target_label || 'الكل')}</td>
           <td class="muted">${esc(a.by_name || '')}</td>
           <td class="mono">${a.seen_count || 0}</td>
+          <td><button class="btn ghost small" data-ann-cancel="${a.id}">إلغاء</button></td>
         </tr>`).join('')
-      : '<tr><td colspan="5" class="empty">مفيش إشعارات لسه</td></tr>';
+      : '<tr><td colspan="6" class="empty">مفيش إشعارات لسه</td></tr>';
   } catch (e) { toast(e.message); }
 }
 
@@ -517,6 +518,18 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
+  const cx = e.target.closest && e.target.closest('[data-ann-cancel]');
+  if (cx) {
+    if (!confirm('تلغي الإشعار ده؟ مش هيظهر للمندوبين تاني.')) return;
+    cx.disabled = true;
+    try {
+      await api('/api/announcements/' + cx.dataset.annCancel, { method: 'DELETE' });
+      toast('الإشعار اتلغى ✓');
+      await loadAnnouncements();
+    } catch (err) { toast(err.message); }
+    finally { cx.disabled = false; }
+    return;
+  }
   const btn = e.target.closest && e.target.closest('#ann-send');
   if (!btn) return;
   const text = ($('#ann-text').value || '').trim();
