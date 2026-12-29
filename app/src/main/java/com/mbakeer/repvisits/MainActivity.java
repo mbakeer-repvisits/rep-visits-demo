@@ -30,10 +30,14 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String HOST = "rep-visits.netlify.app";
-    private static final String START_URL = "https://rep-visits.netlify.app/?source=apk";
+    // أكتر من دومين لنفس التطبيق: لو الأول محجوب على شبكة المستخدم بنجرب اللي بعده
+    private static final String[] HOSTS = {
+            "rep-visits-demo.vercel.app",
+            "rep-visits.netlify.app",
+            "rep-visits-demo.onrender.com"
+    };
 
-    private static final long LOAD_TIMEOUT_MS = 40000L;
+    private static final long LOAD_TIMEOUT_MS = 25000L;
     private static final int REQ_WEB = 1001;
     private static final int REQ_START = 1002;
     private static final int REQ_FILE = 1003;
@@ -44,6 +48,7 @@ public class MainActivity extends Activity {
     private TextView errorDetail;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
+    private int hostIndex = 0;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback pendingGeo;
@@ -65,7 +70,7 @@ public class MainActivity extends Activity {
         Button openBrowser = findViewById(R.id.open_browser);
         openBrowser.setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL)));
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(startUrl())));
             } catch (Exception ignored) { }
         });
 
@@ -92,21 +97,21 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 if (req != null && req.isForMainFrame()) {
-                    showError("اتأكد من النت وجرب تاني");
+                    tryNextHost();
                 }
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
                 if (req != null && req.isForMainFrame() && res != null && res.getStatusCode() >= 400) {
-                    showError("السيرفر رد بخطأ " + res.getStatusCode() + " — جرب تاني بعد شوية");
+                    tryNextHost();
                 }
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if (u != null && HOST.equals(u.getHost())) return false;
+                if (u != null && HOSTS[hostIndex].equals(u.getHost())) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (Exception ignored) { }
@@ -171,17 +176,34 @@ public class MainActivity extends Activity {
         askStartupPermissions();
     }
 
+    private String startUrl() {
+        return "https://" + HOSTS[hostIndex] + "/?source=apk";
+    }
+
     private void loadApp() {
+        hostIndex = 0;
+        loadHost();
+    }
+
+    private void loadHost() {
         pageReady = false;
         errorView.setVisibility(View.GONE);
         loadingView.setVisibility(View.VISIBLE);
         handler.removeCallbacksAndMessages(null);
         handler.postDelayed(() -> {
-            if (!pageReady) {
-                showError("خد وقت أكتر من ٤٠ ثانية — يمكن السيرفر صاحي دلوقتي من النوم، جرب تاني");
-            }
+            if (!pageReady) tryNextHost();
         }, LOAD_TIMEOUT_MS);
-        web.loadUrl(START_URL);
+        web.loadUrl(startUrl());
+    }
+
+    private void tryNextHost() {
+        handler.removeCallbacksAndMessages(null);
+        if (hostIndex + 1 < HOSTS.length) {
+            hostIndex++;
+            loadHost();
+        } else {
+            showError("جربت كل السيرفرات ومفيش واحد رد — اتأكد من النت وجرب تاني");
+        }
     }
 
     private void showContent() {
