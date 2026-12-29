@@ -12,6 +12,13 @@ on:
       - 'android/keystore.jks'
       - '.github/workflows/android-apk.yml'
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,6 +47,15 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk out/rep-visits.apk
           ls -la out
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: زيارات المندوبين v1.0.0 (APK)
+          body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.onrender.com)
+          files: out/rep-visits.apk
+          fail_on_unmatched_files: true
 
       - uses: actions/upload-artifact@v4
         with:
