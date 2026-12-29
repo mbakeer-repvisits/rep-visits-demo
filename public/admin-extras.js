@@ -190,6 +190,87 @@ $('#s-save').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 
+/* ------------------------------ المستخدمين ------------------------------ */
+let usersMe = null;
+
+async function loadUsers() {
+  try {
+    const r = await api('/api/users');
+    usersMe = r.me || null;
+    // المدير العام بس اللي يشوف اختيار «مدير»
+    const roleAdmin = $('#u-role-admin');
+    if (roleAdmin) roleAdmin.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
+    if (r.me && r.me.role !== 'super') {
+      $('#u-role').value = 'rep';
+      $('#u-branches').value = (r.me.branches || []).join(', ');
+    }
+    $('#u-hint').textContent = (r.me && r.me.role === 'super')
+      ? 'انت مدير عام: تقدر تعمل مدراء وتربطهم بفروع، وتعدّل باسورداتهم وتعطّلهم.'
+      : 'انت مدير: تقدر تعمل مندوبين في فرعك (' + ((r.me && r.me.branches) || []).join(', ') + ') وتغيّر باسوردهم وتعطّلهم.';
+    const tb = $('#users-table tbody');
+    const list = r.users || [];
+    tb.innerHTML = list.length ? list.map((u) => `<tr>
+        <td><b>${esc(u.name)}</b></td>
+        <td class="mono" style="direction:ltr">${esc(u.username)}</td>
+        <td>${esc(u.role_label)}</td>
+        <td class="muted">${esc((u.branches || []).join(', ') || '—')}</td>
+        <td>${u.active ? '<span class="chip sent">نشط</span>' : '<span class="chip review">موقوف</span>'}${u.must_change_password ? ' <span class="tag wait">يغيّر الباسورد</span>' : ''}</td>
+        <td class="row-actions">
+          <button class="btn ghost small" data-upw="${u.id}">باسورد</button>
+          ${u.role === 'super' ? '' : (u.active
+            ? `<button class="btn ghost small" data-udis="${u.id}">تعطيل</button>`
+            : `<button class="btn ghost small" data-uen="${u.id}">تفعيل</button>`)}
+        </td>
+      </tr>`).join('') : '<tr><td colspan="6" class="empty">مفيش مستخدمين</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+document.addEventListener('click', async (e) => {
+  const add = e.target.closest && e.target.closest('#u-add');
+  if (add) {
+    const body = {
+      name: ($('#u-name').value || '').trim(),
+      username: ($('#u-username').value || '').trim(),
+      password: ($('#u-password').value || '').trim(),
+      role: $('#u-role').value,
+      branches: ($('#u-branches').value || '').split(',').map((x) => x.trim()).filter(Boolean),
+    };
+    if (!body.name || !body.username || body.password.length < 4) return toast('كمّل الاسم واسم الدخول وكلمة مرور ٤ حروف');
+    add.disabled = true;
+    try {
+      await api('/api/users', { method: 'POST', body });
+      toast('المستخدم اتضاف ✓');
+      $('#u-name').value = ''; $('#u-username').value = ''; $('#u-password').value = '';
+      await loadUsers();
+    } catch (err) { toast(err.message); }
+    finally { add.disabled = false; }
+    return;
+  }
+  const pw = e.target.closest && e.target.closest('[data-upw]');
+  if (pw) {
+    const val = prompt('كلمة المرور الجديدة (٤ حروف على الأقل):');
+    if (val == null) return;
+    try {
+      await api('/api/users/' + pw.dataset.upw, { method: 'PATCH', body: { password: val.trim(), must_change: true } });
+      toast('الباسورد اتغيّر — هيُطلب منه يغيّره أول دخول');
+      await loadUsers();
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  const dis = e.target.closest && e.target.closest('[data-udis]');
+  if (dis) {
+    if (!confirm('تعطّل الحساب؟ (مش بيتشال — زياراته وطلباته بتفضل باسمه)')) return;
+    try { await api('/api/users/' + dis.dataset.udis, { method: 'DELETE' }); toast('الحساب اتوقف'); await loadUsers(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+  const en = e.target.closest && e.target.closest('[data-uen]');
+  if (en) {
+    try { await api('/api/users/' + en.dataset.uen, { method: 'PATCH', body: { active: true } }); toast('الحساب رجع نشط'); await loadUsers(); }
+    catch (err) { toast(err.message); }
+  }
+});
+
 /* ------------------------- إشعارات الفرع (المشرف) ------------------------- */
 async function loadAnnouncements() {
   try {
@@ -262,6 +343,7 @@ document.querySelectorAll('#tabs button').forEach((b) => {
     if (tab === 'offers') loadAdminOffers();
     if (tab === 'settings') loadSettings();
     if (tab === 'announce') loadAnnouncements();
+    if (tab === 'users') loadUsers();
   });
 });
 

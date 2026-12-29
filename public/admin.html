@@ -64,6 +64,7 @@
     <button data-tab="track">مسار اليوم</button>
     <button data-tab="offers">العروض</button>
     <button data-tab="catalog">الكتالوج</button>
+    <button data-tab="users">المستخدمين</button>
     <button data-tab="announce">إشعارات الفرع</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
@@ -251,6 +252,34 @@
         <p class="section-title">العروض ومين اشتغل عليها</p>
         <table class="admin-table" id="offers-table">
           <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ المستخدمين ============================ -->
+    <div id="tab-users" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">إضافة مستخدم</p>
+        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
+          <label class="field" style="margin:0">الاسم<input id="u-name" placeholder="اسم المستخدم الكامل"></label>
+          <label class="field" style="margin:0">اسم الدخول<input id="u-username" placeholder="username" style="direction:ltr"></label>
+          <label class="field" style="margin:0">كلمة المرور<input id="u-password" placeholder="٤ حروف على الأقل" style="direction:ltr"></label>
+          <label class="field" style="margin:0">الدور
+            <select id="u-role">
+              <option value="rep">مندوب</option>
+              <option value="admin" id="u-role-admin">مدير</option>
+            </select>
+          </label>
+          <label class="field" style="margin:0">الفرع/الفروع<input id="u-branches" placeholder="طنطا, المحلة"></label>
+          <button id="u-add" class="btn primary small">أضف المستخدم</button>
+        </div>
+        <p class="small muted" style="margin:8px 2px 0" id="u-hint">—</p>
+      </div>
+      <div class="card pad">
+        <p class="section-title">المستخدمين</p>
+        <table class="admin-table" id="users-table">
+          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
         </table>
       </div>

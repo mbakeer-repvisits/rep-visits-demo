@@ -126,6 +126,29 @@ async function boot() {
   } catch (e) { /* رجّعنا لشاشة الدخول */ }
 }
 
+/* تغيير كلمة المرور أول دخول (لما المدير يغيّرها) */
+function maybeAskPassword() {
+  if (!state.user || !state.user.must_change_password) return;
+  const m = $('#pw-modal');
+  if (m) m.classList.remove('hidden');
+}
+
+$('#pw-save').addEventListener('click', async () => {
+  const a = ($('#pw-new').value || '').trim();
+  const b = ($('#pw-new2').value || '').trim();
+  if (a.length < 4) return toast('كلمة المرور ٤ حروف على الأقل');
+  if (a !== b) return toast('الكلمتين مش زي بعض');
+  const btn = $('#pw-save');
+  btn.disabled = true;
+  try {
+    await api('/api/me/password', { method: 'POST', body: { password: a } });
+    state.user.must_change_password = false;
+    $('#pw-modal').classList.add('hidden');
+    toast('اتغيّرت ✓');
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
+
 async function enterApp() {
   if (state.user && state.user.role === 'admin') {
     // حساب المشرف ليه لوحة خاصة — منعملش له شاشة مندوب
@@ -135,6 +158,7 @@ async function enterApp() {
   $('#login-screen').classList.add('hidden');
   $('#app-screen').classList.remove('hidden');
   $('#rep-name').textContent = state.user.name;
+  maybeAskPassword();
   if (!state.map) initMap();
   setTimeout(() => state.map && state.map.invalidateSize(), 60);
 

@@ -219,7 +219,7 @@ function seed() {
     users: [
       { id: 'u_rep1', username: 'ahmed', password: '1234', name: 'أحمد سامي', role: 'rep', area: 'طنطا' },
       { id: 'u_rep2', username: 'mona', password: '1234', name: 'منى خليل', role: 'rep', area: 'المحلة' },
-      { id: 'u_admin', username: 'admin', password: 'admin', name: 'مشرف المبيعات', role: 'admin' },
+      { id: 'u_admin', username: 'admin', password: 'admin', name: 'مشرف المبيعات', role: 'super', branches: ['طنطا', 'المحلة', 'كفر الزيات'] },
     ],
     items: loadSeedItems(),
     orders: [],
@@ -402,11 +402,29 @@ function withSupplier(items) {
   }));
 }
 
+/* ------------------------------ الأدوار والصلاحيات ------------------------------ */
+/* super = مدير عام (كل الفروع، بيعمل مدراء) · admin = مدير (مندوبين فرعه بس) · rep = مندوب */
+
+function isAdmin(u) { return !!u && (u.role === 'admin' || u.role === 'super'); }
+function isSuper(u) { return !!u && u.role === 'super'; }
+function branchesOf(u) {
+  if (!u) return [];
+  if (Array.isArray(u.branches) && u.branches.length) return u.branches;
+  return u.area ? [u.area] : [];
+}
+function sameBranch(admin, user) {
+  if (isSuper(admin)) return true;
+  const a = branchesOf(admin);
+  const b = branchesOf(user);
+  if (!a.length) return false;
+  return b.some((x) => a.includes(x));
+}
+
 /* --------------------- إشعارات الفرع (رسايل من المشرف) --------------------- */
 /* المشرف بيكتب كومنت/إشعار ويوجّهه: للكل، أو لمناديب فرع/منطقة، أو لمندوب، أو لصيدلية */
 
 function announcementFor(a, me) {
-  if (me.role === 'admin') return true;
+  if (isAdmin(me)) return true;
   if (a.target_type === 'all') return true;
   if (a.target_type === 'rep') return a.target_id === me.id;
   if (a.target_type === 'area') return (me.area || '') === (a.target_name || '');
@@ -537,6 +555,16 @@ function migrate() {
   db.suppliers = db.suppliers || [];
   db.codings = db.codings || [];
   db.announcements = db.announcements || [];
+  for (const u of db.users || []) {
+    if (u.active === undefined) u.active = true;
+    if (u.role === 'admin' && !u.legacyAdmin) {
+      // المشرف القديم بقى مدير عام عشان يقدر يعمل مدراء
+      u.role = 'super';
+      u.legacyAdmin = true;
+      if (!Array.isArray(u.branches) || !u.branches.length) u.branches = ['طنطا', 'المحلة', 'كفر الزيات'];
+    }
+    if (!Array.isArray(u.branches)) u.branches = u.area ? [u.area] : [];
+  }
   db.notifications = db.notifications || [];
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
@@ -846,7 +874,7 @@ function filterOrders(params, me) {
   const onlyId = params.get('order_id') || '';
   return (db.orders || [])
     .filter((o) => (onlyId ? o.id === onlyId : true))
-    .filter((o) => (me.role === 'admin' ? true : o.rep_id === me.id))
+    .filter((o) => (isAdmin(me) ? true : o.rep_id === me.id))
     .filter((o) => {
       const d = dateKey(new Date(o.created_at));
       if (from && d < from) return false;
@@ -1027,7 +1055,7 @@ function filterDeals(params, me) {
   const phId = params.get('pharmacy_id') || '';
   const result = params.get('result') || '';
   return (db.deals || [])
-    .filter((d) => (me.role === 'admin' ? true : d.rep_id === me.id))
+    .filter((d) => (isAdmin(me) ? true : d.rep_id === me.id))
     .filter((d) => {
       const day = dateKey(new Date(d.created_at));
       if (from && day < from) return false;
@@ -1310,11 +1338,12 @@ const server = http.createServer(async (req, res) => {
         (x) => x.username === String(b.username || '').trim() && x.password === String(b.password || '')
       );
       if (!u) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
+      if (u.active === false) return send(res, 403, { error: 'الحساب ده متوقف — كلم المدير' });
       const token = tokenFor(u.id);
       return send(res, 200, {
         token,
         expires_in: AUTH.TTL_DAYS * 86400,
-        user: { id: u.id, name: u.name, role: u.role, area: u.area || '' },
+        user: { id: u.id, name: u.name, role: u.role, area: u.area || '', branches: branchesOf(u), must_change_password: !!u.must_change_password },
       });
     }
 
@@ -1341,7 +1370,14 @@ const server = http.createServer(async (req, res) => {
     const me = userFromReq(req);
     if (!me) return send(res, 401, { error: 'محتاج تسجيل دخول' });
 
-    if (p === '/api/me') return send(res, 200, { user: { id: me.id, name: me.name, role: me.role } });
+    if (p === '/api/me') {
+      return send(res, 200, {
+        user: {
+          id: me.id, name: me.name, role: me.role, area: me.area || '',
+          branches: branchesOf(me), must_change_password: !!me.must_change_password,
+        },
+      });
+    }
 
     /* --------------------------- الشركات / الموردين --------------------------- */
     if (p === '/api/suppliers' && req.method === 'GET') {
@@ -1464,7 +1500,7 @@ const server = http.createServer(async (req, res) => {
       const today = dateKey();
       const list = db.visits
         .filter((v) => (q.get('all') === '1' ? true : dateKey(new Date(v.created_at)) === today))
-        .filter((v) => (me.role === 'admin' || v.rep_id === me.id))
+        .filter((v) => (isAdmin(me) || v.rep_id === me.id))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .map(publicVisit);
       return send(res, 200, { visits: list, date: today });
@@ -1518,7 +1554,7 @@ const server = http.createServer(async (req, res) => {
       const phId = q.get('pharmacy_id') || '';
       let list = (db.codings || []).filter((c) => c.status !== 'cancelled');
       if (phId) list = list.filter((c) => c.pharmacy_id === phId);
-      if (me.role !== 'admin') list = list.filter((c) => c.rep_id === me.id || c.by_company);
+      if (!isAdmin(me)) list = list.filter((c) => c.rep_id === me.id || c.by_company);
       return send(res, 200, {
         codings: list.map((c) => ({
           id: c.id, pharmacy_id: c.pharmacy_id, pharmacy_name: c.pharmacy_name,
@@ -1532,7 +1568,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
       if (!ph) return send(res, 400, { error: 'اختار الصيدلية الأول' });
-      const byCompany = me.role === 'admin' || b.by_company === true;
+      const byCompany = isAdmin(me) || b.by_company === true;
       const c = {
         id: id('cd'), pharmacy_id: ph.id, pharmacy_name: ph.name,
         rep_id: me.id, rep_name: me.name, by_company: byCompany,
@@ -1550,7 +1586,7 @@ const server = http.createServer(async (req, res) => {
     if (cdCancel && req.method === 'DELETE') {
       const c = (db.codings || []).find((x) => x.id === cdCancel[1]);
       if (!c) return send(res, 404, { error: 'التكويد مش موجود' });
-      if (me.role !== 'admin' && c.rep_id !== me.id) return send(res, 403, { error: 'التكويد ده مش بتاعك' });
+      if (!isAdmin(me) && c.rep_id !== me.id) return send(res, 403, { error: 'التكويد ده مش بتاعك' });
       c.status = 'cancelled';
       c.cancelled_at = now();
       saveDb();
@@ -1617,7 +1653,7 @@ const server = http.createServer(async (req, res) => {
 
     /* --------------------------------- الأدمن ------------------------------ */
     if (p === '/api/admin/summary' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const reps = db.users.filter((u) => u.role === 'rep').map((u) => {
         const s = shiftOf(u.id);
         const visitsToday = db.visits.filter(
@@ -1656,7 +1692,7 @@ const server = http.createServer(async (req, res) => {
 
     const am = /^\/api\/admin\/pharmacies\/([\w]+)\/(approve|reject)$/.exec(p);
     if (am && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const ph = db.pharmacies.find((x) => x.id === am[1]);
       if (!ph) return send(res, 404, { error: 'الصيدلية مش موجودة' });
       ph.status = am[2] === 'approve' ? 'approved' : 'rejected';
@@ -1681,7 +1717,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/all' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       return send(res, 200, { items: withSupplier(db.items || []), count: (db.items || []).length });
     }
 
@@ -1693,7 +1729,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/template.csv' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const csv = '\uFEFF' + [
         'كود,اسم الصنف,الوحدة,السعر',
         'AUG625,أوجمنتين 625 مجم,علبة 14 قرص,210',
@@ -1708,7 +1744,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/import' && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'استيراد الكتالوج للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'استيراد الكتالوج للمشرفين بس' });
       const b = await readBody(req, 20 * 1024 * 1024);
       let parsed;
       try {
@@ -1754,7 +1790,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items' && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'إضافة أصناف للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة أصناف للمشرفين بس' });
       const b = await readBody(req);
       const name = String(b.name || '').trim();
       if (!name) return send(res, 400, { error: 'اسم الصنف مطلوب' });
@@ -1774,7 +1810,7 @@ const server = http.createServer(async (req, res) => {
 
     const im = /^\/api\/items\/([\w]+)$/.exec(p);
     if (im && req.method === 'DELETE') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const i = (db.items || []).findIndex((x) => x.id === im[1]);
       if (i < 0) return send(res, 404, { error: 'الصنف مش موجود' });
       db.items.splice(i, 1);
@@ -1913,14 +1949,14 @@ const server = http.createServer(async (req, res) => {
     if (om && req.method === 'GET') {
       const o = db.orders.find((x) => x.id === om[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
-      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
       return send(res, 200, { order: publicOrder(o) });
     }
 
     if (om && req.method === 'PATCH') {
       const o = db.orders.find((x) => x.id === om[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
-      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
       if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
       const b = await readBody(req);
       if (b.items) {
@@ -1940,7 +1976,7 @@ const server = http.createServer(async (req, res) => {
     if (lineM && req.method === 'PATCH') {
       const o = db.orders.find((x) => x.id === lineM[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
-      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
       if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
       const b = await readBody(req);
       const idx = (o.items || []).findIndex((l) => l.id === b.line_id);
@@ -1969,8 +2005,8 @@ const server = http.createServer(async (req, res) => {
       const i = db.orders.findIndex((x) => x.id === om[1]);
       if (i < 0) return send(res, 404, { error: 'الطلب مش موجود' });
       const o = db.orders[i];
-      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
-      if (o.status === 'sent' && me.role !== 'admin') return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
+      if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (o.status === 'sent' && !isAdmin(me)) return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
       db.orders.splice(i, 1);
       saveDb();
       return send(res, 200, { ok: true });
@@ -1999,7 +2035,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ----------------------------- تصدير الطلبات ---------------------------- */
     if (p === '/api/export/orders.xlsx' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
       const list = filterOrders(q, me);
       const buf = buildOrdersXlsx(list, q);
       const name = `طلبات-المندوبين-${dateKey()}.xlsx`;
@@ -2013,7 +2049,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/export/orders.zip' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
       const list = filterOrders(q, me);
       if (!list.length) return send(res, 400, { error: 'مفيش طلبات في الفلتر ده' });
       const buf = buildOrdersZip(list, q);
@@ -2084,14 +2120,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/stale' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const days = Number(q.get('days')) || settings().stale_days || 7;
       const list = staleCustomers(days);
       return send(res, 200, { days, count: list.length, customers: list });
     }
 
     if (p === '/api/admin/workhours' && req.method === 'GET') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const date = q.get('date') || dateKey();
       return send(res, 200, workHoursFor(date));
     }
@@ -2117,7 +2153,7 @@ const server = http.createServer(async (req, res) => {
       const date = q.get('date') || dateKey();
       const data = loadTrack(date);
       const repId = q.get('rep_id') || '';
-      const points = data.points.filter((x) => (me.role === 'admin' ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
+      const points = data.points.filter((x) => (isAdmin(me) ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
       return send(res, 200, { date, points, stats: trackStats(points), interval_min: settings().track_interval_min });
     }
 
@@ -2130,7 +2166,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/settings' && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'الإعدادات للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الإعدادات للمشرفين بس' });
       const b = await readBody(req);
       const s2 = settings();
       if (b.track_interval_min != null) s2.track_interval_min = Math.max(1, Math.min(60, Math.round(Number(b.track_interval_min) || 2)));
@@ -2153,7 +2189,7 @@ const server = http.createServer(async (req, res) => {
             time: timeLabel(o.created_at),
             worked: mine.length > 0,
             worked_at: mine.length ? timeLabel(mine[mine.length - 1].created_at) : null,
-            actions: me.role === 'admin'
+            actions: isAdmin(me)
               ? actions.filter((a) => a.offer_id === o.id).map((a) => ({ rep_id: a.rep_id, rep_name: a.rep_name, kind: a.kind, time: timeLabel(a.created_at) }))
               : [],
           };
@@ -2162,7 +2198,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/offers' && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'إضافة العروض للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة العروض للمشرفين بس' });
       const b = await readBody(req);
       const title = String(b.title || '').trim();
       if (!title) return send(res, 400, { error: 'عنوان العرض مطلوب' });
@@ -2209,8 +2245,8 @@ const server = http.createServer(async (req, res) => {
       const o = db.offers.find((x) => x.id === ofCancel[1]);
       if (!o) return send(res, 404, { error: 'العرض مش موجود' });
       const before = (db.offer_actions || []).length;
-      const removed = (db.offer_actions || []).filter((a) => a.offer_id === o.id && (me.role === 'admin' || a.rep_id === me.id));
-      db.offer_actions = (db.offer_actions || []).filter((a) => !(a.offer_id === o.id && (me.role === 'admin' || a.rep_id === me.id)));
+      const removed = (db.offer_actions || []).filter((a) => a.offer_id === o.id && (isAdmin(me) || a.rep_id === me.id));
+      db.offer_actions = (db.offer_actions || []).filter((a) => !(a.offer_id === o.id && (isAdmin(me) || a.rep_id === me.id)));
       saveDb();
       return send(res, 200, { removed: before - (db.offer_actions || []).length, order_ids: removed.map((a) => a.ref_id).filter(Boolean) });
     }
@@ -2218,7 +2254,7 @@ const server = http.createServer(async (req, res) => {
     /* --------------------- حالة الأصناف من الفرع/المشرف --------------------- */
     const linesM = /^\/api\/orders\/([\w]+)\/lines$/.exec(p);
     if (linesM && req.method === 'PATCH') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'تحديث حالة الأصناف للفرع/المشرف بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'تحديث حالة الأصناف للفرع/المشرف بس' });
       const o = db.orders.find((x) => x.id === linesM[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
       if (o.status !== 'sent') return send(res, 400, { error: 'الطلب لسه ما اترسلش — الحالة بتتحدث بعد الإرسال' });
@@ -2271,7 +2307,7 @@ const server = http.createServer(async (req, res) => {
     /* ---------------------------- إشعارات المندوب ---------------------------- */
     if (p === '/api/notifications' && req.method === 'GET') {
       const list = (db.notifications || [])
-        .filter((n) => (me.role === 'admin' ? true : n.rep_id === me.id))
+        .filter((n) => (isAdmin(me) ? true : n.rep_id === me.id))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .slice(0, 40)
         .map((n) => ({
@@ -2303,9 +2339,102 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    /* ------------------------------ المستخدمين ------------------------------ */
+    if (p === '/api/users' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الشاشة دي للمدراء بس' });
+      let list = (db.users || []).filter((u) => u.role !== 'super' || isSuper(me));
+      if (!isSuper(me)) list = list.filter((u) => u.role === 'rep' && sameBranch(me, u));
+      return send(res, 200, {
+        users: list.map((u) => ({
+          id: u.id, name: u.name, username: u.username, role: u.role,
+          role_label: u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مدير' : 'مندوب',
+          area: u.area || '', branches: branchesOf(u), active: u.active !== false,
+          must_change_password: !!u.must_change_password,
+        })),
+        branches: [...new Set((db.users || []).flatMap((u) => branchesOf(u)))].sort(),
+        me: { id: me.id, role: me.role, branches: branchesOf(me) },
+      });
+    }
+
+    if (p === '/api/users' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تضيف مستخدم' });
+      const b = await readBody(req);
+      const role = ['rep', 'admin'].includes(b.role) ? b.role : 'rep';
+      if (role === 'admin' && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء' });
+      const name = String(b.name || '').trim();
+      const username = String(b.username || '').trim().toLowerCase();
+      const password = String(b.password || '').trim();
+      if (!name || !username || password.length < 4) return send(res, 400, { error: 'الاسم واسم المستخدم وكلمة مرور ٤ حروف على الأقل' });
+      if ((db.users || []).some((u) => u.username === username)) return send(res, 400, { error: 'اسم المستخدم مستخدم بالفعل' });
+      let branches = Array.isArray(b.branches) ? b.branches.filter(Boolean) : (b.area ? [b.area] : []);
+      if (!isSuper(me)) branches = branchesOf(me).filter((x) => branches.includes(x) || !branches.length);
+      if (!isSuper(me) && !branches.length) branches = branchesOf(me);
+      const u = {
+        id: id('u'), name, username, password, role,
+        area: branches[0] || '', branches, active: true,
+        must_change_password: !!b.must_change_password,
+        created_by: me.id, created_at: now(),
+      };
+      db.users.push(u);
+      saveDb();
+      return send(res, 200, { user: { id: u.id, name: u.name, username: u.username, role: u.role } });
+    }
+
+    const um = /^\/api\/users\/([\w]+)$/.exec(p);
+    if (um && req.method === 'PATCH') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تعدّل مستخدم' });
+      const u = (db.users || []).find((x) => x.id === um[1]);
+      if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      if (u.role === 'super' && !isSuper(me)) return send(res, 403, { error: 'مش من حقك تعدّل مدير عام' });
+      if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+      const b = await readBody(req);
+      if (b.name) u.name = String(b.name).trim();
+      if (Array.isArray(b.branches) && isSuper(me)) {
+        u.branches = b.branches.filter(Boolean);
+        u.area = u.branches[0] || '';
+      }
+      if (b.password) {
+        const pw = String(b.password).trim();
+        if (pw.length < 4) return send(res, 400, { error: 'كلمة المرور ٤ حروف على الأقل' });
+        u.password = pw;
+        u.must_change_password = b.must_change !== false;
+      }
+      if (b.active === true || b.active === false) u.active = b.active;
+      saveDb();
+      return send(res, 200, { user: { id: u.id, name: u.name, active: u.active !== false } });
+    }
+
+    if (um && req.method === 'DELETE') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تحذف مستخدم' });
+      const u = (db.users || []).find((x) => x.id === um[1]);
+      if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      if (u.id === me.id) return send(res, 400, { error: 'مش ممكن تعطّل حسابك انت' });
+      if (u.role === 'super') return send(res, 403, { error: 'المدير العام ميتعطّلش من هنا' });
+      if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+      // تعطيل مش حذف: زياراته وطلباته بتفضل باسمه
+      u.active = false;
+      u.disabled_at = now();
+      u.disabled_by = me.name;
+      saveDb();
+      return send(res, 200, { ok: true, disabled: true });
+    }
+
+    // تغيير كلمة المرور لنفسه (أول دخول)
+    if (p === '/api/me/password' && req.method === 'POST') {
+      const b = await readBody(req);
+      const pw = String(b.password || '').trim();
+      if (pw.length < 4) return send(res, 400, { error: 'كلمة المرور ٤ حروف على الأقل' });
+      const u = (db.users || []).find((x) => x.id === me.id);
+      if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      u.password = pw;
+      u.must_change_password = false;
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
     /* ------------------------- إشعارات الفرع (إنشاء) ------------------------- */
     if (p === '/api/announcements' && req.method === 'POST') {
-      if (me.role !== 'admin') return send(res, 403, { error: 'إرسال الإشعارات للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إرسال الإشعارات للمشرفين بس' });
       const b = await readBody(req);
       const text = String(b.text || '').trim();
       if (!text) return send(res, 400, { error: 'اكتب نص الإشعار' });
