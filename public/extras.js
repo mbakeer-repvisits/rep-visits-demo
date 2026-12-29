@@ -735,3 +735,55 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('focusout', (e) => {
   if (e.target && e.target.id === 'visit-pharmacy-name') setTimeout(hidePhSug, 150);
 });
+
+
+/* ============ تسجيل الخروج + زر الرجوع الكبير تحت ============ */
+(function setupChrome() {
+  const logoutBtn = document.getElementById('logout-btn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', () => {
+      if (confirm('تسجيل الخروج من الحساب؟')) {
+        try { logout(); } catch (e) { localStorage.removeItem('rv_token'); location.reload(); }
+      }
+    });
+  }
+
+  const adminLink = document.getElementById('admin-link-btn');
+  function syncAdminLink() {
+    if (!adminLink) return;
+    const role = (window.state && window.state.user && window.state.user.role) || '';
+    adminLink.classList.toggle('hidden', role !== 'admin');
+  }
+
+  const bigBack = document.getElementById('big-back');
+  function visibleCloseTarget() {
+    // آخر شاشة/مودال مفتوح
+    const openModals = [...document.querySelectorAll('.modal:not(.hidden)')];
+    if (openModals.length) {
+      const m = openModals[openModals.length - 1];
+      const btn = m.querySelector('[data-close]') || m.querySelector('.close');
+      if (btn) return btn;
+    }
+    const openPanels = [...document.querySelectorAll('.screen-panel:not(.hidden)')];
+    if (openPanels.length) {
+      const pnl = openPanels[openPanels.length - 1];
+      const btn = pnl.querySelector('[data-screen-close]') || pnl.querySelector('.close');
+      if (btn) return btn;
+    }
+    return null;
+  }
+  function syncBack() {
+    if (!bigBack) return;
+    const target = visibleCloseTarget();
+    bigBack.classList.toggle('hidden', !target);
+    document.body.classList.toggle('has-big-back', !!target);
+  }
+  if (bigBack) {
+    bigBack.addEventListener('click', () => {
+      const t = visibleCloseTarget();
+      if (t) t.click();
+    });
+  }
+  setInterval(() => { syncBack(); syncAdminLink(); }, 400);
+  syncBack();
+})();

@@ -53,9 +53,17 @@
       <span id="clock" class="small muted">—</span>
       <span id="track-note" class="tiny muted">—</span>
     </div>
-    <button id="shift-btn" class="btn shift off">
-      <span class="dot"></span><span id="shift-label">بدء الشيفت</span>
-    </button>
+    <div class="top-actions">
+      <a id="admin-link-btn" class="btn ghost hidden" href="/admin">لوحة المشرف</a>
+      <button id="shift-btn" class="btn shift off">
+        <span class="dot"></span><span id="shift-label">بدء الشيفت</span>
+      </button>
+      <button id="logout-btn" class="icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h10"/>
+        </svg>
+      </button>
+    </div>
   </header>
 
   <div class="map-wrap">
@@ -67,6 +75,11 @@
       </svg>
     </button>
   </div>
+
+  <button id="big-back" class="big-back hidden" type="button">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+    رجوع
+  </button>
 
   <main class="content">
     <div class="tile-grid">

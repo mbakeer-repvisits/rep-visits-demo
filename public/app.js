@@ -88,6 +88,11 @@ async function boot() {
 }
 
 async function enterApp() {
+  if (state.user && state.user.role === 'admin') {
+    // حساب المشرف ليه لوحة خاصة — منعملش له شاشة مندوب
+    window.location.href = '/admin';
+    return;
+  }
   $('#login-screen').classList.add('hidden');
   $('#app-screen').classList.remove('hidden');
   $('#rep-name').textContent = state.user.name;

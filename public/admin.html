@@ -49,7 +49,10 @@
       <h1>لوحة المشرف</h1>
       <div class="sub">آخر تحديث <span id="updated">—</span> · بتتحدث كل 10 ثواني</div>
     </div>
-    <a class="btn ghost small" href="/">تطبيق المندوب</a>
+    <div class="head-actions">
+      <a class="btn ghost small" href="/">تطبيق المندوب</a>
+      <button id="admin-logout" class="btn ghost small" type="button">تسجيل الخروج</button>
+    </div>
   </header>
 
   <nav class="admin-tabs" id="tabs">
@@ -645,6 +648,13 @@ $('#cat-file').addEventListener('change', async (e) => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
+</script>
+<script>
+document.getElementById('admin-logout').addEventListener('click', function () {
+  if (!confirm('تسجيل الخروج من لوحة المشرف؟')) return;
+  try { localStorage.removeItem('rv_admin_token'); } catch (e) {}
+  location.reload();
+});
 </script>
 </body>
 </html>

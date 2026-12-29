@@ -499,3 +499,22 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .pend-sub{font-size:11px;color:#92400e;margin:6px 2px 6px}
 .badge-wait{background:#fef3c7;color:#92400e;font-weight:800;font-size:9px;padding:1px 6px;border-radius:999px;margin-inline-start:6px}
 .ps-wait{background:#fef3c7;color:#92400e;font-weight:800;font-size:9px;padding:1px 6px;border-radius:999px;margin-inline-start:6px}
+
+
+/* ===== تسجيل الخروج + زر الرجوع الكبير ===== */
+.top-actions{display:flex;align-items:center;gap:8px}
+.icon-btn{
+  width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.35);
+  background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+}
+.icon-btn:active{transform:scale(.96)}
+.big-back{
+  position:fixed;inset-inline:14px;bottom:14px;z-index:60;
+  height:56px;border-radius:16px;border:none;
+  background:#0e7c66;color:#fff;font-size:17px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 10px 24px rgba(0,0,0,.22);cursor:pointer;
+}
+.big-back:active{transform:scale(.99)}
+body.has-big-back .content{padding-bottom:86px}
