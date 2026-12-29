@@ -51,8 +51,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: زيارات المندوبين v1.0.0 (APK)
+          tag_name: v1.0.1
+          name: زيارات المندوبين v1.0.1 (APK)
           body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.onrender.com)
           files: out/rep-visits.apk
           fail_on_unmatched_files: true

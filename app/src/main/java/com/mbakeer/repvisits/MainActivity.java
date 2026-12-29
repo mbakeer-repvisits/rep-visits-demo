@@ -8,7 +8,12 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
 import android.webkit.GeolocationPermissions;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -16,7 +21,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,11 +33,17 @@ public class MainActivity extends Activity {
     private static final String HOST = "rep-visits-demo.onrender.com";
     private static final String START_URL = "https://rep-visits-demo.onrender.com/?source=apk";
 
+    private static final long LOAD_TIMEOUT_MS = 40000L;
     private static final int REQ_WEB = 1001;
     private static final int REQ_START = 1002;
     private static final int REQ_FILE = 1003;
 
     private WebView web;
+    private LinearLayout loadingView;
+    private LinearLayout errorView;
+    private TextView errorDetail;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean pageReady = false;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback pendingGeo;
@@ -41,8 +54,20 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
-        web = new WebView(this);
-        setContentView(web);
+        setContentView(R.layout.main);
+        web = findViewById(R.id.web);
+        loadingView = findViewById(R.id.loading);
+        errorView = findViewById(R.id.error);
+        errorDetail = findViewById(R.id.error_detail);
+
+        Button retry = findViewById(R.id.retry);
+        retry.setOnClickListener(v -> loadApp());
+        Button openBrowser = findViewById(R.id.open_browser);
+        openBrowser.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL)));
+            } catch (Exception ignored) { }
+        });
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -56,6 +81,28 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " RepVisitsApp/1.0");
 
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                handler.removeCallbacksAndMessages(null);
+                if (errorView.getVisibility() == View.VISIBLE) return; // سيب شاشة الخطأ زي ما هي
+                pageReady = true;
+                showContent();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+                if (req != null && req.isForMainFrame()) {
+                    showError("اتأكد من النت وجرب تاني");
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                if (req != null && req.isForMainFrame() && res != null && res.getStatusCode() >= 400) {
+                    showError("السيرفر رد بخطأ " + res.getStatusCode() + " — جرب تاني بعد شوية");
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
@@ -120,8 +167,36 @@ public class MainActivity extends Activity {
             }
         });
 
-        web.loadUrl(START_URL);
+        loadApp();
         askStartupPermissions();
+    }
+
+    private void loadApp() {
+        pageReady = false;
+        errorView.setVisibility(View.GONE);
+        loadingView.setVisibility(View.VISIBLE);
+        handler.removeCallbacksAndMessages(null);
+        handler.postDelayed(() -> {
+            if (!pageReady) {
+                showError("خد وقت أكتر من ٤٠ ثانية — يمكن السيرفر صاحي دلوقتي من النوم، جرب تاني");
+            }
+        }, LOAD_TIMEOUT_MS);
+        web.loadUrl(START_URL);
+    }
+
+    private void showContent() {
+        loadingView.setVisibility(View.GONE);
+        errorView.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+    }
+
+    private void showError(String detail) {
+        if (pageReady) return;
+        handler.removeCallbacksAndMessages(null);
+        errorDetail.setText(detail);
+        loadingView.setVisibility(View.GONE);
+        web.setVisibility(View.GONE);
+        errorView.setVisibility(View.VISIBLE);
     }
 
     private void askStartupPermissions() {
