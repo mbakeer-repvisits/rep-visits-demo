@@ -120,16 +120,39 @@ let dealSearchTimer = null;
 $('#deal-item').addEventListener('input', () => {
   clearTimeout(dealSearchTimer);
   const term = $('#deal-item').value.trim();
-  if (term.length < 2) return;
+  const box = $('#deal-suggest');
+  if (term.length < 2) { box.classList.add('hidden'); return; }
   dealSearchTimer = setTimeout(async () => {
     try {
       const r = await api('/api/items?q=' + encodeURIComponent(term) + '&limit=8');
       extras.dealResults = r.items;
       $('#deal-items').innerHTML = r.items.map((it) => `<option value="${escapeHtml(it.name)}"></option>`).join('');
-      const exact = r.items.find((it) => it.name === term) || r.items[0];
-      if (exact && $('#deal-price').value === '') $('#deal-price').value = exact.price != null ? exact.price : '';
+      if (!r.items.length) {
+        box.innerHTML = '<li class="free-add"><div><b>مفيش صنف بالاسم ده</b><span class="small muted">هيتسجل زي ما كتبته</span></div></li>';
+        box.classList.remove('hidden');
+        return;
+      }
+      box.innerHTML = r.items.map((it) => `<li data-deal-pick="${it.id}">
+          <div><b>${escapeHtml(it.name)}</b><span class="small muted">${escapeHtml(it.code)} · ${escapeHtml(it.unit)}</span></div>
+        </li>`).join('');
+      box.classList.remove('hidden');
+      box.querySelectorAll('[data-deal-pick]').forEach((li) => li.addEventListener('click', () => {
+        const it = r.items.find((x) => x.id === li.dataset.dealPick);
+        if (!it) return;
+        $('#deal-item').value = it.name;
+        extras.dealResults = [it];
+        if ($('#deal-price').value === '' && it.price != null) $('#deal-price').value = it.price;
+        box.classList.add('hidden');
+      }));
+      const exact = r.items.find((it) => it.name === term);
+      if (exact && $('#deal-price').value === '' && exact.price != null) $('#deal-price').value = exact.price;
     } catch (e) { /* تجاهل */ }
   }, 250);
+});
+document.addEventListener('click', (e) => {
+  const box = document.querySelector('#deal-suggest');
+  if (!box) return;
+  if (!e.target.closest('#deal-item') && !e.target.closest('#deal-suggest')) box.classList.add('hidden');
 });
 
 $('#deal-add').addEventListener('click', () => {

@@ -469,3 +469,8 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .deal-cta-ico{font-size:18px}
 .deal-cta .pill{background:rgba(255,255,255,.22);color:#fff;margin-inline-start:auto}
 .warn-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+/* قايمة اقتراحات الأصناف في مودال الديل */
+.deal-form #deal-suggest{grid-column:1 / -1;margin:0;max-height:220px;overflow:auto}
+.deal-form #deal-suggest li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.deal-form #deal-suggest li div{display:flex;flex-direction:column;min-width:0}

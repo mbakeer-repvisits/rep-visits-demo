@@ -275,6 +275,58 @@ function seed() {
   return db;
 }
 
+/** يزامن كتالوج الأصناف مع ملف seed/catalog.xlsx (بيضيف الناقص ويشيل الأصناف التجريبية القديمة) */
+function syncCatalogWithFile() {
+  const candidates = ['catalog.xlsx', 'catalog.csv'];
+  const name = candidates.find((f) => fs.existsSync(path.join(ROOT, 'seed', f)));
+  if (!name) return;
+  let parsed;
+  try {
+    parsed = parseCatalogFile(fs.readFileSync(path.join(ROOT, 'seed', name)), name);
+  } catch (e) {
+    console.error('مش قادر أزامن الكتالوج:', e.message);
+    return;
+  }
+  if (!parsed.items.length) return;
+  db.items = db.items || [];
+  const byCode = new Map();
+  for (const it of db.items) byCode.set(String(it.code || '').trim(), it);
+  let added = 0;
+  let updated = 0;
+  for (const it of parsed.items) {
+    const key = String(it.code || '').trim();
+    const ex = key ? byCode.get(key) : db.items.find((x) => x.name === it.name);
+    if (ex) {
+      if (ex.name !== it.name || (it.unit && ex.unit !== it.unit)) {
+        ex.name = it.name;
+        ex.unit = it.unit || ex.unit;
+        updated++;
+      }
+      ex.active = true;
+      if (ex.price == null && it.price != null) ex.price = it.price;
+    } else {
+      const rec = {
+        id: id('it'), code: it.code, name: it.name, unit: it.unit,
+        price: it.price != null ? it.price : null,
+        price_retail: it.price_retail != null ? it.price_retail : null,
+        price_multi: !!it.price_multi,
+        active: true, created_at: now(), source: 'catalog',
+      };
+      db.items.push(rec);
+      byCode.set(key, rec);
+      added++;
+    }
+  }
+  // شيل الأصناف التجريبية اللي مش موجودة في الكتالوج الحقيقي
+  const codes = new Set(parsed.items.map((i) => String(i.code || '').trim()));
+  const before = db.items.length;
+  db.items = db.items.filter((i) => !(i.source === 'seed' && !codes.has(String(i.code || '').trim())));
+  const removed = before - db.items.length;
+  if (added || updated || removed) {
+    console.log(`مزامنة الكتالوج: +${added} جديد، ~${updated} متحدّث، -${removed} قديم. الإجمالي ${db.items.length}`);
+  }
+}
+
 /** إضافة الحقول الجديدة لقاعدة بيانات قديمة */
 function migrate() {
   for (const p of db.pharmacies || []) {
@@ -288,6 +340,7 @@ function migrate() {
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  syncCatalogWithFile();
   saveDb();
 
   // مسار تجريبي لليوم عشان صفحة «مسار اليوم» تبان فيها بيانات
@@ -420,6 +473,19 @@ function publicVisit(v) {
 /* --------------------------- الكتالوج والطلبات --------------------------- */
 const STATUS_LABEL = { draft: 'مسودة', review: 'مراجعة', sent: 'مرسل' };
 const STATUS_ORDER = { draft: 0, review: 1, sent: 2 };
+
+/** تطبيع عربي للبحث: أ/إ/آ → ا، ى → ي، ة → ه، وأرقام عربية → لاتينية */
+function normalizeAr(str) {
+  return String(str == null ? '' : str)
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
 
 function money(n) {
   return n == null ? null : Math.round(Number(n) * 100) / 100;
@@ -1127,12 +1193,14 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------------------- الكتالوج ------------------------------ */
     if (p === '/api/items' && req.method === 'GET') {
-      const term = String(q.get('q') || '').trim().toLowerCase();
+      const raw = String(q.get('q') || '').trim();
+      const term = normalizeAr(raw);
+      const plain = raw.toLowerCase();
       const limit = Math.min(Number(q.get('limit')) || 20, 500);
       let list = (db.items || []).filter((x) => x.active !== false);
       if (term) {
         list = list.filter(
-          (x) => String(x.name || '').toLowerCase().includes(term) || String(x.code || '').toLowerCase().includes(term)
+          (x) => normalizeAr(x.name).includes(term) || normalizeAr(x.code).includes(term) || String(x.name || '').toLowerCase().includes(plain)
         );
       }
       return send(res, 200, { items: list.slice(0, limit), total: (db.items || []).length });
