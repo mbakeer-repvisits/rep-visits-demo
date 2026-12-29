@@ -150,7 +150,7 @@ $('#pw-save').addEventListener('click', async () => {
 });
 
 async function enterApp() {
-  if (state.user && state.user.role === 'admin') {
+  if (state.user && (state.user.role === 'admin' || state.user.role === 'super')) {
     // حساب المشرف ليه لوحة خاصة — منعملش له شاشة مندوب
     window.location.href = '/admin';
     return;

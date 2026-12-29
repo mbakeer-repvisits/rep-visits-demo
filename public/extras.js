@@ -936,7 +936,7 @@ document.addEventListener('focusout', (e) => {
   function syncAdminLink() {
     if (!adminLink) return;
     const role = (window.state && window.state.user && window.state.user.role) || '';
-    adminLink.classList.toggle('hidden', role !== 'admin');
+    adminLink.classList.toggle('hidden', !['admin', 'super'].includes(role));
   }
 
   const bigBack = document.getElementById('big-back');

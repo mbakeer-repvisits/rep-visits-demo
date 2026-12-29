@@ -421,7 +421,7 @@ function showDash() { $('#login-screen').classList.add('hidden'); $('#dash').cla
 $('#login-btn').addEventListener('click', async () => {
   try {
     const r = await api('/api/login', { method: 'POST', body: { username: $('#username').value, password: $('#password').value } });
-    if (r.user.role !== 'admin') throw new Error('الحساب ده مش مشرف');
+    if (!['admin', 'super'].includes(r.user.role)) throw new Error('الحساب ده مش مشرف');
     token = r.token; localStorage.setItem('rv_admin_token', token);
     showDash(); await init(); timer = setInterval(refresh, 10000);
   } catch (e) { toast(e.message); }
@@ -704,7 +704,7 @@ $('#cat-file').addEventListener('change', async (e) => {
 
 (async function boot() {
   if (!token) return;
-  try { const r = await api('/api/me'); if (r.user.role !== 'admin') return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
+  try { const r = await api('/api/me'); if (!['admin', 'super'].includes(r.user.role)) return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
   catch (e) { showLogin(); }
 })();
 </script>
