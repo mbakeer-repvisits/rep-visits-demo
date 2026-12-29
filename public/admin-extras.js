@@ -598,3 +598,17 @@ async function loadAliases() {
     }));
   } catch (e) { /* تجاهل */ }
 }
+
+/* تبويب الشركات للمالك بس — بيتشال من أول ما الصفحة تفتح */
+(async function hideOwnerOnlyTab() {
+  try {
+    const me = await api('/api/me');
+    const role = me && me.user && me.user.role;
+    if (role && role !== 'super') {
+      const btn = document.querySelector('[data-tab="companies"]');
+      if (btn) btn.style.display = 'none';
+      const pane = document.getElementById('tab-companies');
+      if (pane) pane.classList.add('hidden');
+    }
+  } catch (e) { /* لو الجلسة مش جاهزة، الفحص هيحصل تاني مع المستخدمين */ }
+})();
