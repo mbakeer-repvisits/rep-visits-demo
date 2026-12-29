@@ -164,8 +164,8 @@ async function enterApp() {
 
   await ensurePosition(true);
   await Promise.all([loadPharmacies(), loadVisits(), typeof loadOrders === 'function' ? loadOrders() : Promise.resolve()]);
-  await loadShiftState();
   await loadMonthStats();
+  try { await loadShiftState(); } catch (e) { /* الشيفت مش هيوقف الشاشة */ }
   if (state.shift && state.shift.active && state.watchId == null) startTracking();
 }
 
@@ -391,6 +391,7 @@ async function loadMonthStats() {
 }
 
 async function loadShiftState() {
+  if (!state.pos || state.pos.lat == null) { paintShift(); return; }
   const r = await api('/api/ping', { method: 'POST', body: { lat: state.pos.lat, lng: state.pos.lng, accuracy: state.accuracy } });
   state.shift = r.shift;
   paintShift();
