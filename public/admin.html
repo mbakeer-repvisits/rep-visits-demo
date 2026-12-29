@@ -64,6 +64,7 @@
     <button data-tab="track">مسار اليوم</button>
     <button data-tab="offers">العروض</button>
     <button data-tab="catalog">الكتالوج</button>
+    <button data-tab="companies" id="tab-btn-companies">الشركات</button>
     <button data-tab="users">المستخدمين</button>
     <button data-tab="announce">إشعارات الفرع</button>
     <button data-tab="settings">الإعدادات</button>
@@ -252,6 +253,18 @@
         <p class="section-title">العروض ومين اشتغل عليها</p>
         <table class="admin-table" id="offers-table">
           <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================ الشركات ============================ -->
+    <div id="tab-companies" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">الشركات — عدد المندوبين والإجماليات</p>
+        <p class="small muted" id="co-basis" style="margin:0 2px 10px">—</p>
+        <table class="admin-table" id="companies-table">
+          <thead><tr><th>الشركة</th><th>أصناف</th><th>مندوبين</th><th>طلبات</th><th>الإجمالي</th><th>مطالبة</th></tr></thead>
           <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
         </table>
       </div>

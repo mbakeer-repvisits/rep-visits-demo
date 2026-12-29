@@ -406,7 +406,7 @@ function withSupplier(items) {
 /* super = مدير عام (كل الفروع، بيعمل مدراء) · admin = مدير (مندوبين فرعه بس) · rep = مندوب */
 
 function isAdmin(u) { return !!u && (u.role === 'admin' || u.role === 'super'); }
-function isSuper(u) { return !!u && u.role === 'super'; }
+function isSuper(u) { return !!u && (u.role === 'super' || u.role === 'owner'); }
 function branchesOf(u) {
   if (!u) return [];
   if (Array.isArray(u.branches) && u.branches.length) return u.branches;
@@ -2342,6 +2342,43 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         notifications: merged,
         unseen: merged.filter((n) => !n.seen).length,
+      });
+    }
+
+    /* -------------------- الشركات: عدد المندوبين والإجماليات -------------------- */
+    if (p === '/api/companies/summary' && req.method === 'GET') {
+      if (!isSuper(me)) return send(res, 403, { error: 'الشاشة دي للمالك بس' });
+      const itemCompany = new Map();
+      for (const it of db.items || []) if (it.supplier_id) itemCompany.set(it.id, it.supplier_id);
+      const rows = (db.suppliers || []).map((sup) => {
+        const reps = new Set();
+        const orders = new Set();
+        let amount = 0;
+        let lines = 0;
+        for (const o of db.orders || []) {
+          for (const l of o.items || []) {
+            if (itemCompany.get(l.item_id) !== sup.id) continue;
+            reps.add(o.rep_id);
+            orders.add(o.id);
+            amount += Number(l.line_total != null ? l.line_total : (l.price || 0) * (l.qty || 0)) || 0;
+            lines++;
+          }
+        }
+        return {
+          id: sup.id, name: sup.name,
+          reps_count: reps.size, orders_count: orders.size, lines,
+          items_count: (db.items || []).filter((i) => i.supplier_id === sup.id && i.active !== false).length,
+          total_amount: Math.round(amount * 100) / 100,
+        };
+      }).sort((a, b) => b.total_amount - a.total_amount || a.name.localeCompare(b.name, 'ar'));
+      return send(res, 200, {
+        companies: rows,
+        totals: {
+          companies: rows.length,
+          amount: Math.round(rows.reduce((s2, r) => s2 + r.total_amount, 0) * 100) / 100,
+          reps: new Set((db.users || []).filter((u) => u.role === 'rep').map((u) => u.id)).size,
+        },
+        basis: 'إجمالي الطلبات (مجموع قيمة سطور أصناف الشركة في كل الطلبات)',
       });
     }
 

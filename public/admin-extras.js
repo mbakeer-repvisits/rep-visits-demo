@@ -190,6 +190,31 @@ $('#s-save').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 
+/* ------------------------------ الشركات ------------------------------ */
+async function loadCompanies() {
+  try {
+    const r = await api('/api/companies/summary');
+    $('#co-basis').textContent = 'أساس الحساب: ' + (r.basis || '') +
+      ' · إجمالي كل الشركات: ' + (r.totals && r.totals.amount ? money(r.totals.amount) : '—');
+    const tb = $('#companies-table tbody');
+    const list = r.companies || [];
+    tb.innerHTML = list.length ? list.map((c) => `<tr>
+        <td><b>${esc(c.name)}</b></td>
+        <td class="mono">${c.items_count}</td>
+        <td class="mono">${c.reps_count}</td>
+        <td class="mono">${c.orders_count}</td>
+        <td class="mono">${money(c.total_amount)}</td>
+        <td><button class="btn primary small" data-claim="${c.id}">مطالبة</button></td>
+      </tr>`).join('') : '<tr><td colspan="6" class="empty">مفيش شركات</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-claim]');
+  if (!b) return;
+  window.open('/claim?company=' + encodeURIComponent(b.dataset.claim), '_blank');
+});
+
 /* ------------------------------ المستخدمين ------------------------------ */
 let usersMe = null;
 
@@ -344,6 +369,7 @@ document.querySelectorAll('#tabs button').forEach((b) => {
     if (tab === 'settings') loadSettings();
     if (tab === 'announce') loadAnnouncements();
     if (tab === 'users') loadUsers();
+    if (tab === 'companies') loadCompanies();
   });
 });
 
