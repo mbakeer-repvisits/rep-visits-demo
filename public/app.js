@@ -25,17 +25,42 @@ const state = {
 };
 
 /* ------------------------------- API ------------------------------- */
-async function api(path, opts = {}) {
+async function doFetch(path, opts, token) {
   const res = await fetch(path, {
     method: opts.method || 'GET',
     headers: {
       'Content-Type': 'application/json',
-      ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}),
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { logout(); throw new Error(data.error || 'محتاج تسجيل دخول'); }
+  return { res, data };
+}
+
+/** يجدّد التوكن من غير ما يطلب من المستخدم يعمل دخول تاني */
+async function refreshToken() {
+  if (!state.token) return false;
+  try {
+    const { res, data } = await doFetch('/api/refresh', { method: 'POST' }, state.token);
+    if (!res.ok || !data || !data.token) return false;
+    state.token = data.token;
+    localStorage.setItem('rv_token', data.token);
+    localStorage.setItem('rv_token_at', String(Date.now()));
+    if (data.user) state.user = data.user;
+    return true;
+  } catch (e) { return false; }
+}
+
+async function api(path, opts = {}) {
+  let { res, data } = await doFetch(path, opts, state.token);
+  // 401؟ نجدد التوكن ونكمّل نفس الطلب مرة واحدة بدل ما نطرده
+  if (res.status === 401 && state.token && !opts._retried) {
+    if (await refreshToken()) {
+      ({ res, data } = await doFetch(path, opts, state.token));
+    }
+  }
+  if (res.status === 401) { sessionLost(); throw new Error('انتهت الجلسة — شغلك محفوظ، سجل دخول تاني'); }
   if (!res.ok) throw new Error(data.error || 'حصل خطأ');
   return data;
 }
@@ -59,6 +84,7 @@ $('#login-btn').addEventListener('click', async () => {
     });
     state.token = r.token;
     localStorage.setItem('rv_token', r.token);
+    localStorage.setItem('rv_token_at', String(Date.now()));
     state.user = r.user;
     await enterApp();
   } catch (e) {
@@ -74,8 +100,19 @@ function logout() {
   state.token = null;
   localStorage.removeItem('rv_token');
   stopTracking();
+  // اقفل أي مودال/شاشة داخلية مفتوحة عشان شاشة الدخول تبان
+  document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden'));
+  document.querySelectorAll('.screen-panel').forEach((p) => p.classList.add('hidden'));
+  document.body.classList.remove('has-big-back');
   $('#app-screen').classList.add('hidden');
   $('#login-screen').classList.remove('hidden');
+}
+
+/** الجلسة ضاعت فعلاً: نحفظ شغل الطلب المفتوح الأول، وبعدين نرجّعه لشاشة الدخول */
+function sessionLost() {
+  try { if (typeof saveLocalDraft === 'function') saveLocalDraft(); } catch (e) { /* تجاهل */ }
+  logout();
+  toast('انتهت الجلسة — الطلب اللي بتحضّره محفوظ، سجل دخول تاني', 5000);
 }
 
 async function boot() {
@@ -83,6 +120,8 @@ async function boot() {
   try {
     const r = await api('/api/me');
     state.user = r.user;
+    // جدّد التوكن مع كل فتح للتطبيق: الجلسة تفضل شغالة من غير ما يطلب دخول
+    refreshToken();
     await enterApp();
   } catch (e) { /* رجّعنا لشاشة الدخول */ }
 }

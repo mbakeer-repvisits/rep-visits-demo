@@ -519,9 +519,11 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
   box-shadow:0 10px 24px rgba(0,0,0,.22);cursor:pointer;
 }
 .big-back:active{transform:scale(.99)}
-body.has-big-back .content{padding-bottom:86px}
-body.has-big-back .sheet{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
-body.has-big-back .screen-panel .panel-body{padding-bottom:86px}
+body.has-big-back .content{padding-bottom:110px}
+/* المودالات: مساحة كافية تحت عشان آخر زرار (حفظ/مراجعة) يبقى فوق شريط الرجوع بمسافة واضحة */
+body.has-big-back .sheet{padding-bottom:calc(124px + env(safe-area-inset-bottom))}
+body.has-big-back .sheet > *:last-child{margin-bottom:8px}
+body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
 
 /* --- اختيار التركيز: بيظهر بس لما الصنف يتحدد والتركيز مش مكتوب --- */
 .tag-size{background:#fff4d6;color:#8a5a00;border:1px solid #f0d089;border-radius:8px;font-size:11px;padding:1px 6px;margin-inline-start:6px;white-space:nowrap}

@@ -11,6 +11,7 @@ const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
 const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey } = require('./lib/parser');
 const STORE = require('./lib/store');
+const AUTH = require('./lib/auth');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -504,11 +505,36 @@ async function initStore() {
 // migrate() بتتنادى بعد تعريف الإعدادات
 
 /* --------------------------------- الجلسات -------------------------------- */
-const sessions = new Map(); // token -> userId
+/* التوكن بقى موقّع (HMAC) ومش محتاج أي حالة في الذاكرة، فمش بيضيع
+   لما السيرفر يعيد التشغيل أو ينوم. مفتاح التوقيع ثابت ومحفوظ في القاعدة. */
+const sessions = new Map(); // توكنات قديمة (توافق للخلف لحد ما تخلص)
+
+function authSecret() {
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  let s = db.settings.auth_secret;
+  if (!s) {
+    s = crypto.randomBytes(32).toString('hex');
+    db.settings.auth_secret = s;
+    saveDb();
+    console.log('[auth] اتولّد مفتاح توقيع جديد للجلسات واتحفظ في القاعدة');
+  }
+  return s;
+}
+
+function tokenFor(userId) {
+  return AUTH.sign(authSecret(), userId);
+}
+
 function userFromReq(req) {
   const h = req.headers['authorization'] || '';
-  const token = h.replace(/^Bearer\s+/i, '');
-  const uid = sessions.get(token);
+  const token = h.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return null;
+  let uid = sessions.get(token) || null;
+  if (!uid) {
+    const payload = AUTH.verify(authSecret(), token);
+    uid = payload ? payload.u : null;
+  }
   return uid ? db.users.find((u) => u.id === uid) : null;
 }
 
@@ -1142,9 +1168,12 @@ const server = http.createServer(async (req, res) => {
         (x) => x.username === String(b.username || '').trim() && x.password === String(b.password || '')
       );
       if (!u) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
-      const token = crypto.randomBytes(24).toString('hex');
-      sessions.set(token, u.id);
-      return send(res, 200, { token, user: { id: u.id, name: u.name, role: u.role, area: u.area || '' } });
+      const token = tokenFor(u.id);
+      return send(res, 200, {
+        token,
+        expires_in: AUTH.TTL_DAYS * 86400,
+        user: { id: u.id, name: u.name, role: u.role, area: u.area || '' },
+      });
     }
 
     // فحص حالة التخزين — مفتوح من غير تسجيل دخول (للمراقبة)
@@ -1153,6 +1182,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, ok ? 200 : 503, {
         storage: STORE.MODE, status: dbStatus,
         counts: { users: (db.users || []).length, items: (db.items || []).length, orders: (db.orders || []).length },
+      });
+    }
+
+    /* تجديد الجلسة: بياخد توكن سليم (حتى لو قرب يخلص) ويرجّع واحد جديد */
+    if (p === '/api/refresh' && req.method === 'POST') {
+      const who = userFromReq(req);
+      if (!who) return send(res, 401, { error: 'الجلسة انتهت' });
+      return send(res, 200, {
+        token: tokenFor(who.id),
+        expires_in: AUTH.TTL_DAYS * 86400,
+        user: { id: who.id, name: who.name, role: who.role, area: who.area || '' },
       });
     }
 
