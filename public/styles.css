@@ -489,7 +489,7 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .oi-sug .sug-chip{width:100%;text-align:right}
 /* أوتوكومبليت الصيدليات في شاشة الزيارة */
 .field{position:relative}
-.ph-sug{position:absolute;z-index:60;top:100%;right:0;left:0;margin-top:4px;background:#fff;border:1px solid #e2e8e6;
+.ph-sug{position:absolute;z-index:1200;top:100%;right:0;left:0;margin-top:4px;background:#fff;border:1px solid #e2e8e6;
   border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.14);max-height:250px;overflow:auto;padding:4px}
 .ph-sug button{display:block;width:100%;text-align:right;border:0;background:transparent;padding:9px 10px;border-radius:10px;cursor:pointer}
 .ph-sug button:hover,.ph-sug button.on{background:#eefbf8}
