@@ -68,6 +68,8 @@ const NO_ORDER_REASONS = [
   { code: 'other', label: 'سبب تاني' },
 ];
 const reasonLabel = (code) => (NO_ORDER_REASONS.find((r) => r.code === code) || {}).label || '';
+// الأسباب المتاحة للمندوب دلوقتي (منافس اتشال من الاختيارات، ولسه بيتقرأ للزيارات القديمة)
+const VISIT_REASON_CODES = NO_ORDER_REASONS.filter((r) => r.code !== 'competitor').map((r) => r.code);
 
 // نوع العميل — بيتسجل أول مرة وقت التسجيل وبيتستخدم بعد كده
 const CLIENT_TYPES = [
@@ -1691,7 +1693,7 @@ const server = http.createServer(async (req, res) => {
       }
       // سبب عدم الطلب (اختياري، لكن لو اتبعت لازم يكون من القايمة)
       const reasonCode = String(b.no_order_reason || '').trim();
-      if (reasonCode && !NO_ORDER_REASONS.some((r) => r.code === reasonCode)) {
+      if (reasonCode && !VISIT_REASON_CODES.includes(reasonCode)) {
         return send(res, 400, { error: 'سبب عدم الطلب مش معروف' });
       }
       const v = addVisit(me.id, {
@@ -2660,7 +2662,10 @@ const server = http.createServer(async (req, res) => {
       const reasons = NO_ORDER_REASONS.map((r) => {
         const c = noOrder.filter((v) => v.no_order_reason === r.code).length;
         return { code: r.code, label: r.label, count: c, pct: total ? Math.round((c / total) * 100) : 0 };
-      }).sort((a, b) => b.count - a.count);
+      })
+        // «منافس» اتشال من اختيارات المندوب — بيظهر بس لو فيه زيارات قديمة متسجلة بيه
+        .filter((r) => r.code !== 'competitor' || r.count > 0)
+        .sort((a, b) => b.count - a.count);
       const unlabeled = noOrder.filter((v) => !v.no_order_reason).length;
       const groupBy = (keyFn) => {
         const map = new Map();

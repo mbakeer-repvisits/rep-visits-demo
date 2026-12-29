@@ -633,7 +633,7 @@ function openDealModal() {
   if (typeof initDealSpeech === 'function') initDealSpeech();
 }
 
-$('#deal-open').addEventListener('click', openDealModal);
+if ($('#deal-open')) $('#deal-open').addEventListener('click', openDealModal);
 $('#deal-done').addEventListener('click', () => $('#deal-modal').classList.add('hidden'));
 
 function updateDealCount() {
