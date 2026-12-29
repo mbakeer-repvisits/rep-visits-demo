@@ -331,6 +331,33 @@
       <span id="add-coords" class="tiny muted">—</span>
     </div>
 
+    <label class="field">نوع العميل
+      <select id="add-type">
+        <option value="pharmacy">صيدلية</option>
+        <option value="hospital">مستشفى</option>
+        <option value="clinic">عيادة</option>
+        <option value="distributor">موزع</option>
+      </select>
+    </label>
+
+    <label class="field">تصنيف العميل
+      <select id="add-class">
+        <option value="A">A — زيارات كتير في الشهر</option>
+        <option value="B">B — زيارات متوسطة</option>
+        <option value="C" selected>C — زيارات قليلة</option>
+      </select>
+      <span class="tiny muted">التصنيف بيحدد عدد الزيارات المطلوبة في الشهر.</span>
+    </label>
+
+    <label class="field">اسم المسئول
+      <input id="add-contact" placeholder="مثال: د. محمد السيد" autocomplete="off">
+    </label>
+
+    <label class="field">تليفون المسئول
+      <input id="add-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off">
+      <span class="tiny muted">بيتسجلوا مرة واحدة وقت التسجيل، وبيتستخدموا بعد كده في مراسلة العملاء.</span>
+    </label>
+
     <div class="photo-row">
       <input id="add-photo" type="file" accept="image/*" capture="environment" hidden>
       <button id="add-photo-btn" class="photo-btn">

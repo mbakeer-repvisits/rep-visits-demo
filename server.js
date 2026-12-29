@@ -69,6 +69,16 @@ const NO_ORDER_REASONS = [
 ];
 const reasonLabel = (code) => (NO_ORDER_REASONS.find((r) => r.code === code) || {}).label || '';
 
+// نوع العميل — بيتسجل أول مرة وقت التسجيل وبيتستخدم بعد كده
+const CLIENT_TYPES = [
+  { code: 'pharmacy', label: 'صيدلية' },
+  { code: 'hospital', label: 'مستشفى' },
+  { code: 'clinic', label: 'عيادة' },
+  { code: 'distributor', label: 'موزع' },
+];
+const clientTypeLabel = (code) => (CLIENT_TYPES.find((t) => t.code === code) || CLIENT_TYPES[0]).label;
+const normPhone = (v) => String(v || '').replace(/[^0-9+]/g, '').replace(/^\+/, '');
+
 fs.mkdirSync(PHOTO_DIR, { recursive: true });
 
 /* ------------------------------ أدوات مساعدة ------------------------------ */
@@ -1601,8 +1611,14 @@ const server = http.createServer(async (req, res) => {
       const lng = parseFloat(b.lng);
       if (!name) return send(res, 400, { error: 'اسم الصيدلية مطلوب' });
       if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'حدد مكان الصيدلية على الخريطة' });
+      const typeCode = CLIENT_TYPES.some((t) => t.code === b.type) ? b.type : 'pharmacy';
+      const cls = ['A', 'B', 'C'].includes(String(b.class || '').toUpperCase()) ? String(b.class).toUpperCase() : 'C';
+      const phone = normPhone(b.phone);
+      if (phone && (phone.length < 8 || phone.length > 15)) return send(res, 400, { error: 'رقم التليفون مش صح' });
       const ph = {
         id: id('ph'), name, lat, lng, address: String(b.address || '').trim(),
+        type: typeCode, class: cls,
+        contact_name: String(b.contact_name || '').trim(), phone,
         status: 'pending', photo: savePhoto(b.photo, 'ph'),
         created_by: me.id, created_at: now(),
       };
@@ -1638,6 +1654,9 @@ const server = http.createServer(async (req, res) => {
           ph = {
             id: id('ph'), name: newName, lat, lng,
             address: String(b.address || '').trim(), area: areaAt({ lat, lng }),
+            type: CLIENT_TYPES.some((t) => t.code === b.type) ? b.type : 'pharmacy',
+            class: ['A', 'B', 'C'].includes(String(b.class || '').toUpperCase()) ? String(b.class).toUpperCase() : 'C',
+            contact_name: String(b.contact_name || '').trim(), phone: normPhone(b.phone),
             status: 'pending', photo: savePhoto(b.photo, 'ph'),
             created_by: me.id, created_at: now(),
           };
@@ -2513,6 +2532,108 @@ const server = http.createServer(async (req, res) => {
       ph.class_updated_by = me.name;
       saveDb();
       return send(res, 200, { ok: true, pharmacy: { id: ph.id, name: ph.name, class: cls }, status: classStatus(ph) });
+    }
+
+    /* ------------------- قاعدة عملاء الشركة (نوع + تصنيف + مسئول + تليفون) ------------------- */
+    const customersList = (query) => {
+      const typeF = String(query.get('type') || '').trim();
+      const classF = String(query.get('class') || '').trim().toUpperCase();
+      const branchF = String(query.get('branch') || '').trim();
+      const statusF = String(query.get('status') || '').trim();
+      const search = String(query.get('q') || '').trim();
+      return db.pharmacies
+        .map((ph) => {
+          const codings = (db.codings || [])
+            .filter((c) => c.pharmacy_id === ph.id && c.status !== 'cancelled')
+            .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+          const firstCoding = codings[0] || null;
+          const ownerId = firstCoding && firstCoding.rep_id ? firstCoding.rep_id : ph.created_by;
+          const owner = (db.users || []).find((u) => u.id === ownerId) || null;
+          const coderBranch = owner ? (branchesOf(owner)[0] || ph.area || '—')
+            : (firstCoding && firstCoding.by_company ? 'الشركة' : (ph.area || '—'));
+          const cs = classStatus(ph);
+          return {
+            id: ph.id, name: ph.name, area: ph.area || 'غير محددة', address: ph.address || '',
+            type: ph.type || 'pharmacy', type_label: clientTypeLabel(ph.type),
+            contact_name: ph.contact_name || '', phone: ph.phone || '',
+            coded_by_branch: coderBranch,
+            status: ph.status, registered_at: ph.created_at || null,
+            ...cs,
+          };
+        })
+        .filter((x) => !typeF || x.type === typeF)
+        .filter((x) => !classF || x.class === classF)
+        .filter((x) => !branchF || x.coded_by_branch === branchF)
+        .filter((x) => !statusF || x.status === statusF)
+        .filter((x) => !search || normalizeAr(x.name).includes(normalizeAr(search))
+          || normalizeAr(x.contact_name).includes(normalizeAr(search)) || (x.phone || '').includes(search))
+        .filter((x) => isSuper(me) || branchesOf(me).length === 0
+          || branchesOf(me).includes(x.coded_by_branch) || branchesOf(me).includes(x.area))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    };
+
+    if (p === '/api/admin/customers' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const list = customersList(q);
+      const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
+      return send(res, 200, {
+        count: list.length, customers: list, branches, types: CLIENT_TYPES,
+        summary: {
+          total: list.length,
+          with_phone: list.filter((x) => x.phone).length,
+          by_type: CLIENT_TYPES.map((t) => ({ code: t.code, label: t.label, count: list.filter((x) => x.type === t.code).length })),
+        },
+      });
+    }
+
+    if (p === '/api/admin/customers/info' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل بيانات العميل للمشرفين بس' });
+      const b = await readBody(req);
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
+      if (b.type != null) {
+        if (!CLIENT_TYPES.some((t) => t.code === b.type)) return send(res, 400, { error: 'نوع العميل مش معروف' });
+        ph.type = b.type;
+      }
+      if (b.class != null) {
+        const cls = String(b.class).toUpperCase();
+        if (!['A', 'B', 'C'].includes(cls)) return send(res, 400, { error: 'التصنيف لازم A أو B أو C' });
+        ph.class = cls; ph.class_updated_at = now(); ph.class_updated_by = me.name;
+      }
+      if (b.contact_name != null) ph.contact_name = String(b.contact_name).trim();
+      if (b.phone != null) {
+        const phone = normPhone(b.phone);
+        if (phone && (phone.length < 8 || phone.length > 15)) return send(res, 400, { error: 'رقم التليفون مش صح' });
+        ph.phone = phone;
+      }
+      ph.info_updated_at = now(); ph.info_updated_by = me.name;
+      saveDb();
+      return send(res, 200, {
+        ok: true,
+        pharmacy: { id: ph.id, type: ph.type, type_label: clientTypeLabel(ph.type), class: ph.class, contact_name: ph.contact_name || '', phone: ph.phone || '' },
+      });
+    }
+
+    if (p === '/api/admin/customers.xlsx' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      const list = customersList(q);
+      const header = ['م', 'العميل', 'النوع', 'التصنيف', 'المسئول', 'التليفون', 'المنطقة', 'الفرع', 'العنوان', 'الحالة', 'زيارات الشهر', 'هدف الشهر', 'آخر زيارة', 'أيام من غير زيارة'];
+      const rows = [header].concat(list.map((c, i) => ([
+        String(i + 1), c.name, c.type_label, c.class, c.contact_name || '', c.phone || '',
+        c.area, c.coded_by_branch || '—', c.address || '',
+        c.status === 'approved' ? 'معتمد' : 'بانتظار الاعتماد',
+        String(c.visits_month), String(c.class_target),
+        c.days_since == null ? 'مفيش زيارات' : String(c.days_since), c.days_since == null ? '' : String(c.days_since),
+      ])));
+      const buf = buildSimpleXlsx('العملاء', rows);
+      const name = `العملاء-${dateKey()}.xlsx`;
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="customers-${dateKey()}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
     }
 
     /* ------------------- تقرير أسباب عدم الطلب ------------------- */

@@ -699,6 +699,10 @@ $('#loc-request').addEventListener('click', async () => {
 /* -------------------------- مودال إضافة عميل -------------------------- */
 $('#add-ph-btn').addEventListener('click', async () => {
   $('#add-name').value = '';
+  if ($('#add-contact')) $('#add-contact').value = '';
+  if ($('#add-phone')) $('#add-phone').value = '';
+  if ($('#add-type')) $('#add-type').value = 'pharmacy';
+  if ($('#add-class')) $('#add-class').value = 'C';
   state.addPhoto = null;
   $('#add-photo-preview').classList.add('hidden');
   $('#add-modal').classList.remove('hidden');
@@ -738,13 +742,19 @@ $('#add-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '
 $('#add-save').addEventListener('click', async () => {
   const name = $('#add-name').value.trim();
   if (!name) return toast('اكتب اسم العميل');
+  const phone = ($('#add-phone').value || '').replace(/[^0-9+]/g, '');
+  if (phone && (phone.length < 8 || phone.length > 15)) return toast('رقم التليفون مش صح');
   const ll = state.addMarker.getLatLng();
   const btn = $('#add-save');
   btn.disabled = true;
   try {
     await api('/api/pharmacies', {
       method: 'POST',
-      body: { name, lat: ll.lat, lng: ll.lng, photo: state.addPhoto },
+      body: {
+        name, lat: ll.lat, lng: ll.lng, photo: state.addPhoto,
+        type: $('#add-type').value, class: $('#add-class').value,
+        contact_name: $('#add-contact').value.trim(), phone,
+      },
     });
     closeModal('add-modal');
     toast('العميل اتحفظت — بانتظار اعتماد المشرف');

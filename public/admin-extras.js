@@ -950,3 +950,139 @@ document.addEventListener('DOMContentLoaded', () => {
     finally { st.disabled = false; }
   });
 });
+
+/* ==================== قاعدة عملاء الشركة (نوع/تصنيف/مسئول/تليفون) ==================== */
+const WA_TYPE_LABEL = { pharmacy: 'صيدلية', hospital: 'مستشفى', clinic: 'عيادة', distributor: 'موزع' };
+
+function waNumber(phone) {
+  let d = String(phone || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '20' + d.slice(1);   // رقم مصري محلي
+  return d;
+}
+
+async function loadClients() {
+  const type = $('#cl-type').value || '';
+  const cls = $('#cl-class').value || '';
+  const branch = $('#cl-branch').value || '';
+  const q = $('#cl-q').value.trim();
+  const qs = [];
+  if (type) qs.push('type=' + encodeURIComponent(type));
+  if (cls) qs.push('class=' + encodeURIComponent(cls));
+  if (branch) qs.push('branch=' + encodeURIComponent(branch));
+  if (q) qs.push('q=' + encodeURIComponent(q));
+  let r;
+  try { r = await api('/api/admin/customers' + (qs.length ? '?' + qs.join('&') : '')); }
+  catch (e) { toast(e.message); return; }
+  const bSel = $('#cl-branch');
+  if (bSel.options.length <= 1 && (r.branches || []).length) {
+    bSel.innerHTML = ['<option value="">كل الفروع</option>']
+      .concat(r.branches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`)).join('');
+    bSel.value = branch;
+  }
+  const s = r.summary || {};
+  $('#cl-sum').textContent = `${r.count} عميل · ${s.with_phone || 0} عندهم تليفون مسجل`
+    + (s.by_type ? ' · ' + s.by_type.map((t) => t.label + ': ' + t.count).join(' · ') : '');
+
+  $('#cl-list').innerHTML = (r.customers || []).map((c) => `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(c.name)} <span class="tiny muted">(${esc(c.type_label)} · ${esc(c.class)})</span></div>
+        <div class="v-note">${c.contact_name ? 'المسئول: ' + esc(c.contact_name) : 'مفيش مسئول مسجل'}${c.phone ? ' · ' + esc(c.phone) : ' · مفيش تليفون'}</div>
+        <div class="v-note">${esc(c.area)} · ${esc(c.coded_by_branch || '—')} · ${c.visits_month}/${c.class_target} زيارة الشهر</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="btn ghost small" data-cl-edit="${c.id}">تعديل</button>
+        <button class="btn primary small" data-cl-wa="${c.id}"${c.phone ? '' : ' disabled title="مفيش رقم مسجل"'}>واتساب</button>
+      </div>
+    </li>`).join('') || '<li class="empty">مفيش عملاء في الفلتر ده</li>';
+  window.__clients = r.customers || [];
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'cl-q') {
+    clearTimeout(window.__clT);
+    window.__clT = setTimeout(loadClients, 350);
+  }
+});
+document.addEventListener('change', (e) => {
+  if (e.target && ['cl-type', 'cl-class', 'cl-branch'].includes(e.target.id)) loadClients();
+});
+
+document.addEventListener('click', (e) => {
+  const wa = e.target.closest && e.target.closest('[data-cl-wa]');
+  if (wa) {
+    const c = (window.__clients || []).find((x) => x.id === wa.dataset.clWa);
+    if (!c) return;
+    const num = waNumber(c.phone);
+    if (!num) return toast('مفيش رقم مسجل للعميل ده');
+    const msg = $('#cl-msg').value.trim() || 'السلام عليكم';
+    const text = c.contact_name ? msg.replace(/^/, c.contact_name + '، ') : msg;
+    const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(text);
+    const w = window.open(url, '_blank');
+    if (!w) window.location.href = url;
+    toast('واتساب اتفتح برسالة جاهزة — ابعت من عندك');
+    return;
+  }
+  const ed = e.target.closest && e.target.closest('[data-cl-edit]');
+  if (ed) {
+    const c = (window.__clients || []).find((x) => x.id === ed.dataset.clEdit);
+    if (!c) return;
+    window.__clEditId = c.id;
+    $('#cl-modal-title').textContent = c.name;
+    $('#clm-type').value = c.type || 'pharmacy';
+    $('#clm-class').value = c.class || 'C';
+    $('#clm-contact').value = c.contact_name || '';
+    $('#clm-phone').value = c.phone || '';
+    $('#cl-modal').classList.remove('hidden');
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const x = $('#cl-xlsx');
+  if (x) x.addEventListener('click', async () => {
+    const type = $('#cl-type').value || '';
+    const cls = $('#cl-class').value || '';
+    const branch = $('#cl-branch').value || '';
+    const q = $('#cl-q').value.trim();
+    const qs = [];
+    if (type) qs.push('type=' + encodeURIComponent(type));
+    if (cls) qs.push('class=' + encodeURIComponent(cls));
+    if (branch) qs.push('branch=' + encodeURIComponent(branch));
+    if (q) qs.push('q=' + encodeURIComponent(q));
+    const tk = localStorage.getItem('rv_admin_token');
+    try {
+      const res = await fetch('/api/admin/customers.xlsx' + (qs.length ? '?' + qs.join('&') : ''), { headers: { Authorization: 'Bearer ' + tk } });
+      if (!res.ok) throw new Error('مش قادر أعمل الملف');
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'العملاء.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('ملف العملاء نزل ✓');
+    } catch (err) { toast(err.message); }
+  });
+  const save = $('#clm-save');
+  if (save) save.addEventListener('click', async () => {
+    if (!window.__clEditId) return;
+    save.disabled = true;
+    try {
+      await api('/api/admin/customers/info', {
+        method: 'POST',
+        body: {
+          pharmacy_id: window.__clEditId,
+          type: $('#clm-type').value,
+          class: $('#clm-class').value,
+          contact_name: $('#clm-contact').value.trim(),
+          phone: $('#clm-phone').value.trim(),
+        },
+      });
+      $('#cl-modal').classList.add('hidden');
+      toast('بيانات العميل اتحدّثت ✓');
+      loadClients();
+    } catch (err) { toast(err.message); }
+    finally { save.disabled = false; }
+  });
+});
