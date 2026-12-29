@@ -4,5 +4,12 @@
   "store": "جولة — زيارات المندوبين",
   "tagline": "زيارات · خط سير · أوردرات",
   "logo": "/brand/logo.png",
-  "splash": "/brand/splash-poster.png"
+  "splash": "/brand/splash-poster.png",
+  "theme": {
+    "primary": "#0A3F49",
+    "dark": "#072C33",
+    "soft": "#E6EEEF",
+    "accent": "#8FD3D8",
+    "bg": "#F3F5F5"
+  }
 }

@@ -18,7 +18,11 @@ const PUB = path.join(ROOT, 'public');
 
 /* ---------------- اسم التطبيق من مكان واحد: brand.json ---------------- */
 function readBrand() {
-  const fallback = { ar: 'جولة', en: 'Gawla', store: 'جولة — زيارات المندوبين', tagline: 'زيارات · خط سير · أوردرات', logo: '/brand/logo.png', splash: '/brand/splash-poster.png' };
+  const fallback = {
+    ar: 'جولة', en: 'Gawla', store: 'جولة — زيارات المندوبين', tagline: 'زيارات · خط سير · أوردرات',
+    logo: '/brand/logo.png', splash: '/brand/splash-poster.png',
+    theme: { primary: '#0A3F49', dark: '#072C33', soft: '#E6EEEF', accent: '#8FD3D8', bg: '#F3F5F5' },
+  };
   try {
     return Object.assign(fallback, JSON.parse(fs.readFileSync(path.join(ROOT, 'brand.json'), 'utf8')));
   } catch (e) { return fallback; }
@@ -34,8 +38,8 @@ function brandManifest(b) {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#0e7c66',
-    theme_color: '#0e7c66',
+    background_color: (b.theme && b.theme.primary) || '#0A3F49',
+    theme_color: (b.theme && b.theme.primary) || '#0A3F49',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -1086,6 +1090,18 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUB, 'index.html'));
   if (req.method === 'GET' && p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
   if (req.method === 'GET' && p === '/api/brand') return send(res, 200, readBrand());
+  if (req.method === 'GET' && p === '/theme.css') {
+    const t = (readBrand().theme) || {};
+    const css = ':root{' +
+      '--primary:' + (t.primary || '#0A3F49') + ';' +
+      '--primary-dark:' + (t.dark || '#072C33') + ';' +
+      '--primary-soft:' + (t.soft || '#E6EEEF') + ';' +
+      '--accent:' + (t.accent || '#8FD3D8') + ';' +
+      '--bg:' + (t.bg || '#F3F5F5') + ';' +
+      '}';
+    res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(css);
+  }
   if (req.method === 'GET' && p === '/manifest.webmanifest') {
     const body = JSON.stringify(brandManifest(readBrand()));
     res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
