@@ -521,7 +521,8 @@ body.has-big-back .content{padding-bottom:86px}
 
 /* --- اختيار التركيز: بيظهر بس لما الصنف يتحدد والتركيز مش مكتوب --- */
 .tag-size{background:#fff4d6;color:#8a5a00;border:1px solid #f0d089;border-radius:8px;font-size:11px;padding:1px 6px;margin-inline-start:6px;white-space:nowrap}
-.size-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px;width:100%}
+.ord-item{flex-wrap:wrap}
+.size-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px;flex-basis:100%;order:3;width:100%}
 .size-pick-label{font-size:12px;color:#555}
 .size-pick button{border:1.5px solid #1f7a4d;background:#fff;color:#14563a;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:600;min-height:40px}
 .size-pick button:active{background:#e8f5ee}
