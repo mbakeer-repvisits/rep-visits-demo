@@ -674,17 +674,27 @@ function showPhSug() {
     return;
   }
 
-  // الأقرب جغرافيًا الأول (٥)، وبعدهم الأكثر تشابهًا
-  const withDist = scored.filter((x) => x.dist != null).sort((a, b) => a.dist - b.dist);
-  const nearest = withDist.slice(0, 5);
-  const rest = scored
-    .filter((x) => !nearest.includes(x))
-    .sort((a, b) => (b.sim - a.sim) || ((a.dist ?? 1e9) - (b.dist ?? 1e9)));
-  const list = nearest.concat(rest).slice(0, 8);
+  // الاقتراحات من المنطقة اللي المندوب واقف فيها بس (٣ كم)، وأقربهم الأول
+  const NEAR_M = 3000;
+  const withDist = scored.filter((x) => x.dist != null);
+  const near = withDist.filter((x) => x.dist <= NEAR_M).sort((a, b) => a.dist - b.dist);
+  let list;
+  let note = '';
+  if (pos && near.length) {
+    list = near.slice(0, 8);
+  } else {
+    list = scored
+      .slice()
+      .sort((a, b) => (b.sim - a.sim) || ((a.dist ?? 1e9) - (b.dist ?? 1e9)))
+      .slice(0, 8);
+    note = pos
+      ? 'مفيش عملاء قريبين منك (٣ كم) — بدور في كل العملاء'
+      : 'الموقع مش متاح دلوقتي — بدور في كل العملاء';
+  }
 
   phSugItems = list.map((x) => x.p);
   phSugIdx = 0;
-  box.innerHTML = list.map((x, i) => `
+  box.innerHTML = (note ? `<div class="ps-note">${note}</div>` : '') + list.map((x, i) => `
     <button type="button" class="${i === 0 ? 'on' : ''}" data-psug="${i}">
       <div class="ps-name">${escapeHtml(x.p.name)}${x.p.status === 'pending' ? '<span class="ps-wait">بانتظار الاعتماد</span>' : ''}</div>
       <div class="ps-sub">

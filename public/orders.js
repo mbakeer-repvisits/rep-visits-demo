@@ -466,7 +466,7 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const hasText = (el.value || '').trim().length > 0;
   if (!hasText) return toast('المربع فاضي أصلاً');
-  if ((ord.items || []).length && !confirm('في أصناف اتحددت في الطلب. تمسح النص بس من غير ما تشيل الأصناف؟')) return;
+  if ((ord.items || []).length && !confirm('تمسح النص المكتوب؟ الأصناف اللي اتحددت هتفضل في الطلب زي ما هي.')) return;
   el.value = '';
   el.dispatchEvent(new Event('input', { bubbles: true }));
   lastParsedText = '';
