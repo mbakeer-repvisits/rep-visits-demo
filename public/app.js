@@ -165,6 +165,7 @@ async function enterApp() {
   await ensurePosition(true);
   await Promise.all([loadPharmacies(), loadVisits(), typeof loadOrders === 'function' ? loadOrders() : Promise.resolve()]);
   await loadShiftState();
+  await loadMonthStats();
   if (state.shift && state.shift.active && state.watchId == null) startTracking();
 }
 
@@ -371,6 +372,24 @@ function renderVisits() {
 }
 
 /* ------------------------------ الشيفت ------------------------------ */
+async function loadMonthStats() {
+  const el = document.querySelector('#month-stats');
+  if (!el) return;
+  try {
+    const r = await api('/api/visits?all=1');
+    const list = r.visits || [];
+    const d = new Date();
+    const sameMonth = (x) => {
+      const t = new Date(x.created_at);
+      return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth();
+    };
+    const month = list.filter(sameMonth);
+    const today = list.filter((x) => new Date(x.created_at).toDateString() === d.toDateString());
+    const clients = new Set(month.map((x) => x.pharmacy_id || x.pharmacy_name));
+    el.textContent = `الشهر: ${month.length} زيارة · ${clients.size} عميل اتزار · النهاردة: ${today.length} زيارة`;
+  } catch (e) { el.textContent = 'الشهر: —'; }
+}
+
 async function loadShiftState() {
   const r = await api('/api/ping', { method: 'POST', body: { lat: state.pos.lat, lng: state.pos.lng, accuracy: state.accuracy } });
   state.shift = r.shift;
@@ -478,7 +497,7 @@ $('#sug-confirm').addEventListener('click', async () => {
     await api(`/api/suggestions/${state.suggestion.id}/confirm`, { method: 'POST', body: {} });
     hideSuggestion();
     toast('الزيارة اتسجلت ✓');
-    await Promise.all([loadVisits(), loadPharmacies()]);
+    await Promise.all([loadVisits(), loadPharmacies(), loadMonthStats()]);
   } catch (e) { toast(e.message); }
 });
 
