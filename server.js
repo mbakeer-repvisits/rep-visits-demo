@@ -1785,9 +1785,16 @@ const server = http.createServer(async (req, res) => {
         if ((o.items || []).length <= 1) return send(res, 400, { error: 'الطلب لازم يفضل فيه صنف واحد على الأقل' });
         o.items.splice(idx, 1);
       } else {
-        const q = Number(b.qty);
-        if (!isFinite(q) || q <= 0) return send(res, 400, { error: 'كمية غير صالحة' });
-        o.items[idx].qty = Math.round(q * 1000) / 1000;
+        if ('price' in b) {
+          o.items[idx].price = b.price == null || b.price === '' ? null : money(b.price);
+          o.items[idx].price_ref = null;
+          o.items[idx].price_edited = false;
+        }
+        if ('qty' in b) {
+          const q = Number(b.qty);
+          if (!isFinite(q) || q <= 0) return send(res, 400, { error: 'كمية غير صالحة' });
+          o.items[idx].qty = Math.round(q * 1000) / 1000;
+        }
       }
       o.updated_at = now();
       saveDb();
