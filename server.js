@@ -18,14 +18,14 @@ const PUB = path.join(ROOT, 'public');
 
 /* ---------------- اسم التطبيق من مكان واحد: brand.json ---------------- */
 function readBrand() {
-  const fallback = { ar: 'فيزيتو', en: 'Visito', tagline: 'تسجيل زيارات الصيدليات وتتبع الموقع', logo: '/brand/logo.png', splash: '/brand/splash-poster.png' };
+  const fallback = { ar: 'جولة', en: 'Gawla', store: 'جولة — زيارات المندوبين', tagline: 'زيارات · خط سير · أوردرات', logo: '/brand/logo.png', splash: '/brand/splash-poster.png' };
   try {
     return Object.assign(fallback, JSON.parse(fs.readFileSync(path.join(ROOT, 'brand.json'), 'utf8')));
   } catch (e) { return fallback; }
 }
 function brandManifest(b) {
   return {
-    name: b.ar + ' ' + b.en,
+    name: b.store || (b.ar + ' — ' + b.en),
     short_name: b.ar,
     description: b.tagline,
     lang: 'ar',

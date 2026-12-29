@@ -1,7 +1,8 @@
 {
-  "ar": "فيزيتو",
-  "en": "Visito",
-  "tagline": "تسجيل زيارات الصيدليات وتتبع الموقع",
+  "ar": "جولة",
+  "en": "Gawla",
+  "store": "جولة — زيارات المندوبين",
+  "tagline": "زيارات · خط سير · أوردرات",
   "logo": "/brand/logo.png",
   "splash": "/brand/splash-poster.png"
 }

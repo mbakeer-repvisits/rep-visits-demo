@@ -36,7 +36,7 @@ jobs:
 
       - name: App label from brand.json
         run: |
-          NAME=$(jq -r .en brand.json)
+          NAME=$(jq -r .ar brand.json)
           cat > app/src/main/res/values/strings.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -61,8 +61,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.9
-          name: Visito v1.0.9 (APK)
+          tag_name: v1.1.0
+          name: جولة v1.1.0 (APK)
           body: APK for the rep-visits demo (WebView wrapper of https://rep-visits-demo.vercel.app)
           files: out/rep-visits.apk
           fail_on_unmatched_files: true

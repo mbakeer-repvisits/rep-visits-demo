@@ -34,7 +34,7 @@ jobs:
 
       - name: App label from brand.json
         run: |
-          NAME=$(jq -r .en brand.json)
+          NAME=$(jq -r .ar brand.json)
           cat > app/src/main/res/values/strings.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -67,13 +67,13 @@ jobs:
           script: |
             set -x
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant com.mbakeer.repvisits android.permission.CAMERA || true
-            adb shell pm grant com.mbakeer.repvisits android.permission.RECORD_AUDIO || true
-            adb shell pm grant com.mbakeer.repvisits android.permission.ACCESS_FINE_LOCATION || true
-            adb shell pm grant com.mbakeer.repvisits android.permission.ACCESS_COARSE_LOCATION || true
-            adb shell am force-stop com.mbakeer.repvisits
+            adb shell pm grant com.gawla.reps android.permission.CAMERA || true
+            adb shell pm grant com.gawla.reps android.permission.RECORD_AUDIO || true
+            adb shell pm grant com.gawla.reps android.permission.ACCESS_FINE_LOCATION || true
+            adb shell pm grant com.gawla.reps android.permission.ACCESS_COARSE_LOCATION || true
+            adb shell am force-stop com.gawla.reps
             adb logcat -c
-            adb shell am start -n com.mbakeer.repvisits/.MainActivity
+            adb shell am start -n com.gawla.reps/.MainActivity
             sleep 1
             adb exec-out screencap -p > shot-loading.png || true
             sleep 4
@@ -100,8 +100,8 @@ jobs:
       - name: Publish evidence to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: emulator-1.0.9
-          name: Emulator evidence 1.0.9
+          tag_name: emulator-1.1.0
+          name: Emulator evidence 1.1.0
           body: Screenshots and logcat from running the APK on an Android emulator.
           files: |
             out/shot-loading.png

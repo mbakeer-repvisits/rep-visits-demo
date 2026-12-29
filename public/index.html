@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e7c66">
-<title>فيزيتو — Visito</title>
+<title>جولة — زيارات المندوبين</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -28,13 +28,13 @@
 <section id="login-screen" class="screen">
   <div class="login-wrap">
     <div class="brand">
-      <img id="brand-logo" class="brand-logo" src="/brand/logo.png" alt="Visito" width="56" height="56">
+      <img id="brand-logo" class="brand-logo" src="/brand/logo.png" alt="جولة" width="56" height="56">
       <div>
-        <h1 id="brand-ar">فيزيتو</h1>
-        <p id="brand-en" class="brand-en">Visito</p>
+        <h1 id="brand-ar">جولة</h1>
+        <p id="brand-en" class="brand-en">Gawla</p>
       </div>
     </div>
-    <p id="brand-tagline" class="sub">تسجيل زيارات الصيدليات وتتبع الموقع</p>
+    <p id="brand-tagline" class="sub">زيارات · خط سير · أوردرات</p>
 
     <div class="card login-card">
       <label class="field">اسم المستخدم
@@ -438,7 +438,7 @@ if ('serviceWorker' in navigator) {
     const b = await (await fetch('/api/brand', { cache: 'no-store' })).json();
     if (!b) return;
     if (b.ar) {
-      document.title = b.ar + ' — ' + (b.en || '');
+      document.title = b.store || (b.ar + ' — ' + (b.en || ''));
       const ar = document.getElementById('brand-ar');
       const en = document.getElementById('brand-en');
       const tg = document.getElementById('brand-tagline');
