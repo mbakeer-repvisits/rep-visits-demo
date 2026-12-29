@@ -65,7 +65,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: |
-            set -x
+            set -x +e
             cat > /tmp/ui.py <<'PY'
             import re, subprocess, sys, time
 
@@ -188,18 +188,21 @@ jobs:
             adb logcat -d > logcat.txt || true
 
       - name: Collect evidence
+        if: always()
         run: |
           mkdir -p out
           cp *.png dump-*.txt logcat.txt focus.txt out/ 2>/dev/null || true
           ls -la out
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: emulator-evidence
           path: out/*
           if-no-files-found: warn
 
       - name: Publish evidence to release
+        if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: emulator-1.1.11
