@@ -506,12 +506,8 @@ function renderOrders(totals) {
     </tr>`);
     if (open) {
       rows.push(`<tr class="ord-detail"><td colspan="8">
-        <div class="detail-head">
-          <span class="small muted">علّم كل بند، أو خلّص الطلب كله بضغطة</span>
-          <button class="btn primary small" data-fulfil-all="${o.id}">اتنفذ بالكامل ✓</button>
-        </div>
         <table class="detail-table">
-          <thead><tr><th>كود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>حالة الفرع</th></tr></thead>
+          <thead><tr><th>كود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
           <tbody>${o.items.map((l) => `<tr>
             <td class="mono">${esc(l.code || '—')}</td>
             <td>${esc(l.name)}${l.custom ? ' <span class="tag">نص حر</span>' : ''}${l.needs_review ? ' <span class="tag wait">مراجعة</span>' : ''}</td>
@@ -526,14 +522,6 @@ function renderOrders(totals) {
             </td>
             <td class="mono">${l.price == null ? '—' : money(l.price)}</td>
             <td class="mono">${l.line_total == null ? '—' : money(l.line_total)}</td>
-            <td class="fulfil-cell">
-              ${l.fulfil_label ? `<span class="chip ${l.fulfil === 'ok' ? 'sent' : 'review'}">${l.fulfil_label}${l.fulfil === 'changed' ? ' (' + l.fulfil_qty + ')' : ''}</span>` : '<span class="muted small">لسه</span>'}
-              <div class="fulfil-btns">
-                <button class="btn ghost small" data-fulfil="ok" data-order="${o.id}" data-line="${l.id}">اتوفر</button>
-                <button class="btn ghost small" data-fulfil="missing" data-order="${o.id}" data-line="${l.id}">مش موجود</button>
-                <button class="btn ghost small" data-fulfil="changed" data-order="${o.id}" data-line="${l.id}" data-qty="${l.qty}">كمية اتعدلت</button>
-              </div>
-            </td>
           </tr>`).join('')}</tbody>
         </table>
         ${o.note ? `<p class="tiny muted" style="margin:8px 2px 0">ملاحظة: ${esc(o.note)}</p>` : ''}
