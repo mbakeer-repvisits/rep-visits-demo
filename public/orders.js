@@ -184,6 +184,37 @@ function restoreLocalDraft() {
   return true;
 }
 
+/** وسم الصنف في السطر: اختيار تركيز / مش في الكتالوج */
+function lineTag(l) {
+  if (l.size_options && l.size_options.length && !l.item_id) return '<span class="tag-size">اختار التركيز</span>';
+  if (l.in_catalog === false || (!l.item_id && !l.code)) return '<span class="tag-free">مش في الكتالوج</span>';
+  return '';
+}
+
+/** أزرار التركيزات — بتظهر بس لما الصنف يتحدد والتركيز مش مكتوب */
+function sizePickHtml(l, idx, attr) {
+  if (!l.size_options || !l.size_options.length || l.item_id) return '';
+  return `<div class="size-pick"><span class="size-pick-label">اختار التركيز:</span>${
+    l.size_options.map((o) => `<button type="button" data-${attr}="${idx}" data-szid="${escapeHtml(o.id)}">${
+      escapeHtml(o.size || o.name)}${o.price != null ? ' — ' + fmtMoney(o.price) + ' ج.م' : ''}</button>`).join('')
+  }</div>`;
+}
+
+function applySizePick(l, itemId) {
+  const o = (l.size_options || []).find((x) => x.id === itemId);
+  if (!o) return false;
+  l.item_id = o.id;
+  l.code = o.code;
+  l.name = o.name;
+  l.unit = o.unit;
+  l.price = o.price;
+  l.custom = false;
+  l.needs_review = false;
+  l.in_catalog = true;
+  l.size_options = null;
+  return true;
+}
+
 function paintOrderSheet() {
   const chip = $('#ord-status');
   chip.textContent = ORDER_STATUS_LABEL[ord.status] || ord.status;
@@ -207,13 +238,12 @@ function paintOrderSheet() {
   list.innerHTML = items.map((l, i) => `
       <li class="ord-item">
         <div class="oi-main">
-          <div class="oi-name">${escapeHtml(l.name)}${
-            l.in_catalog === false || (!l.item_id && !l.code) ? '<span class="tag-free">مش في الكتالوج</span>' : ''
-          }</div>
+          <div class="oi-name">${escapeHtml(l.name)}${lineTag(l)}</div>
           <div class="oi-sub">${l.item_id ? `${escapeHtml(l.code || 'بدون كود')} · ${escapeHtml(l.unit || '')}` : 'اتسجل بالاسم اللي كتبته — من غير كود ولا سعر'}${
             l.price_edited && l.price_ref != null ? ` · السعر المرجعي ${fmtMoney(l.price_ref)}` : ''
           }</div>
         </div>
+        ${sizePickHtml(l, i, 'szpick')}
         <div class="oi-side">
           <div class="qty-box">
             <button data-minus="${i}" aria-label="أقل">−</button>
@@ -229,6 +259,10 @@ function paintOrderSheet() {
         </div>
       </li>`).join('');
 
+  list.querySelectorAll('[data-szpick]').forEach((b) => b.addEventListener('click', () => {
+    const l = ord.items[+b.dataset.szpick];
+    if (l && applySizePick(l, b.dataset.szid)) { paintOrderSheet(); toast('اتحدد: ' + l.name); }
+  }));
   list.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('click', () => changeQty(+b.dataset.plus, 1)));
   list.querySelectorAll('[data-minus]').forEach((b) => b.addEventListener('click', () => changeQty(+b.dataset.minus, -1)));
   list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { ord.items.splice(+b.dataset.del, 1); paintOrderSheet(); }));
@@ -395,6 +429,7 @@ $('#ord-parse').addEventListener('click', async () => {
         item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, price: l.price,
         qty: l.qty, custom: !l.item_id, in_catalog: !!l.in_catalog,
         raw: l.raw, typed: l.typed || l.name,
+        size_options: l.needs_size_choice ? (l.size_options || null) : null,
       });
     }
     // النص الخام بيفضل ظاهر عشان يصلّح أي كلمة غلط من المايك
@@ -503,17 +538,19 @@ function paintReview() {
   const ro = o.status === 'sent';
   $('#rev-title').textContent = ro ? `طلب #${o.seq_label || ''} — مرسل` : 'مراجعة الطلب';
   $('#rev-sub').textContent = `${o.pharmacy_name} · ${o.items.length} صنف · ${itemCount(o.items)} وحدة`;
-  const flagged = 0;
+  const flagged = o.items.filter((l) => l.size_options && l.size_options.length && !l.item_id).length;
   $('#rev-total').textContent = fmtMoney(orderTotal(o.items));
 
   $('#rev-items').innerHTML = o.items.map((l, i) => `
     <li class="ord-item ${l.needs_review ? 'flagged' : ''}">
       <div class="oi-main">
-        <div class="oi-name">${escapeHtml(l.name)}${!l.item_id ? '<span class="tag-free">مش في الكتالوج</span>' : ''}</div>
+        <div class="oi-name">${escapeHtml(l.name)}${l.size_options && l.size_options.length && !l.item_id ? '<span class="tag-size">اختار التركيز</span>' : (!l.item_id ? '<span class="tag-free">مش في الكتالوج</span>' : '')}</div>
         <div class="oi-sub">${escapeHtml(l.code || 'بدون كود')} · ${escapeHtml(l.unit || '')}${
           l.price_edited && l.price_ref != null ? ` · السعر المرجعي ${fmtMoney(l.price_ref)}` : ''
         }</div>
-        ${l.item_id ? '' : '<div class="oi-flag">مش في الكتالوج — اتسجل بالاسم اللي كتبته</div>'}
+        ${l.item_id ? '' : (l.size_options && l.size_options.length
+          ? `<div class="oi-flag">الصنف ليه أكتر من تركيز — اختار التركيز قبل الإرسال</div>${sizePickHtml(l, i, 'rsz')}`
+          : '<div class="oi-flag">مش في الكتالوج — اتسجل بالاسم اللي كتبته</div>')}
       </div>
       <div class="oi-side">
         ${ro ? `<div class="qty-ro">${l.qty}</div>` : `<div class="qty-box">
@@ -567,6 +604,10 @@ function paintReview() {
       paintReview();
     });
   });
+  $('#rev-items').querySelectorAll('[data-rsz]').forEach((b) => b.addEventListener('click', () => {
+    const l = reviewState.items[+b.dataset.rsz];
+    if (l && applySizePick(l, b.dataset.szid)) paintReview();
+  }));
   $('#rev-items').querySelectorAll('[data-rsug]').forEach((b) => b.addEventListener('click', () => {
     const l = reviewState.items[+b.dataset.rsug];
     const pick = (l.suggestions || []).find((s) => s.id === b.dataset.item);
