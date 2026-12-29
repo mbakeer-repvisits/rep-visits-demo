@@ -96,7 +96,7 @@ async function flushPhotos() {
   const batch = pendingPhotos.splice(0, pendingPhotos.length);
   for (const ph of batch) {
     try {
-      const pid = await STORE.putPhoto(ph.buf, ph.mime);
+      const pid = await STORE.putPhoto(ph.buf, ph.mime, ph.id);
       photoMap.set(ph.name, pid);
     } catch (e) {
       pendingPhotos.push(ph);
@@ -112,10 +112,14 @@ function savePhoto(dataUrl, prefix = 'p') {
   const buf = Buffer.from(m[2], 'base64');
   if (buf.length > 5 * 1024 * 1024) return null;
   const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
-  const name = `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  // في وضع القاعدة: الاسم نفسه هو الـid جوه جدول photos عشان يشتغل بعد أي restart
+  const dbId = 'db_' + crypto.randomBytes(10).toString('hex');
+  const name = STORE.MODE === 'file'
+    ? `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`
+    : dbId;
   fs.writeFileSync(path.join(PHOTO_DIR, name), buf);
   if (STORE.MODE !== 'file') {
-    pendingPhotos.push({ name, buf, mime: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
+    pendingPhotos.push({ name, id: dbId, buf, mime: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
   }
   return '/data/photos/' + name;
 }
@@ -1054,7 +1058,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && p.startsWith('/data/photos/')) {
     if (STORE.MODE !== 'file') {
       const nm = p.slice('/data/photos/'.length);
-      const pid = photoMap.get(nm);
+      const pid = photoMap.get(nm) || (nm.startsWith('db_') ? nm : null);
       if (pid) {
         try {
           const ph = await STORE.getPhoto(pid);
