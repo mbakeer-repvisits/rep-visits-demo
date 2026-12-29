@@ -113,13 +113,13 @@ b{font-weight:700}
   display:grid;place-items:center;
 }
 .pin-wrap .pin-ph::after{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
-.pin-wrap .pin-ph.near{background:#12a05e;box-shadow:0 0 0 4px rgba(18,160,94,.18),0 3px 8px rgba(0,0,0,.25)}
+.pin-wrap .pin-ph.near{background:var(--primary);box-shadow:0 0 0 4px rgba(10,63,73,.18),0 3px 8px rgba(0,0,0,.25)}
 .pin-wrap .pin-ph.pending{background:var(--amber)}
 .pin-wrap .pin-me{
   position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;
-  background:#1668e3;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);
+  background:var(--primary-dark);border:3px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.3);
 }
-.pin-wrap .pin-me::after{content:"";position:absolute;inset:-9px;border-radius:50%;background:rgba(22,104,227,.22);animation:mePulse 2s infinite}
+.pin-wrap .pin-me::after{content:"";position:absolute;inset:-9px;border-radius:50%;background:rgba(143,211,216,.35);animation:mePulse 2s infinite}
 @keyframes mePulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.5);opacity:0}}
 .pin-wrap .pin-label{
   position:absolute;right:17px;top:-11px;transform:translateY(-50%);
@@ -506,8 +506,8 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .topbar .who > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .icon-btn{
-  width:42px;height:42px;border-radius:12px;border:1px solid #f0c4c4;
-  background:#fdeeee;color:#c0392b;display:flex;align-items:center;justify-content:center;
+  width:42px;height:42px;border-radius:12px;border:1px solid var(--line);
+  background:var(--primary-soft);color:var(--primary-dark);display:flex;align-items:center;justify-content:center;
   cursor:pointer;flex:0 0 auto;
 }
 .icon-btn:active{transform:scale(.96)}
