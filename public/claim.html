@@ -82,10 +82,18 @@
 <script>
 const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
 (async function () {
-  const token = localStorage.getItem('rv_token') || '';
+  const token = localStorage.getItem('rv_admin_token') || localStorage.getItem('rv_token') || localStorage.getItem('admin_token') || '';
   const id = new URLSearchParams(location.search).get('company');
+  if (!token) {
+    document.getElementById('c-name').textContent = 'افتح الصفحة من لوحة المشرف بعد تسجيل الدخول';
+    return;
+  }
   try {
     const r = await fetch('/api/companies/summary', { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401 || r.status === 403) {
+      document.getElementById('c-name').textContent = 'افتح الصفحة من لوحة المشرف بعد تسجيل الدخول';
+      return;
+    }
     const d = await r.json();
     const c = (d.companies || []).find((x) => x.id === id) || (d.companies || [])[0];
     if (!c) { document.getElementById('c-name').textContent = 'الشركة مش موجودة'; return; }
