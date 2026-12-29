@@ -708,7 +708,7 @@ function paintReview() {
           <span>ج.م</span>
         </div>`}
         <div class="oi-total">${l.price != null ? fmtMoney(Number(l.price) * Number(l.qty)) : '—'}</div>
-        ${ro ? '' : `<button class="oi-del" data-rdel="${i}">حذف</button>`}
+        ${ro ? '' : `<button class="oi-del" data-rdel="${i}">مسح الصنف</button>`}
       </div>
     </li>`).join('');
 

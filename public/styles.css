@@ -581,3 +581,13 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
 
 /* تنبيه نطاق اقتراحات الصيدليات */
 .ph-sug .ps-note{font-size:11px;color:#6b7c78;padding:7px 10px 5px;border-bottom:1px solid #eef2f1;margin-bottom:4px}
+
+/* شاشة مراجعة الطلب (المشرف): كمية قدامها − و + و«مسح الصنف» */
+.qty-cell{white-space:nowrap}
+.qty-ctl{display:inline-flex;align-items:center;gap:6px}
+.qty-ctl button{min-width:34px;min-height:34px;padding:0 8px;font-size:16px;font-weight:800;line-height:1}
+.qty-ctl input{width:58px;text-align:center;font-family:inherit;font-size:14px;font-weight:700;
+  border:1.5px solid var(--line);border-radius:9px;padding:6px 4px;min-height:34px;background:#fff}
+.oi-del{margin-top:6px;border:1px solid #f0c9c9;background:#fdf1f1;color:#a32020;border-radius:9px;
+  padding:6px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:32px}
+.oi-del:active{background:#fbe3e3}

@@ -516,7 +516,14 @@ function renderOrders(totals) {
             <td class="mono">${esc(l.code || '—')}</td>
             <td>${esc(l.name)}${l.custom ? ' <span class="tag">نص حر</span>' : ''}${l.needs_review ? ' <span class="tag wait">مراجعة</span>' : ''}</td>
             <td class="muted">${esc(l.unit || '')}</td>
-            <td>${l.qty}</td>
+            <td class="qty-cell">
+              <div class="qty-ctl">
+                <button class="btn ghost small" data-oqty="minus" data-order="${o.id}" data-line="${l.id}" title="قلّل">−</button>
+                <input data-oqty-inp data-order="${o.id}" data-line="${l.id}" value="${l.qty}" inputmode="decimal" aria-label="الكمية">
+                <button class="btn ghost small" data-oqty="plus" data-order="${o.id}" data-line="${l.id}" title="زوّد">+</button>
+              </div>
+              <button class="oi-del" data-oline-del data-order="${o.id}" data-line="${l.id}">مسح الصنف</button>
+            </td>
             <td class="mono">${l.price == null ? '—' : money(l.price)}</td>
             <td class="mono">${l.line_total == null ? '—' : money(l.line_total)}</td>
             <td class="fulfil-cell">
