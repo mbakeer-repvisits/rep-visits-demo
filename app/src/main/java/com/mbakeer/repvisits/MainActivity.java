@@ -30,8 +30,8 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String HOST = "rep-visits-demo.onrender.com";
-    private static final String START_URL = "https://rep-visits-demo.onrender.com/?source=apk";
+    private static final String HOST = "rep-visits.netlify.app";
+    private static final String START_URL = "https://rep-visits.netlify.app/?source=apk";
 
     private static final long LOAD_TIMEOUT_MS = 40000L;
     private static final int REQ_WEB = 1001;
