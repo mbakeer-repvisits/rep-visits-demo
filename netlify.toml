@@ -1,0 +1,11 @@
+# نسخة احتياطية: Netlify بيعمل proxy لكل الطلبات على تطبيق Render
+# (عشان لينك بدومين تاني لو onrender.com محجوب عند المستخدم)
+[build]
+  publish = "netlify-static"
+  command = ""
+
+[[redirects]]
+  from = "/*"
+  to = "https://rep-visits-demo.onrender.com/:splat"
+  status = 200
+  force = true
