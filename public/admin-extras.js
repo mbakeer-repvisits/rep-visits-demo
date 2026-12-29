@@ -21,12 +21,15 @@ async function loadStale(notify) {
       : 'كل العملاء اتزاروا في الفترة دي ✓';
     $('#stale-list').innerHTML = r.customers.length
       ? r.customers.slice(0, 12).map((c) => `<li>
-          <div class="v-main">
+          <div class="v-main" style="flex:0 0 auto;min-width:150px">
             <div class="v-name">${esc(c.name)}</div>
-            <div class="v-note">${esc(c.area)} · فرع ${esc(c.coded_by_branch || '—')}${c.coded_by_name && c.coded_by_name !== '—' ? ' · كوّده ' + esc(c.coded_by_name) : ''}</div>
+            <div class="v-note">${esc(c.area)}${c.coded_by_name && c.coded_by_name !== '—' ? ' · كوّده ' + esc(c.coded_by_name) : ''}</div>
             <div class="v-note">${c.last_visit_date ? 'آخر زيارة ' + c.last_visit_date + ' (' + c.days_since + ' يوم)' : 'مفيش زيارات مسجلة'}</div>
           </div>
-          <span class="tag ${c.last_visit_date ? 'wait' : 'wait'}">${c.last_visit_date ? c.days_since + ' يوم' : 'جديد'}</span>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center">
+            <span style="font-size:13px;font-weight:800;background:#eef6f3;color:#1f6f5c;border:1px solid #cfe6df;border-radius:10px;padding:5px 14px;white-space:nowrap">فرع ${esc(c.coded_by_branch || '—')}</span>
+          </div>
+          <span class="tag wait">${c.last_visit_date ? c.days_since + ' يوم' : 'جديد'}</span>
         </li>`).join('')
       : '<li class="empty">مفيش عملاء متأخرين</li>';
     if (notify && r.count && window.Notification && Notification.permission === 'granted') {
