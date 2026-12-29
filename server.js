@@ -1690,7 +1690,15 @@ const server = http.createServer(async (req, res) => {
       const sentToday = (db.orders || []).filter(
         (o) => o.status === 'sent' && dateKey(new Date(o.created_at)) === dateKey()
       );
+      const allVisits = (db.visits || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const lastVisit = allVisits[0] || null;
       return send(res, 200, {
+        last_visit: lastVisit ? {
+          id: lastVisit.id, at: lastVisit.created_at,
+          rep_id: lastVisit.rep_id,
+          rep_name: ((db.users || []).find((u) => u.id === lastVisit.rep_id) || {}).name || '',
+          pharmacy_name: lastVisit.pharmacy_name || '',
+        } : null,
         reps,
         orders_stats: {
           sent_today: sentToday.length,

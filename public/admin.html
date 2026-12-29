@@ -81,6 +81,10 @@
         <div class="stat"><div class="num" id="st-pending">0</div><div class="lbl">عملاء بانتظار الاعتماد</div></div>
       </div>
 
+      <div class="card pad" style="padding:10px 14px">
+        <p class="small muted" id="last-visit" style="margin:0">آخر زيارة: —</p>
+      </div>
+
       <div class="card pad">
         <div class="sec-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <p class="section-title" style="margin:0">عملاء محتاجين زيارة</p>
@@ -491,6 +495,18 @@ async function refresh() {
   $('#st-orders').textContent = d.orders_stats.sent_today;
   $('#st-value').textContent = Number(d.orders_stats.value_today || 0).toLocaleString('en-US');
   $('#st-pending').textContent = d.pending.length;
+  const lv = document.querySelector('#last-visit');
+  if (lv) {
+    if (d.last_visit && d.last_visit.at) {
+      const t = new Date(d.last_visit.at);
+      const date = t.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const time = t.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const who = [d.last_visit.rep_name, d.last_visit.pharmacy_name].filter(Boolean).join(' — ');
+      lv.textContent = 'آخر زيارة اتسجلت: ' + date + ' · ' + time + (who ? ' · ' + who : '');
+    } else {
+      lv.textContent = 'مفيش زيارات مسجلة من قبل';
+    }
+  }
   $('#updated').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 
   layer.clearLayers();
