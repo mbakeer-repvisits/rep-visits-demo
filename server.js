@@ -2364,11 +2364,19 @@ const server = http.createServer(async (req, res) => {
             lines++;
           }
         }
+        const billing = sup.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
+        const repsCount = reps.size;
+        const due = billing.mode === 'package'
+          ? Number(billing.package || 0)
+          : repsCount * Number(billing.per_rep || 0);
         return {
           id: sup.id, name: sup.name,
-          reps_count: reps.size, orders_count: orders.size, lines,
+          reps_count: repsCount, orders_count: orders.size, lines,
           items_count: (db.items || []).filter((i) => i.supplier_id === sup.id && i.active !== false).length,
-          total_amount: Math.round(amount * 100) / 100,
+          orders_amount: Math.round(amount * 100) / 100,
+          billing: { mode: billing.mode, per_rep: Number(billing.per_rep || 0), package: Number(billing.package || 0) },
+          due_amount: Math.round(due * 100) / 100,
+          total_amount: Math.round(due * 100) / 100,
         };
       }).sort((a, b) => b.total_amount - a.total_amount || a.name.localeCompare(b.name, 'ar'));
       return send(res, 200, {
@@ -2380,6 +2388,21 @@ const server = http.createServer(async (req, res) => {
         },
         basis: 'إجمالي الطلبات (مجموع قيمة سطور أصناف الشركة في كل الطلبات)',
       });
+    }
+
+    // تسعير الشركة: بالمندوب أو باقة شهرية
+    const billM = /^\/api\/companies\/([\w]+)\/billing$/.exec(p);
+    if (billM && req.method === 'PATCH') {
+      if (!isSuper(me)) return send(res, 403, { error: 'التسعير للمالك بس' });
+      const sup = (db.suppliers || []).find((x) => x.id === billM[1]);
+      if (!sup) return send(res, 404, { error: 'الشركة مش موجودة' });
+      const b = await readBody(req);
+      const mode = b.mode === 'package' ? 'package' : 'per_rep';
+      const perRep = Math.max(0, Number(b.per_rep) || 0);
+      const pkg = Math.max(0, Number(b.package) || 0);
+      sup.billing = { mode, per_rep: Math.round(perRep * 100) / 100, package: Math.round(pkg * 100) / 100 };
+      saveDb();
+      return send(res, 200, { billing: sup.billing });
     }
 
     /* ------------------------------ المستخدمين ------------------------------ */

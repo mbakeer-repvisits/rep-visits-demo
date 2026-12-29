@@ -63,6 +63,7 @@
       <thead><tr><th>البيان</th><th>القيمة</th></tr></thead>
       <tbody>
         <tr><td>عدد الطلبات اللي فيها أصناف الشركة</td><td id="c-orders">—</td></tr>
+        <tr><td>قيمة طلبات الشركة (للعرض فقط — مش أساس المطالبة)</td><td id="c-orders-amount">—</td></tr>
         <tr><td>عدد سطور الأصناف</td><td id="c-lines">—</td></tr>
         <tr><td>عدد أصناف الشركة في الكتالوج</td><td id="c-items">—</td></tr>
         <tr><td>أساس الحساب</td><td id="c-basis">—</td></tr>
@@ -90,12 +91,17 @@ const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionD
     if (!c) { document.getElementById('c-name').textContent = 'الشركة مش موجودة'; return; }
     document.getElementById('c-name').textContent = c.name;
     document.getElementById('c-reps').textContent = c.reps_count;
-    document.getElementById('c-amount').textContent = money(c.total_amount);
+    document.getElementById('c-amount').textContent = money(c.due_amount != null ? c.due_amount : c.total_amount);
     document.getElementById('c-orders').textContent = c.orders_count;
+    document.getElementById('c-orders-amount').textContent = money(c.orders_amount || 0);
     document.getElementById('c-lines').textContent = c.lines;
     document.getElementById('c-items').textContent = c.items_count;
-    document.getElementById('c-basis').textContent = d.basis || '';
-    document.getElementById('c-total').textContent = money(c.total_amount);
+    const bl = c.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
+    const basis = bl.mode === 'package'
+      ? 'باقة شهرية: ' + money(bl.package)
+      : 'بالمندوب: ' + money(bl.per_rep) + ' × ' + c.reps_count + ' مندوب';
+    document.getElementById('c-basis').textContent = basis;
+    document.getElementById('c-total').textContent = money(c.due_amount != null ? c.due_amount : c.total_amount);
     const now = new Date();
     document.getElementById('claim-date').textContent = now.toLocaleDateString('ar-EG');
     document.getElementById('claim-no').textContent = 'CLAIM-' + String(c.id).slice(-6).toUpperCase();

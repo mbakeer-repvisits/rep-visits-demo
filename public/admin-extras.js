@@ -198,18 +198,42 @@ async function loadCompanies() {
       ' · إجمالي كل الشركات: ' + (r.totals && r.totals.amount ? money(r.totals.amount) : '—');
     const tb = $('#companies-table tbody');
     const list = r.companies || [];
-    tb.innerHTML = list.length ? list.map((c) => `<tr>
-        <td><b>${esc(c.name)}</b></td>
-        <td class="mono">${c.items_count}</td>
+    tb.innerHTML = list.length ? list.map((c) => {
+      const b = c.billing || { mode: 'per_rep', per_rep: 0, package: 0 };
+      return `<tr>
+        <td><b>${esc(c.name)}</b><div class="small muted">${c.items_count} صنف · ${c.orders_count} طلب</div></td>
         <td class="mono">${c.reps_count}</td>
-        <td class="mono">${c.orders_count}</td>
-        <td class="mono">${money(c.total_amount)}</td>
-        <td><button class="btn primary small" data-claim="${c.id}">مطالبة</button></td>
-      </tr>`).join('') : '<tr><td colspan="6" class="empty">مفيش شركات</td></tr>';
+        <td>
+          <select data-bmode="${c.id}" style="font-family:inherit;font-size:12.5px;padding:6px;border-radius:9px;border:1px solid var(--line)">
+            <option value="per_rep" ${b.mode === 'per_rep' ? 'selected' : ''}>بالمندوب</option>
+            <option value="package" ${b.mode === 'package' ? 'selected' : ''}>باقة شهرية</option>
+          </select>
+        </td>
+        <td>
+          <input data-bprice="${c.id}" value="${b.mode === 'package' ? b.package : b.per_rep}" inputmode="decimal"
+                 style="width:90px;font-family:inherit;font-size:12.5px;padding:6px;border-radius:9px;border:1px solid var(--line);text-align:center">
+        </td>
+        <td class="mono"><b>${money(c.due_amount)}</b></td>
+        <td>
+          <button class="btn ghost small" data-bsave="${c.id}">حفظ</button>
+          <button class="btn primary small" data-claim="${c.id}">مطالبة</button>
+        </td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="empty">مفيش شركات</td></tr>';
   } catch (e) { toast(e.message); }
 }
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
+  const save = e.target.closest && e.target.closest('[data-bsave]');
+  if (save) {
+    const id = save.dataset.bsave;
+    const mode = document.querySelector(`[data-bmode="${id}"]`).value;
+    const price = document.querySelector(`[data-bprice="${id}"]`).value;
+    const body = mode === 'package' ? { mode, package: price, per_rep: 0 } : { mode, per_rep: price, package: 0 };
+    try { await api('/api/companies/' + id + '/billing', { method: 'PATCH', body }); toast('التسعير اتحفظ ✓'); await loadCompanies(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
   const b = e.target.closest && e.target.closest('[data-claim]');
   if (!b) return;
   window.open('/claim?company=' + encodeURIComponent(b.dataset.claim), '_blank');
