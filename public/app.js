@@ -165,6 +165,7 @@ async function enterApp() {
   await ensurePosition(true);
   await Promise.all([loadPharmacies(), loadVisits(), typeof loadOrders === 'function' ? loadOrders() : Promise.resolve()]);
   await loadShiftState();
+  if (state.shift && state.shift.active && state.watchId == null) startTracking();
 }
 
 /* ------------------------------ الخريطة ------------------------------ */
@@ -378,36 +379,43 @@ async function loadShiftState() {
 }
 
 function paintShift() {
-  const btn = $('#shift-btn');
+  const chip = $('#shift-status');
   const on = !!state.shift.active;
-  btn.classList.toggle('on', on);
-  btn.classList.toggle('off', !on);
-  $('#shift-label').textContent = on ? 'الشيفت شغال' : 'بدء الشيفت';
-  $('#clock').textContent = on && state.shift.started_at
-    ? `بدأ ${new Date(state.shift.started_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`
-    : 'الشيفت متوقف';
+  if (chip) { chip.classList.toggle('on', on); chip.classList.toggle('off', !on); }
+  const label = $('#shift-label');
+  if (label) label.textContent = on ? 'الشيفت شغال' : 'الشيفت متوقف';
+  const endBtn = $('#shift-end-btn');
+  if (endBtn) endBtn.classList.toggle('hidden', !on);
+  paintShiftClock();
 }
 
-$('#shift-btn').addEventListener('click', async () => {
-  const btn = $('#shift-btn');
-  btn.disabled = true;
+function paintShiftClock() {
+  const el = $('#clock');
+  if (!el) return;
+  const on = !!state.shift && !!state.shift.active;
+  if (!on || !state.shift.started_at) { el.textContent = 'الشيفت متوقف'; return; }
+  const started = new Date(state.shift.started_at);
+  const mins = Math.max(0, Math.floor((Date.now() - started.getTime()) / 60000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const dur = h ? `${h}س ${m}د` : `${m}د`;
+  el.textContent = `بدأ ${started.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })} · ${dur}`;
+}
+setInterval(paintShiftClock, 30000);
+
+const shiftEndBtn = $('#shift-end-btn');
+if (shiftEndBtn) shiftEndBtn.addEventListener('click', async () => {
+  if (!state.shift || !state.shift.active) return;
+  shiftEndBtn.disabled = true;
   try {
-    if (state.shift.active) {
-      const r = await api('/api/shift/stop', { method: 'POST' });
-      state.shift = r.shift;
-      stopTracking();
-      hideSuggestion();
-      toast('الشيفت اتوقف');
-    } else {
-      const r = await api('/api/shift/start', { method: 'POST' });
-      state.shift = r.shift;
-      startTracking();
-      if (typeof trackTick === 'function') trackTick();
-      toast('الشيفت بدأ — بنتابع موقعك');
-    }
+    const r = await api('/api/shift/stop', { method: 'POST' });
+    state.shift = r.shift;
+    stopTracking();
+    hideSuggestion();
+    toast('الشيفت اتوقف');
     paintShift();
   } catch (e) { toast(e.message); }
-  finally { btn.disabled = false; }
+  finally { shiftEndBtn.disabled = false; }
 });
 
 function startTracking() {
@@ -605,6 +613,8 @@ $('#visit-save').addEventListener('click', async () => {
     if (typeof flushDeals === 'function') await flushDeals(saved.visit.id, saved.visit.pharmacy_id);
     closeModal('visit-modal');
     toast('الزيارة اتحفظت ✓');
+    await loadShiftState();
+    if (state.shift && state.shift.active && state.watchId == null) startTracking();
     await Promise.all([loadVisits(), loadPharmacies()]);
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }

@@ -754,6 +754,16 @@ function evaluateGeofence(repId, pos, allowCreate = true) {
 }
 
 function addVisit(repId, { pharmacy, lat, lng, photo, note, source }) {
+  // الشيفت بيبدأ لوحده أول زيارة في اليوم
+  const sh = shiftOf(repId);
+  if (!sh.active) {
+    const lastStart = sh.started_at ? new Date(sh.started_at) : null;
+    const today = new Date();
+    const sameDay = lastStart && lastStart.toDateString() === today.toDateString();
+    sh.active = true;
+    sh.started_at = sameDay ? sh.started_at : now();
+    db.shifts[repId] = sh;
+  }
   const v = {
     id: id('v'),
     rep_id: repId,
