@@ -462,7 +462,7 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 
 /* زرار الديل الكبير */
 .deal-cta{
-  background:linear-gradient(180deg,#0e7c66,#0a6b58);color:#fff;
+  background:linear-gradient(180deg,var(--primary),var(--primary-dark));color:#fff;
   display:flex;align-items:center;gap:9px;font-size:15px;font-weight:800;
   padding:15px 16px;border-radius:14px;margin-bottom:10px;box-shadow:0 4px 14px rgba(14,124,102,.22);
 }
