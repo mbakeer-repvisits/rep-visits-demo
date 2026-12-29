@@ -1771,6 +1771,29 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { order: publicOrder(o) });
     }
 
+    // تعديل كمية صنف أو مسحه من غير ما نلمس أسعار باقي الأصناف
+    const lineM = /^\/api\/orders\/([\w]+)\/line$/.exec(p);
+    if (lineM && req.method === 'PATCH') {
+      const o = db.orders.find((x) => x.id === lineM[1]);
+      if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
+      if (me.role !== 'admin' && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
+      const b = await readBody(req);
+      const idx = (o.items || []).findIndex((l) => l.id === b.line_id);
+      if (idx < 0) return send(res, 404, { error: 'الصنف مش في الطلب' });
+      if (b.remove) {
+        if ((o.items || []).length <= 1) return send(res, 400, { error: 'الطلب لازم يفضل فيه صنف واحد على الأقل' });
+        o.items.splice(idx, 1);
+      } else {
+        const q = Number(b.qty);
+        if (!isFinite(q) || q <= 0) return send(res, 400, { error: 'كمية غير صالحة' });
+        o.items[idx].qty = Math.round(q * 1000) / 1000;
+      }
+      o.updated_at = now();
+      saveDb();
+      return send(res, 200, { order: publicOrder(o) });
+    }
+
     if (om && req.method === 'DELETE') {
       const i = db.orders.findIndex((x) => x.id === om[1]);
       if (i < 0) return send(res, 404, { error: 'الطلب مش موجود' });

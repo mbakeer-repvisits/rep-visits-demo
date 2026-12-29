@@ -257,21 +257,13 @@ document.addEventListener('click', async (e) => {
 
 
 /* --------- تعديل كمية الصنف ومسحه من الطلب (شاشة المراجعة) --------- */
-async function patchOrderItems(orderId, mutate) {
-  let list = [];
-  try { list = (typeof orders !== 'undefined' && orders) || window.orders || []; } catch (e2) { list = window.orders || []; }
-  const o = list.find((x) => x.id === orderId);
-  if (!o) return;
-  const base = (o.items || []).map((l) => ({
-    id: l.id, item_id: l.item_id, code: l.code, name: l.name,
-    unit: l.unit, price: l.price, qty: l.qty, custom: l.custom,
-  }));
-  const out = mutate(base);
-  if (!out || !out.length) { toast('الطلب لازم يفضل فيه صنف واحد على الأقل'); return; }
+async function setLineQty(orderId, lineId, qty, remove) {
   try {
-    await api('/api/orders/' + orderId, { method: 'PATCH', body: { items: out } });
+    await api('/api/orders/' + orderId + '/line', {
+      method: 'PATCH',
+      body: remove ? { line_id: lineId, remove: true } : { line_id: lineId, qty },
+    });
     await loadOrders();
-    toast('اتحدّث الطلب ✓');
   } catch (err) { toast(err.message); }
 }
 
@@ -279,20 +271,17 @@ document.addEventListener('click', async (e) => {
   const step = e.target.closest('[data-oqty]');
   if (step) {
     e.stopPropagation();
-    const { order, line } = step.dataset;
-    const dir = step.dataset.oqty === 'plus' ? 1 : -1;
-    await patchOrderItems(order, (items) => {
-      const l = items.find((x) => x.id === line);
-      if (l) l.qty = Math.max(0.5, Math.round((Number(l.qty) + dir) * 10) / 10);
-      return items;
-    });
+    const inp = document.querySelector(`[data-oqty-inp][data-line="${step.dataset.line}"]`);
+    const cur = Number(String(inp ? inp.value : '').replace(/[^\d.]/g, '')) || 1;
+    const next = Math.max(0.5, Math.round((cur + (step.dataset.oqty === 'plus' ? 1 : -1)) * 10) / 10);
+    await setLineQty(step.dataset.order, step.dataset.line, next, false);
     return;
   }
   const del = e.target.closest('[data-oline-del]');
   if (del) {
     e.stopPropagation();
     if (!confirm('تمسح الصنف من الطلب؟')) return;
-    await patchOrderItems(del.dataset.order, (items) => items.filter((x) => x.id !== del.dataset.line));
+    await setLineQty(del.dataset.order, del.dataset.line, null, true);
   }
 });
 
@@ -300,11 +289,7 @@ document.addEventListener('change', async (e) => {
   const inp = e.target.closest('[data-oqty-inp]');
   if (!inp) return;
   const v = Math.max(0.5, Number(String(inp.value).replace(/[^\d.]/g, '')) || 1);
-  await patchOrderItems(inp.dataset.order, (items) => {
-    const l = items.find((x) => x.id === inp.dataset.line);
-    if (l) l.qty = v;
-    return items;
-  });
+  await setLineQty(inp.dataset.order, inp.dataset.line, v, false);
 });
 
 /* ------------------------------ المرادفات ------------------------------ */
