@@ -308,11 +308,12 @@ async function loadUsers() {
     const roleAdmin = $('#u-role-admin');
     if (roleAdmin) roleAdmin.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
     const roleSuper = $('#u-role-super');
-    if (roleSuper) roleSuper.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
+    if (roleSuper) roleSuper.style.display = 'none'; // المالك مبيتعملش من الشاشة
     // تبويب الشركات للمالك بس
     const coTab = $('#tab-btn-companies');
-    if (coTab) coTab.style.display = (r.me && r.me.role === 'super') ? '' : 'none';
-    if (!(r.me && r.me.role === 'super')) {
+    const isOwnerMe = !!(r.me && r.me.owner === true);
+    if (coTab) coTab.style.display = isOwnerMe ? '' : 'none';
+    if (!isOwnerMe) {
       const pane = document.getElementById('tab-companies');
       if (pane) pane.classList.add('hidden');
       const btn = document.querySelector('[data-tab="companies"]');
@@ -611,7 +612,7 @@ async function ensureOwnerOnlyTab() {
     const me = await res.json();
     if (!me || !me.user) return;
     ownerRoleChecked = true;
-    if (me.user.role !== 'super') {
+    if (me.user.owner !== true) {
       const btn = document.querySelector('[data-tab="companies"]');
       if (btn) btn.style.display = 'none';
       const pane = document.getElementById('tab-companies');

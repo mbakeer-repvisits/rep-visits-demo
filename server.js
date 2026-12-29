@@ -407,6 +407,9 @@ function withSupplier(items) {
 
 function isAdmin(u) { return !!u && (u.role === 'admin' || u.role === 'super'); }
 function isSuper(u) { return !!u && (u.role === 'super' || u.role === 'owner'); }
+// المالك = حساب واحد بس (محمود). أي حد تاني — مدير أو مدير عام — مش مالك
+const OWNER_USERNAME = 'mahmoud';
+function isOwner(u) { return !!u && u.owner === true; }
 function branchesOf(u) {
   if (!u) return [];
   if (Array.isArray(u.branches) && u.branches.length) return u.branches;
@@ -560,6 +563,10 @@ function migrate() {
   db.deals = db.deals || [];
   db.suppliers = db.suppliers || [];
   db.companies = db.companies || [];
+  for (const u of db.users || []) {
+    const shouldOwn = String(u.username || '').toLowerCase() === OWNER_USERNAME;
+    if (!!u.owner !== shouldOwn) u.owner = shouldOwn;
+  }
   db.codings = db.codings || [];
   db.announcements = db.announcements || [];
   for (const u of db.users || []) {
@@ -1360,7 +1367,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         token,
         expires_in: AUTH.TTL_DAYS * 86400,
-        user: { id: u.id, name: u.name, role: u.role, area: u.area || '', branches: branchesOf(u), must_change_password: !!u.must_change_password },
+        user: { id: u.id, name: u.name, role: u.role, area: u.area || '', branches: branchesOf(u), must_change_password: !!u.must_change_password, owner: isOwner(u) },
       });
     }
 
@@ -1392,6 +1399,7 @@ const server = http.createServer(async (req, res) => {
         user: {
           id: me.id, name: me.name, role: me.role, area: me.area || '',
           branches: branchesOf(me), must_change_password: !!me.must_change_password,
+          owner: isOwner(me),
         },
       });
     }
@@ -2417,7 +2425,7 @@ const server = http.createServer(async (req, res) => {
 
     /* -------------------- الشركات: عدد المندوبين والإجماليات -------------------- */
     if (p === '/api/companies/summary' && req.method === 'GET') {
-      if (!isSuper(me)) return send(res, 403, { error: 'الشاشة دي للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي للمالك بس' });
       const reps = (db.users || []).filter((u) => u.role === 'rep');
       const rows = (db.companies || []).map((c) => {
         const mine = reps.filter((u) => u.company_id === c.id);
@@ -2458,7 +2466,7 @@ const server = http.createServer(async (req, res) => {
 
     // إضافة شركة من عند المالك
     if (p === '/api/companies' && req.method === 'POST') {
-      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
       const b = await readBody(req);
       const name = String(b.name || '').trim();
       if (!name) return send(res, 400, { error: 'اكتب اسم الشركة' });
@@ -2478,7 +2486,7 @@ const server = http.createServer(async (req, res) => {
 
     const coM = /^\/api\/companies\/([\w]+)$/.exec(p);
     if (coM && req.method === 'DELETE') {
-      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
       const c = (db.companies || []).find((x) => x.id === coM[1]);
       if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
       db.companies = db.companies.filter((x) => x.id !== c.id);
@@ -2490,7 +2498,7 @@ const server = http.createServer(async (req, res) => {
     // تسعير الشركة: بالمندوب أو باقة شهرية
     const billM = /^\/api\/companies\/([\w]+)\/billing$/.exec(p);
     if (billM && req.method === 'PATCH') {
-      if (!isSuper(me)) return send(res, 403, { error: 'التسعير للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'التسعير للمالك بس' });
       const c = (db.companies || []).find((x) => x.id === billM[1]);
       if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
       const b = await readBody(req);
@@ -2505,7 +2513,7 @@ const server = http.createServer(async (req, res) => {
     // ربط / فك ربط مندوب بشركة
     const coRepM = /^\/api\/companies\/([\w]+)\/reps$/.exec(p);
     if (coRepM && req.method === 'POST') {
-      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
       const c = (db.companies || []).find((x) => x.id === coRepM[1]);
       if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
       const b = await readBody(req);
@@ -2517,7 +2525,7 @@ const server = http.createServer(async (req, res) => {
     }
     const coRepDelM = /^\/api\/companies\/([\w]+)\/reps\/([\w]+)$/.exec(p);
     if (coRepDelM && req.method === 'DELETE') {
-      if (!isSuper(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
+      if (!isOwner(me)) return send(res, 403, { error: 'الشركات دي للمالك بس' });
       const u = (db.users || []).find((x) => x.id === coRepDelM[2]);
       if (!u) return send(res, 404, { error: 'المندوب مش موجود' });
       if (u.company_id === coRepDelM[1]) u.company_id = null;
@@ -2533,14 +2541,15 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         users: list.map((u) => ({
           id: u.id, name: u.name, username: u.username, role: u.role,
-          role_label: u.role === 'super' ? 'مالك' : u.role === 'admin' ? 'مدير' : 'مندوب',
+          role_label: isOwner(u) ? 'مالك' : u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مدير' : 'مندوب',
+          owner: isOwner(u),
           area: u.area || '', branches: branchesOf(u), active: u.active !== false,
           company_id: u.company_id || null,
           company_name: ((db.companies || []).find((c) => c.id === u.company_id) || {}).name || '',
           must_change_password: !!u.must_change_password,
         })),
         branches: [...new Set((db.users || []).flatMap((u) => branchesOf(u)))].sort(),
-        me: { id: me.id, role: me.role, branches: branchesOf(me) },
+        me: { id: me.id, role: me.role, branches: branchesOf(me), owner: isOwner(me) },
       });
     }
 
@@ -2548,6 +2557,7 @@ const server = http.createServer(async (req, res) => {
       if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تضيف مستخدم' });
       const b = await readBody(req);
       const role = ['rep', 'admin', 'super'].includes(b.role) ? b.role : 'rep';
+      if (b.owner === true) return send(res, 403, { error: 'مفيش مالك تاني — المالك حساب واحد بس' });
       if ((role === 'admin' || role === 'super') && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء' });
       const name = String(b.name || '').trim();
       const username = String(b.username || '').trim().toLowerCase();
@@ -2576,6 +2586,7 @@ const server = http.createServer(async (req, res) => {
       if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تعدّل مستخدم' });
       const u = (db.users || []).find((x) => x.id === um[1]);
       if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      if (isOwner(u) && !isOwner(me)) return send(res, 403, { error: 'حساب المالك ميتعدّلش من حد تاني' });
       if (u.role === 'super' && !isSuper(me)) return send(res, 403, { error: 'مش من حقك تعدّل مدير عام' });
       if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
       const b = await readBody(req);
@@ -2605,6 +2616,7 @@ const server = http.createServer(async (req, res) => {
       const u = (db.users || []).find((x) => x.id === um[1]);
       if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
       if (u.id === me.id) return send(res, 400, { error: 'مش ممكن تعطّل حسابك انت' });
+      if (isOwner(u)) return send(res, 403, { error: 'حساب المالك ميتعطّلش' });
       if (u.role === 'super') return send(res, 403, { error: 'المدير العام ميتعطّلش من هنا' });
       if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
       // حذف نهائي (purge) للحسابات اللي ملهاش أي بيانات — غير كده تعطيل
