@@ -709,6 +709,78 @@ function showPhSug() {
   }));
 }
 
+/* اقتراحات الصيدليات الموجودة وأنت بتكتب اسمها في «إضافة صيدلية»
+   (نفس منطق ٣ كم: الأقرب الأول، ولو مفيش قريب بيدور في الكل ويقول كده) */
+function suggestPharmacies(typed) {
+  const n = normName(typed);
+  const pos = state.pos;
+  const all = (state.pharmacies || []);
+  const scored = all.map((p) => {
+    const pn = normName(p.name);
+    const contains = pn.includes(n) || n.includes(pn);
+    const sim = phSimilarity(n, pn);
+    return { p, contains, sim, dist: phDistM(pos, p) };
+  }).filter((x) => x.contains || x.sim >= 0.55);
+  const NEAR_M = 3000;
+  const withDist = scored.filter((x) => x.dist != null);
+  const near = withDist.filter((x) => x.dist <= NEAR_M).sort((a, b) => a.dist - b.dist);
+  let list;
+  let note = '';
+  if (pos && near.length) {
+    list = near.slice(0, 8);
+  } else {
+    list = scored.slice().sort((a, b) => (b.sim - a.sim) || ((a.dist ?? 1e9) - (b.dist ?? 1e9))).slice(0, 8);
+    note = pos ? 'مفيش صيدليات قريبة منك (٣ كم) — بدور في كل الصيدليات' : 'الموقع مش متاح دلوقتي — بدور في كل الصيدليات';
+  }
+  return { list, note, any: scored.length > 0 };
+}
+
+let addPhSugItems = [];
+
+function hideAddPhSug() {
+  const box = $('#add-ph-sug');
+  if (box) box.classList.add('hidden');
+  addPhSugItems = [];
+}
+
+function showAddPhSug() {
+  const input = $('#add-name');
+  const box = $('#add-ph-sug');
+  if (!input || !box) return;
+  const typed = input.value.trim();
+  if (typed.length < 2) { hideAddPhSug(); return; }
+  const { list, note, any } = suggestPharmacies(typed);
+  if (!any) { hideAddPhSug(); return; }
+  addPhSugItems = list.map((x) => x.p);
+  box.innerHTML = '<div class="ps-note">' + (note || 'صيدليات موجودة بنفس الاسم — دوس عليها بدل ما تضيفها جديدة') + '</div>' +
+    list.map((x, i) => `
+      <button type="button" data-addsug="${i}">
+        <div class="ps-name">${escapeHtml(x.p.name)}${x.p.status === 'pending' ? '<span class="ps-wait">بانتظار الاعتماد</span>' : ''}</div>
+        <div class="ps-sub">
+          <span>${escapeHtml([x.p.area, x.p.address].filter(Boolean).join(' · ') || 'بدون عنوان')}</span>
+          ${x.dist != null ? `<span class="ps-dist">${phFmtDist(x.dist)}</span>` : ''}
+        </div>
+      </button>`).join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-addsug]').forEach((b) => b.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const p = addPhSugItems[+b.dataset.addsug];
+    if (!p) return;
+    hideAddPhSug();
+    const modal = $('#add-modal');
+    if (modal) modal.classList.add('hidden');
+    toast('الصيدلية دي موجودة بالفعل: ' + p.name);
+    openVisitModal(p.id);
+  }));
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'add-name') showAddPhSug();
+});
+document.addEventListener('click', (e) => {
+  if (e.target && e.target.id !== 'add-name') hideAddPhSug();
+});
+
 function pickPhSug(i) {
   const p = phSugItems[i];
   const input = $('#visit-pharmacy-name');

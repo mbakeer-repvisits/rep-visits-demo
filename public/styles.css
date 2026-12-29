@@ -591,3 +591,7 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
 .oi-del{margin-top:6px;border:1px solid #f0c9c9;background:#fdf1f1;color:#a32020;border-radius:9px;
   padding:6px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:32px}
 .oi-del:active{background:#fbe3e3}
+
+/* حقل اسم الصيدلية مع قايمة الاقتراحات تحته */
+.ph-input-wrap{position:relative;display:block}
+.ph-sug .ps-add{background:var(--primary-soft);border-top:1px solid var(--line)}
