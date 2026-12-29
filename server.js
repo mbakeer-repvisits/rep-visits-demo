@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
-const { parseToLines } = require('./lib/parser');
+const { parseToLines, parseDealText, matchLine, buildVocab } = require('./lib/parser');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -988,6 +988,22 @@ const server = http.createServer(async (req, res) => {
       const lng = parseFloat(b.lng);
       if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'الموقع غير متاح، فعّل GPS وحاول تاني' });
       let ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      // اسم جديد مش في القايمة → بنضيفه كصيدلية «بانتظار الاعتماد»
+      const newName = String(b.pharmacy_name || '').trim();
+      if (!ph && newName) {
+        const existing = db.pharmacies.find((x) => x.name.trim() === newName);
+        if (existing) {
+          ph = existing;
+        } else {
+          ph = {
+            id: id('ph'), name: newName, lat, lng,
+            address: String(b.address || '').trim(), area: areaAt({ lat, lng }),
+            status: 'pending', photo: savePhoto(b.photo, 'ph'),
+            created_by: me.id, created_at: now(),
+          };
+          db.pharmacies.push(ph);
+        }
+      }
       if (!ph && b.lat && b.lng) {
         // لو مفيش صيدلية مختارة، خد أقرب صيدلية معتمدة جوه 100 متر
         const ev = evaluateGeofence(me.id, { lat, lng }, false);
@@ -1410,6 +1426,26 @@ const server = http.createServer(async (req, res) => {
       db.deals.push(d);
       saveDb();
       return send(res, 200, { deal: publicDeal(d) });
+    }
+
+    if (p === '/api/deals/parse' && req.method === 'POST') {
+      const b = await readBody(req);
+      const text = String(b.text || '').trim();
+      if (!text) return send(res, 400, { error: 'اكتب أو املي الديل الأول' });
+      const parsed = parseDealText(text);
+      const vocab = buildVocab(db.items || []);
+      const line = matchLine({ raw: text, name: parsed.name || text, qty: parsed.qty }, db.items || [], vocab);
+      return send(res, 200, {
+        name: line.needs_review ? parsed.name : line.name,
+        typed: parsed.name,
+        qty: parsed.qty,
+        price: parsed.price,
+        item_id: line.item_id,
+        code: line.code,
+        unit: line.unit,
+        needs_review: line.needs_review,
+        suggestions: line.suggestions || [],
+      });
     }
 
     if (p === '/api/deals' && req.method === 'GET') {

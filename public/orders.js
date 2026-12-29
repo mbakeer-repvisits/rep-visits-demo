@@ -565,18 +565,19 @@ async function saveVisitThenOrder() {
     const r = await api('/api/visits', {
       method: 'POST',
       body: {
-        pharmacy_id: $('#visit-pharmacy').value,
+        pharmacy_id: $('#visit-pharmacy').value || null,
+        pharmacy_name: $('#visit-pharmacy-name').value.trim(),
         lat: p.lat, lng: p.lng,
         photo: state.visitPhoto,
         note: $('#visit-note').value,
         source: 'manual',
       },
     });
-    if (typeof flushDeals === 'function') await flushDeals(r.visit.id);
+    if (typeof flushDeals === 'function') await flushDeals(r.visit.id, r.visit.pharmacy_id);
     closeModal('visit-modal');
     toast('الزيارة اتسجلت ✓ — سجّل الطلب');
     await Promise.all([loadVisits(), loadPharmacies(), loadOrders()]);
-    await openOrderSheet({ pharmacyId: $('#visit-pharmacy').value, visitId: r.visit.id });
+    await openOrderSheet({ pharmacyId: r.visit.pharmacy_id || $('#visit-pharmacy').value, visitId: r.visit.id });
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
 }

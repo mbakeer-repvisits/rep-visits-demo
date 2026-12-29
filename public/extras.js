@@ -154,9 +154,9 @@ $('#deal-add').addEventListener('click', () => {
 });
 
 /** يبعت الديلات المعلقة على زيارة معينة */
-async function flushDeals(visitId) {
+async function flushDeals(visitId, pharmacyId) {
   if (!extras.deals.length) return 0;
-  const phId = $('#visit-pharmacy') ? $('#visit-pharmacy').value : null;
+  const phId = pharmacyId || ($('#visit-pharmacy') ? $('#visit-pharmacy').value : null);
   let done = 0;
   for (const d of extras.deals) {
     try {
@@ -366,3 +366,162 @@ function initSpeech() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpeech);
 else initSpeech();
+
+/* ------------------ اسم الصيدلية الحر + تحذير التشابه ------------------ */
+function normName(s) {
+  return String(s || '')
+    .replace(/[\u064B-\u0652]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function similarPharmacy(name) {
+  const n = normName(name);
+  if (n.length < 3) return null;
+  let best = null;
+  for (const p of state.pharmacies.filter((x) => x.status === 'approved')) {
+    const pn = normName(p.name);
+    if (pn === n) continue;
+    if (pn.includes(n) || n.includes(pn)) return p;
+    const d = Math.abs(pn.length - n.length);
+    let same = 0;
+    for (let i = 0; i < Math.min(pn.length, n.length); i++) if (pn[i] === n[i]) same++;
+    if (same / Math.max(pn.length, n.length) > 0.75 && d <= 4) best = p;
+  }
+  return best;
+}
+
+function syncVisitPharmacy() {
+  const input = $('#visit-pharmacy-name');
+  const warn = $('#visit-ph-warn');
+  if (!input || !warn) return;
+  const name = input.value.trim();
+  const exact = state.pharmacies.find((p) => p.status === 'approved' && normName(p.name) === normName(name));
+  $('#visit-pharmacy').value = exact ? exact.id : '';
+  if (!name) { warn.classList.add('hidden'); return; }
+  if (exact) { warn.classList.add('hidden'); return; }
+  const near = similarPharmacy(name);
+  if (near) {
+    warn.classList.remove('hidden');
+    warn.innerHTML = `<div>الاسم قريب من <b>${escapeHtml(near.name)}</b> — هو نفسه ولا صيدلية جديدة؟</div>
+      <div class="warn-actions">
+        <button class="btn ghost small" id="use-near" type="button">هو نفسه — استخدم ${escapeHtml(near.name)}</button>
+        <button class="btn ghost small" id="add-new" type="button">لأ، صيدلية جديدة</button>
+      </div>`;
+    const b = $('#use-near');
+    if (b) b.addEventListener('click', () => {
+      input.value = near.name;
+      $('#visit-pharmacy').value = near.id;
+      warn.classList.add('hidden');
+    });
+    const nb = $('#add-new');
+    if (nb) nb.addEventListener('click', () => {
+      $('#visit-pharmacy').value = '';
+      warn.classList.add('hidden');
+      toast('هتتضاف كصيدلية جديدة مع حفظ الزيارة');
+    });
+  } else {
+    warn.classList.remove('hidden');
+    warn.innerHTML = 'الصيدلية دي مش في القايمة — هتتضاف كصيدلية جديدة «بانتظار الاعتماد» مع حفظ الزيارة.';
+  }
+}
+
+const _openVisit = openVisitModal;
+openVisitModal = async function (id) {
+  await _openVisit(id);
+  syncVisitPharmacy();
+};
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'visit-pharmacy-name') syncVisitPharmacy();
+});
+document.addEventListener('focusin', (e) => {
+  if (e.target && e.target.id === 'visit-pharmacy-name') e.target.select();
+});
+
+/* ------------------------------ مودال الديل ------------------------------ */
+function openDealModal() {
+  const visitName = $('#visit-pharmacy-name') ? $('#visit-pharmacy-name').value.trim() : '';
+  if (!visitName) { toast('اكتب اسم الصيدلية الأول'); return; }
+  $('#deal-modal').classList.remove('hidden');
+  $('#deal-speech').value = '';
+  $('#deal-item').value = '';
+  $('#deal-qty').value = '1';
+  $('#deal-price').value = '';
+  $('#deal-result').value = 'agreed';
+  if (typeof initDealSpeech === 'function') initDealSpeech();
+}
+
+$('#deal-open').addEventListener('click', openDealModal);
+$('#deal-done').addEventListener('click', () => $('#deal-modal').classList.add('hidden'));
+
+function updateDealCount() {
+  const c = $('#deal-count');
+  if (c) c.textContent = String(extras.deals.length);
+}
+const _renderDeals = renderDeals;
+renderDeals = function () { _renderDeals(); updateDealCount(); };
+
+/* ------------------------ إملاء الديل (نفس Web Speech) ------------------------ */
+function initDealSpeech() {
+  const btn = $('#deal-mic');
+  const note = $('#deal-mic-note');
+  if (!btn || !note || btn.dataset.ready === '1') return;
+  btn.dataset.ready = '1';
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) {
+    note.textContent = 'استخدم مايك الكيبورد';
+    note.classList.add('soon-hint');
+    return;
+  }
+  const rec = new Rec();
+  rec.lang = 'ar-EG';
+  rec.continuous = true;
+  rec.interimResults = true;
+  let base = '';
+  const setState = (on) => {
+    btn.classList.toggle('listening', on);
+    note.textContent = on ? 'بيسمع… اتكلم' : 'اضغط واتكلم';
+    note.classList.remove('soon-hint');
+    note.classList.toggle('listening-chip', on);
+  };
+  rec.onstart = () => setState(true);
+  rec.onresult = (e) => {
+    let fin = '';
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const chunk = e.results[i][0].transcript;
+      if (e.results[i].isFinal) fin += chunk + ' ';
+      else interim += chunk;
+    }
+    if (fin) base = (base ? base + ' ' : '') + fin.trim();
+    $('#deal-speech').value = (base + (interim ? ' ' + interim : '')).trim();
+  };
+  rec.onerror = () => setState(false);
+  rec.onend = () => setState(false);
+  btn.disabled = false;
+  btn.addEventListener('click', () => {
+    if (btn.classList.contains('listening')) { rec.stop(); return; }
+    base = $('#deal-speech').value.trim();
+    try { rec.start(); } catch (e) { toast('الميك مشتغلش — جرّب تاني'); }
+  });
+  setState(false);
+}
+
+$('#deal-parse').addEventListener('click', async () => {
+  const text = $('#deal-speech').value.trim();
+  if (!text) return toast('اتكلم أو اكتب الديل الأول');
+  const btn = $('#deal-parse');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/deals/parse', { method: 'POST', body: { text } });
+    $('#deal-item').value = r.name || '';
+    $('#deal-qty').value = String(r.qty || 1);
+    $('#deal-price').value = r.price != null ? String(r.price) : '';
+    extras.dealResults = r.item_id
+      ? [{ id: r.item_id, name: r.name, unit: r.unit }]
+      : (r.suggestions || []).map((s) => ({ id: s.id, name: s.name, unit: s.unit }));
+    toast(r.needs_review ? 'الصنف مش متأكد منه — راجعه' : 'اتقرأ الصنف والكمية والسعر ✓');
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});

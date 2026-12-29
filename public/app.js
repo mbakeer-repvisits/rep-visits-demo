@@ -395,11 +395,20 @@ function closeModal(id) { $('#' + id).classList.add('hidden'); }
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
 
 async function openVisitModal(preselectId) {
-  const sel = $('#visit-pharmacy');
   const approved = state.pharmacies.filter((p) => p.status === 'approved');
-  sel.innerHTML = approved.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} — ${fmtDist(p.distance_m)}</option>`).join('');
-  const nearest = approved.find((p) => p.distance_m != null && p.distance_m <= 100) || approved[0];
-  sel.value = preselectId || (nearest ? nearest.id : '');
+  const fillList = () => {
+    const fresh = state.pharmacies.filter((p) => p.status === 'approved');
+    $('#visit-ph-list').innerHTML = fresh
+      .map((p) => `<option value="${escapeHtml(p.name)}"></option>`)
+      .join('');
+    return fresh;
+  };
+  const fresh = fillList();
+  const chosen = preselectId ? fresh.find((p) => p.id === preselectId) : null;
+  const nearest = chosen || fresh.find((p) => p.distance_m != null && p.distance_m <= 100) || fresh[0];
+  $('#visit-pharmacy-name').value = nearest ? nearest.name : '';
+  $('#visit-pharmacy').value = nearest ? nearest.id : '';
+  $('#visit-ph-warn').classList.add('hidden');
   state.visitPhoto = null;
   $('#visit-photo-preview').classList.add('hidden');
   $('#visit-note').value = '';
@@ -411,9 +420,8 @@ async function openVisitModal(preselectId) {
     ? 'الموقع التجريبي مستخدم (GPS مش متاح)'
     : `الموقع اتحدد — دقة ±${state.accuracy} متر`;
   await loadPharmacies();
-  const fresh = state.pharmacies.filter((p) => p.status === 'approved');
-  sel.innerHTML = fresh.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} — ${fmtDist(p.distance_m)}</option>`).join('');
-  sel.value = preselectId || (fresh.find((p) => p.distance_m != null && p.distance_m <= 100) || fresh[0] || {}).id;
+  fillList();
+  if (typeof syncVisitPharmacy === 'function') syncVisitPharmacy();
 }
 
 $('#visit-btn').addEventListener('click', () => openVisitModal());
@@ -428,14 +436,15 @@ $('#visit-save').addEventListener('click', async () => {
     const saved = await api('/api/visits', {
       method: 'POST',
       body: {
-        pharmacy_id: $('#visit-pharmacy').value,
+        pharmacy_id: $('#visit-pharmacy').value || null,
+        pharmacy_name: $('#visit-pharmacy-name').value.trim(),
         lat: p.lat, lng: p.lng,
         photo: state.visitPhoto,
         note: $('#visit-note').value,
         source: 'manual',
       },
     });
-    if (typeof flushDeals === 'function') await flushDeals(saved.visit.id);
+    if (typeof flushDeals === 'function') await flushDeals(saved.visit.id, saved.visit.pharmacy_id);
     closeModal('visit-modal');
     toast('الزيارة اتحفظت ✓');
     await Promise.all([loadVisits(), loadPharmacies()]);
