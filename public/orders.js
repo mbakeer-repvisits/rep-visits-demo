@@ -460,18 +460,28 @@ async function searchCatalog(term) {
   try {
     const r = await api('/api/items?q=' + encodeURIComponent(term) + '&limit=12');
     ord.results = r.items;
+    ord.offlineResults = false;
     renderResults(term);
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    // النت قطع؟ بندور في الكتالوج المحفوظ على الموبايل
+    const local = (typeof offlineSearch === 'function') ? offlineSearch(term, 12) : [];
+    if (local.length) {
+      ord.results = local;
+      ord.offlineResults = true;
+      renderResults(term);
+    } else toast(e.message);
+  }
 }
 
 function renderResults(term) {
   const box = $('#ord-results');
   const rows = ord.results.map(
     (it) => `<li data-pick="${it.id}">
-      <div><b>${escapeHtml(it.name)}</b><span class="small muted">${escapeHtml(it.code)} · ${escapeHtml(it.unit)}</span></div>
+      <div><b>${escapeHtml(it.name)}</b><span class="small muted">${escapeHtml(it.code)} · ${escapeHtml(it.unit)}${it.supplier_name ? ' · ' + escapeHtml(it.supplier_name) : ''}</span></div>
       <span class="price">${fmtMoney(it.price)}</span>
     </li>`
   );
+  if (ord.offlineResults) rows.unshift('<li class="off-note">النت واقف — بتدور في الكتالوج المحفوظ على الموبايل</li>');
   rows.push(`<li class="free-add" data-free-add="1">
       <div><b>+ ضيف «${escapeHtml(term)}» كنص حر</b><span class="small muted">مش في الكتالوج — هيتسجل باسمه وهيتعلم عليه</span></div>
     </li>`);
@@ -610,7 +620,19 @@ async function persistOrder(status) {
   if (!ord.items.length) throw new Error('ضيف صنف واحد على الأقل');
   await ensurePendingVisit();
   if (!ord.id) {
-    const r = await api('/api/orders', { method: 'POST', body: orderPayload('draft') });
+    const payload = orderPayload('draft');
+    let r = null;
+    try {
+      r = await api('/api/orders', { method: 'POST', body: payload });
+    } catch (e) {
+      // النت قطع في نص الشغل: الطلب يتحفظ على الموبايل ويتزامن لوحده لما يرجع
+      if (typeof queueOrder === 'function' && (navigator.onLine === false || /fetch|network|Failed/i.test(String(e.message)))) {
+        queueOrder(payload);
+        saveLocalDraft();
+        throw new Error('النت قطع — الطلب محفوظ على الموبايل وهيتزامن لوحده لما النت يرجع');
+      }
+      throw e;
+    }
     ord.id = r.order.id;
     ord.seq_label = r.order.seq_label;
     ord.status = r.order.status;

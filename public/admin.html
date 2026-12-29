@@ -250,7 +250,7 @@
         <p class="section-title">العروض ومين اشتغل عليها</p>
         <table class="admin-table" id="offers-table">
           <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
-          <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -304,8 +304,8 @@
       <div class="card pad">
         <p class="section-title">الأصناف <span class="pill" id="cat-count">0</span></p>
         <table class="admin-table" id="catalog-table">
-          <thead><tr><th>الكود</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر القطعة</th><th>سعر المستهلك</th><th></th></tr></thead>
-          <tbody><tr><td colspan="5" class="empty">—</td></tr></tbody>
+          <thead><tr><th>الكود</th><th>اسم الصنف</th><th>الوحدة</th><th>الشركة</th><th>سعر القطعة</th><th>سعر المستهلك</th><th></th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -591,6 +591,7 @@ function renderCatalog() {
         <td class="mono">${esc(i.code || '—')}</td>
         <td>${esc(i.name)}${i.price_multi ? ' <span class="tag wait" title="الملف فيه أكتر من سعر للصنف">سعرين</span>' : ''}</td>
         <td class="muted">${esc(i.unit || '')}</td>
+        <td class="muted">${esc(i.supplier_name || '—')}</td>
         <td class="mono">${i.price == null ? '—' : money(i.price)}</td>
         <td class="mono muted">${i.price_retail == null ? '—' : money(i.price_retail)}</td>
         <td><button class="btn ghost small" data-del-item="${i.id}">حذف</button></td>

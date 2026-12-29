@@ -388,6 +388,20 @@ function syncCatalogWithFile() {
   }
 }
 
+/* اسم الشركة/الماركة لأي صنف — بيستخدم في الكتالوج عند المندوب والمشرف */
+function supplierNameOf(item) {
+  if (!item || !item.supplier_id) return '';
+  const sup = (db.suppliers || []).find((s) => s.id === item.supplier_id);
+  return sup ? sup.name : '';
+}
+function withSupplier(items) {
+  return items.map((it) => ({
+    id: it.id, code: it.code, name: it.name, unit: it.unit, price: it.price,
+    price_retail: it.price_retail, active: it.active !== false,
+    supplier_id: it.supplier_id || null, supplier_name: supplierNameOf(it),
+  }));
+}
+
 /* ---------------------- الشركات: تنظيف سؤال المندوب ---------------------- */
 const COMPANY_NOISE = ['اعرض', 'اعرضلي', 'عرض', 'وريني', 'عايز', 'اشوف', 'أشوف', 'كل', 'جميع', 'قايمة', 'قائمة',
   'أصناف', 'اصناف', 'منتجات', 'منتج', 'شركة', 'شركه', 'شركات', 'الخاصة', 'بتاعة', 'بتاع', 'من', 'عن', 'لي', 'لى', 'عند'];
@@ -1521,12 +1535,19 @@ const server = http.createServer(async (req, res) => {
           (x) => normalizeAr(x.name).includes(term) || normalizeAr(x.code).includes(term) || String(x.name || '').toLowerCase().includes(plain)
         );
       }
-      return send(res, 200, { items: list.slice(0, limit), total: (db.items || []).length });
+      return send(res, 200, { items: withSupplier(list.slice(0, limit)), total: (db.items || []).length });
     }
 
     if (p === '/api/items/all' && req.method === 'GET') {
       if (me.role !== 'admin') return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
-      return send(res, 200, { items: db.items || [], count: (db.items || []).length });
+      return send(res, 200, { items: withSupplier(db.items || []), count: (db.items || []).length });
+    }
+
+    // كتالوج كامل للمندوب يتخزن على الموبايل ويشتغل أوفلاين
+    if (p === '/api/items/offline' && req.method === 'GET') {
+      const items = withSupplier((db.items || []).filter((x) => x.active !== false))
+        .map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, price: i.price, supplier_name: i.supplier_name }));
+      return send(res, 200, { items, count: items.length, generated_at: new Date().toISOString() });
     }
 
     if (p === '/api/items/template.csv' && req.method === 'GET') {
