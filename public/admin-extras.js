@@ -773,7 +773,11 @@ async function loadVisitMap() {
       const coords = pts.filter((p) => p.lat != null && p.lng != null).map((p) => [p.lat, p.lng]);
       if (coords.length) {
         const bounds = L.latLngBounds(coords);
-        vmapMap.fitBounds(bounds.pad(0.2), { maxZoom: 12 });
+        // لازم نستنى لحد ما الكونتينر ياخد مقاسه الحقيقي، وإلا الخريطة بتفضل على زوم العالم
+        setTimeout(() => {
+          vmapMap.invalidateSize();
+          vmapMap.fitBounds(bounds.pad(0.2), { maxZoom: 12 });
+        }, 150);
       }
     }
     window.__vmap = { map: vmapMap, layer: vmapLayer, count: pts.length };
