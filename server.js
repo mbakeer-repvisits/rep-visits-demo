@@ -2010,7 +2010,11 @@ const server = http.createServer(async (req, res) => {
       const visits = (db.visits || []).filter((v) => new Date(v.created_at).getTime() >= since && inScope(v.rep_id));
       const orders = (db.orders || []).filter((o) => new Date(o.created_at).getTime() >= since && inScope(o.rep_id));
       const sent = orders.filter((o) => o.status === 'sent');
-      const value = sent.reduce((sum, o) => sum + Number((o.totals && o.totals.total) || 0), 0);
+      const orderValue = (o) => {
+        if (o.totals && o.totals.total != null) return Number(o.totals.total) || 0;
+        return (o.items || []).reduce((t, l) => t + (Number(l.price) || 0) * (Number(l.qty) || 0), 0);
+      };
+      const value = sent.reduce((sum, o) => sum + orderValue(o), 0);
       const noOrder = visits.filter((v) => !orders.some((o) => o.visit_id === v.id));
       const reps = (db.users || []).filter((u) => u.role === 'rep' && (isSuper(me) || sameBranch(me, u)));
       const onShift = reps.filter((u) => shiftOf(u.id).active);
@@ -2037,7 +2041,7 @@ const server = http.createServer(async (req, res) => {
         return {
           id: u.id, name: u.name, area: branchesOf(u)[0] || '—',
           visits: v, orders: o.length,
-          value: Math.round(o.reduce((s2, x) => s2 + Number((x.totals && x.totals.total) || 0), 0)),
+          value: Math.round(o.reduce((s2, x) => s2 + orderValue(x), 0)),
           on_shift: shiftOf(u.id).active,
           last_seen: shiftOf(u.id).last_seen || null,
         };
@@ -2050,7 +2054,7 @@ const server = http.createServer(async (req, res) => {
         const o = sent.filter((x) => ids.includes(x.rep_id));
         return {
           name: b, reps: ids.length, visits: v, orders: o.length,
-          value: Math.round(o.reduce((s2, x) => s2 + Number((x.totals && x.totals.total) || 0), 0)),
+          value: Math.round(o.reduce((s2, x) => s2 + orderValue(x), 0)),
         };
       }).sort((a, b) => b.visits - a.visits);
 
@@ -2071,6 +2075,9 @@ const server = http.createServer(async (req, res) => {
           value: Math.round(value),
           no_order: noOrder.length,
           pending_clients: pendingClients.length,
+          stale: staleCustomers(settings().stale_days || 7, {
+            branch: null, branches: isSuper(me) ? null : branchesOf(me),
+          }).length,
           reps_total: reps.length,
           reps_on_shift: onShift.length,
           active_reps: byRep.filter((r) => r.visits > 0).length,

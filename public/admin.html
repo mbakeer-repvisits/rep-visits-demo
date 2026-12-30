@@ -849,7 +849,8 @@ async function loadDashboard() {
     dashCard('زيارات', k.visits, dashRange === 'today' ? 'النهاردة' : 'في الفترة', ''),
     dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + Number(k.value || 0).toLocaleString('en-US') + ' ج.م', 'orders'),
     dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'مفيش أسباب مسجلة', 'reports', '#b45309'),
-    dashCard('عملاء محتاجين زيارة', k.pending_clients === undefined ? '—' : k.pending_clients, 'بانتظار الاعتماد', 'clients', '#b45309'),
+    dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'عدّوا ' + ((d.days && d.days > 1) ? '' : '') + 'المدة المحددة', 'reports', '#b45309'),
+    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء» واعتمدهم', 'clients', '#b45309'),
     dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا في الفترة: ' + k.active_reps, 'team'),
   ].join('');
   $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
