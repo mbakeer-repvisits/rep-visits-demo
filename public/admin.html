@@ -781,10 +781,7 @@ function init() {
 async function refresh() {
   let d;
   try { d = await api('/api/admin/summary'); } catch (e) { return; }
-  $('#st-visits').textContent = d.visits.length;
-  $('#st-orders').textContent = d.orders_stats.sent_today;
-  $('#st-value').textContent = Number(d.orders_stats.value_today || 0).toLocaleString('en-US');
-  $('#st-pending').textContent = d.pending.length;
+  const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
   const lv = document.querySelector('#last-visit');
   if (lv) {
     if (d.last_visit && d.last_visit.at) {
@@ -797,7 +794,7 @@ async function refresh() {
       lv.textContent = 'مفيش زيارات مسجلة من قبل';
     }
   }
-  $('#updated').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  setTxt('#updated', new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
 
   layer.clearLayers();
   for (const ph of d.pharmacies) {
@@ -817,11 +814,12 @@ async function refresh() {
   if (bounds.length) map.setView(bounds[0], 16);
 
   const active = d.reps.find((r) => r.last_lat != null);
-  $('#rep-line').textContent = active
+  setTxt('#rep-line', active
     ? `${active.name} · ${active.shift_active ? 'في الشيفت' : 'بره الشيفت'} · آخر إشارة ${active.last_seen_label || '—'} · زيارات النهاردة ${active.visits_today} · طلبات ${active.orders_today}`
-    : 'مفيش موقع مسجل لسه — المندوب لازم يبدأ الشيفت.';
+    : 'مفيش موقع مسجل لسه — المندوب لازم يبدأ الشيفت.');
 
   const pt = $('#pending-table tbody');
+  if (!pt) { if (typeof loadDashboard === 'function') loadDashboard(); return; }
   pt.innerHTML = d.pending.length
     ? d.pending.map((p) => `<tr>
         <td><b>${esc(p.name)}</b></td>
