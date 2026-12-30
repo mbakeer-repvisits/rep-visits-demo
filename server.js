@@ -2589,6 +2589,56 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // ملف العميل: بياناته المسجلة + مكانه + آخر زياراته
+    const custM = /^\/api\/admin\/customers\/([\w]+)$/.exec(p);
+    if (custM && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const ph = db.pharmacies.find((x) => x.id === custM[1]);
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
+      const codings = (db.codings || [])
+        .filter((c) => c.pharmacy_id === ph.id && c.status !== 'cancelled')
+        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const firstCoding = codings[0] || null;
+      const ownerId = firstCoding && firstCoding.rep_id ? firstCoding.rep_id : ph.created_by;
+      const owner = (db.users || []).find((u) => u.id === ownerId) || null;
+      const coderBranch = owner ? (branchesOf(owner)[0] || ph.area || '—')
+        : (firstCoding && firstCoding.by_company ? 'الشركة' : (ph.area || '—'));
+      if (!isSuper(me) && branchesOf(me).length
+        && !branchesOf(me).includes(coderBranch) && !branchesOf(me).includes(ph.area)) {
+        return send(res, 403, { error: 'العميل ده مش في فرعك' });
+      }
+      const visits = db.visits
+        .filter((v) => v.pharmacy_id === ph.id)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const cs = classStatus(ph);
+      return send(res, 200, {
+        customer: {
+          id: ph.id, name: ph.name, type: ph.type || 'pharmacy', type_label: clientTypeLabel(ph.type),
+          class: cs.class, class_target: cs.class_target, visits_month: cs.visits_month,
+          remaining: cs.remaining, interval_days: cs.interval_days, overdue: cs.overdue,
+          days_since: cs.days_since,
+          contact_name: ph.contact_name || '', phone: ph.phone || '',
+          area: ph.area || 'غير محددة', address: ph.address || '',
+          status: ph.status, registered_at: ph.created_at || null,
+          coded_by_name: firstCoding ? (firstCoding.rep_name || (owner ? owner.name : '—')) : (owner ? owner.name : '—'),
+          coded_by_branch: coderBranch,
+          lat: ph.lat, lng: ph.lng,
+          location_updated_at: ph.location_updated_at || null,
+          location_updated_by: ph.location_updated_by || '',
+          maps_url: 'https://www.google.com/maps/dir/?api=1&destination=' + ph.lat + ',' + ph.lng,
+        },
+        visits: visits.slice(0, 8).map((v) => ({
+          id: v.id, date: dateKey(new Date(v.created_at)), time: timeLabel(v.created_at),
+          rep_name: (db.users.find((u) => u.id === v.rep_id) || {}).name || '—',
+          note: v.note || '', distance_m: v.distance_m,
+          reason: reasonLabel(v.no_order_reason) || '',
+          has_order: (db.orders || []).some((o) => o.visit_id === v.id),
+        })),
+        visits_total: visits.length,
+        codings: codings.map((c) => ({ date: dateKey(new Date(c.created_at)), rep_name: c.rep_name, by_company: !!c.by_company })),
+      });
+    }
+
     if (p === '/api/admin/customers/info' && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'تعديل بيانات العميل للمشرفين بس' });
       const b = await readBody(req);

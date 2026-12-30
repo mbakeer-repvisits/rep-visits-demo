@@ -985,9 +985,9 @@ async function loadClients() {
   $('#cl-sum').textContent = `${r.count} عميل · ${s.with_phone || 0} عندهم تليفون مسجل`
     + (s.by_type ? ' · ' + s.by_type.map((t) => t.label + ': ' + t.count).join(' · ') : '');
 
-  $('#cl-list').innerHTML = (r.customers || []).map((c) => `<li>
+  $('#cl-list').innerHTML = (r.customers || []).map((c) => `<li data-cl-open="${c.id}" style="cursor:pointer">
       <div class="v-main" style="flex:1">
-        <div class="v-name">${esc(c.name)} <span class="tiny muted">(${esc(c.type_label)} · ${esc(c.class)})</span></div>
+        <div class="v-name">${esc(c.name)} <span class="tiny muted">(${esc(c.type_label)} · ${esc(c.class)})</span> <span class="tiny muted">›</span></div>
         <div class="v-note">${c.contact_name ? 'المسئول: ' + esc(c.contact_name) : 'مفيش مسئول مسجل'}${c.phone ? ' · ' + esc(c.phone) : ' · مفيش تليفون'}</div>
         <div class="v-note">${esc(c.area)} · ${esc(c.coded_by_branch || '—')} · ${c.visits_month}/${c.class_target} زيارة الشهر</div>
       </div>
@@ -1085,4 +1085,78 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) { toast(err.message); }
     finally { save.disabled = false; }
   });
+});
+
+
+/* ==================== ملف العميل: بياناته + مكانه + جوجل ماب ==================== */
+let cliMap = null, cliMarker = null, cliCurrent = null;
+
+async function openClientFile(id) {
+  let r;
+  try { r = await api('/api/admin/customers/' + id); }
+  catch (e) { toast(e.message); return; }
+  const c = r.customer;
+  cliCurrent = c;
+  $('#cli-title').textContent = c.name;
+  $('#cli-tags').innerHTML = `
+    <span class="area-chip">${esc(c.type_label)}</span>
+    <span class="area-chip">تصنيف ${esc(c.class)}</span>
+    <span class="area-chip ${c.overdue ? 'miss' : ''}">${c.visits_month}/${c.class_target} زيارة الشهر</span>
+    <span class="area-chip">${c.status === 'approved' ? 'معتمد' : 'بانتظار الاعتماد'}</span>`;
+  $('#cli-info').innerHTML = `
+    <div>المسئول: <b>${c.contact_name ? esc(c.contact_name) : '—'}</b>${c.phone ? ' · <b dir="ltr">' + esc(c.phone) + '</b>' : ''}</div>
+    <div>المنطقة: ${esc(c.area)} · الفرع: ${esc(c.coded_by_branch || '—')}</div>
+    <div>العنوان: ${c.address ? esc(c.address) : 'مفيش عنوان مسجل'}</div>
+    <div>كوّده: ${esc(c.coded_by_name || '—')}${c.registered_at ? ' · اتسجل في ' + esc(String(c.registered_at).slice(0, 10)) : ''}</div>
+    <div>آخر زيارة: ${c.days_since == null ? 'مفيش زيارات مسجلة' : 'من ' + c.days_since + ' يوم'} · إجمالي ${r.visits_total} زيارة</div>
+    <div class="tiny muted" dir="ltr">${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}</div>`;
+  $('#cli-maps').href = c.maps_url;
+  $('#cli-visits').innerHTML = (r.visits || []).map((v) => `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(v.date)} · ${esc(v.rep_name)}</div>
+        <div class="v-note">${v.has_order ? 'معاها طلب' : (v.reason ? 'من غير طلب — ' + esc(v.reason) : 'من غير طلب')}${v.note ? ' · ' + esc(v.note) : ''}</div>
+      </div>
+      <span class="tag wait">${v.distance_m == null ? '—' : v.distance_m + ' م'}</span>
+    </li>`).join('') || '<li class="empty">مفيش زيارات مسجلة</li>';
+
+  $('#cli-modal').classList.remove('hidden');
+  setTimeout(() => {
+    if (!cliMap) {
+      cliMap = L.map('cli-map', { zoomControl: true }).setView([c.lat, c.lng], 16);
+      L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(cliMap);
+      cliMarker = L.marker([c.lat, c.lng]).addTo(cliMap);
+    }
+    cliMarker.setLatLng([c.lat, c.lng]);
+    cliMap.setView([c.lat, c.lng], 16);
+    cliMap.invalidateSize();
+  }, 120);
+}
+
+document.addEventListener('click', (e) => {
+  const row = e.target.closest && e.target.closest('[data-cl-open]');
+  if (row && !e.target.closest('[data-cl-wa]') && !e.target.closest('[data-cl-edit]')) {
+    openClientFile(row.dataset.clOpen);
+    return;
+  }
+  if (e.target.closest && e.target.closest('#cli-wa')) {
+    if (!cliCurrent) return;
+    const num = waNumber(cliCurrent.phone);
+    if (!num) return toast('مفيش رقم مسجل للعميل ده');
+    const msg = $('#cl-msg') ? $('#cl-msg').value.trim() : 'السلام عليكم';
+    const text = cliCurrent.contact_name ? msg.replace(/^/, cliCurrent.contact_name + '، ') : msg;
+    const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(text);
+    const w = window.open(url, '_blank');
+    if (!w) window.location.href = url;
+    return;
+  }
+  if (e.target.closest && e.target.closest('#cli-edit')) {
+    if (!cliCurrent) return;
+    window.__clEditId = cliCurrent.id;
+    $('#cl-modal-title').textContent = cliCurrent.name;
+    $('#clm-type').value = cliCurrent.type || 'pharmacy';
+    $('#clm-class').value = cliCurrent.class || 'C';
+    $('#clm-contact').value = cliCurrent.contact_name || '';
+    $('#clm-phone').value = cliCurrent.phone || '';
+    $('#cl-modal').classList.remove('hidden');
+  }
 });
