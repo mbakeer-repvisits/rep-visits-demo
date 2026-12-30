@@ -2624,6 +2624,7 @@ const server = http.createServer(async (req, res) => {
             ...cs,
           };
         })
+        .filter((x) => x.status !== 'rejected')
         .filter((x) => !typeF || x.type === typeF)
         .filter((x) => !classF || x.class === classF)
         .filter((x) => !branchF || x.coded_by_branch === branchF)
