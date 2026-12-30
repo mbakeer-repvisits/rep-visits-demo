@@ -493,7 +493,8 @@ function isAdmin(u) { return !!u && (u.role === 'admin' || u.role === 'super'); 
 function isSuper(u) { return !!u && (u.role === 'super' || u.role === 'owner'); }
 // المالك = حساب واحد بس (محمود). أي حد تاني — مدير أو مدير عام — مش مالك
 const OWNER_USERNAME = 'mahmoud';
-function isOwner(u) { return !!u && u.owner === true; }
+// المالك هو حساب mahmoud دايمًا — حتى لو العلم على الحساب ضاع في إعادة زرع القاعدة
+function isOwner(u) { return !!u && (u.owner === true || String(u.username || '').toLowerCase() === OWNER_USERNAME); }
 function branchesOf(u) {
   if (!u) return [];
   if (Array.isArray(u.branches) && u.branches.length) return u.branches;
@@ -663,6 +664,9 @@ function migrate() {
       if (!Array.isArray(u.branches) || !u.branches.length) u.branches = ['طنطا', 'المحلة', 'كفر الزيات'];
     }
     if (!Array.isArray(u.branches)) u.branches = u.area ? [u.area] : [];
+  }
+  if (!(db.users || []).some((u) => String(u.username || '').toLowerCase() === OWNER_USERNAME)) {
+    console.warn('[auth] تحذير: مفيش حساب مالك (' + OWNER_USERNAME + ') في القاعدة — صلاحيات المالك مش هتشتغل لحد ما الحساب يترجع.');
   }
   db.notifications = db.notifications || [];
   db.offers = db.offers || [];
