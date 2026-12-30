@@ -59,19 +59,11 @@
   <nav class="admin-tabs" id="tabs">
     <button data-tab="home" class="active">اللوحة</button>
     <button data-tab="orders">الطلبات</button>
-    <button data-tab="deals">الديلات</button>
-    <button data-tab="hours">ساعات العمل</button>
-    <button data-tab="track">مسار اليوم</button>
-    <button data-tab="vmap">خريطة الزيارات</button>
-    <button data-tab="offers">العروض</button>
-    <button data-tab="catalog">الكتالوج</button>
-    <button data-tab="companies" id="tab-btn-companies">الشركات</button>
-    <button data-tab="users">المستخدمين</button>
-    <button data-tab="lost">أسباب ضياع الطلبات</button>
-    <button data-tab="locreq">تعديل المواقع</button>
     <button data-tab="clients">العملاء</button>
-    <button data-tab="classes">تصنيف العملاء</button>
-    <button data-tab="announce">إشعارات الفرع</button>
+    <button data-tab="reports">التقارير</button>
+    <button data-tab="team">الفريق</button>
+    <button data-tab="content">المحتوى</button>
+    <button data-tab="companies" id="tab-btn-companies">الشركات</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
 
@@ -535,7 +527,7 @@
     <div id="tab-classes" class="tab-pane hidden">
       <div class="card pad">
         <p class="section-title" style="margin:0 2px 10px">تصنيف العملاء وأهداف الزيارات الشهرية</p>
-        <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
+        <div id="cls-targets-block" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
           <label class="tiny muted">هدف A <input id="cls-tA" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
           <label class="tiny muted">هدف B <input id="cls-tB" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
           <label class="tiny muted">هدف C <input id="cls-tC" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
@@ -549,7 +541,19 @@
       </div>
     </div>
 
+    <div id="tab-reports" class="tab-pane hidden"></div>
+    <div id="tab-content" class="tab-pane hidden"></div>
+    <div id="tab-team" class="tab-pane hidden">
+      <div style="display:flex;justify-content:center;gap:8px;margin-bottom:10px">
+        <button id="team-sub-track" class="btn small">مسار اليوم</button>
+        <button id="team-sub-vmap" class="btn ghost small">زيارات في فترة</button>
+      </div>
+    </div>
+
     <div id="tab-settings" class="tab-pane hidden">
+      <div class="card pad" id="settings-targets-card" style="margin-bottom:14px">
+        <p class="section-title">أهداف الزيارات الشهرية حسب التصنيف</p>
+      </div>
       <div class="card pad">
         <p class="section-title">إعدادات الشركة</p>
         <div class="filter-grid">
@@ -659,14 +663,94 @@ function switchTab(tab) {
   document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
   if (tab === 'orders') { loadFilters(); loadOrders(); }
-  if (tab === 'catalog') { loadCatalog(); loadAliases(); }
   if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
-  if (tab === 'vmap' && typeof loadVisitMap === 'function') loadVisitMap();
-  if (tab === 'lost' && typeof loadLostReasons === 'function') loadLostReasons();
-  if (tab === 'locreq' && typeof loadLocRequests === 'function') loadLocRequests();
-  if (tab === 'classes' && typeof loadClasses === 'function') loadClasses();
-  if (tab === 'clients' && typeof loadClients === 'function') loadClients();
+  if (tab === 'clients') {
+    if (typeof loadClients === 'function') loadClients();
+    if (typeof loadLocRequests === 'function') loadLocRequests();
+  }
+  if (tab === 'reports') {
+    if (typeof loadLostReasons === 'function') loadLostReasons();
+    if (typeof loadDeals === 'function') loadDeals();
+    if (typeof loadStale === 'function') loadStale(false);
+  }
+  if (tab === 'team') {
+    if (typeof loadHours === 'function') loadHours();
+    if (typeof loadTrack === 'function') loadTrack();
+    if (typeof loadVisitMap === 'function') loadVisitMap();
+    if (typeof loadUsers === 'function') loadUsers();
+    teamSub('track');
+  }
+  if (tab === 'content') {
+    if (typeof loadAdminOffers === 'function') loadAdminOffers();
+    loadCatalog(); loadAliases();
+    if (typeof loadAnnouncements === 'function') loadAnnouncements();
+  }
+  if (tab === 'settings') {
+    if (typeof loadSettings === 'function') loadSettings();
+    if (typeof loadClasses === 'function') loadClasses();
+  }
+  if (tab === 'companies' && typeof loadCompanies === 'function') loadCompanies();
 }
+
+/** الفريق: خريطة واحدة بتبديل بين مسار اليوم وزيارات فترة */
+function teamSub(which) {
+  const tr = document.getElementById('tab-track');
+  const vm = document.getElementById('tab-vmap');
+  const bt = document.getElementById('team-sub-track');
+  const bv = document.getElementById('team-sub-vmap');
+  if (!tr || !vm) return;
+  tr.style.display = which === 'track' ? '' : 'none';
+  vm.style.display = which === 'vmap' ? '' : 'none';
+  if (bt) bt.className = which === 'track' ? 'btn small' : 'btn ghost small';
+  if (bv) bv.className = which === 'vmap' ? 'btn small' : 'btn ghost small';
+  if (which === 'vmap' && typeof loadVisitMap === 'function') loadVisitMap();
+  if (which === 'track' && typeof loadTrack === 'function') loadTrack();
+}
+
+/** تجميع الشاشات القديمة في ٨ تابات من غير ما نفقد أي وظيفة */
+function buildGroups() {
+  const move = (id, parent) => {
+    const el = document.getElementById(id);
+    if (!el || !parent) return;
+    el.classList.remove('tab-pane', 'hidden');
+    parent.appendChild(el);
+  };
+  const reports = document.getElementById('tab-reports');
+  const team = document.getElementById('tab-team');
+  const content = document.getElementById('tab-content');
+  const clients = document.getElementById('tab-clients');
+  const settings = document.getElementById('tab-settings');
+
+  // كارت «عملاء محتاجين زيارة» من اللوحة → التقارير
+  const home = document.getElementById('tab-home');
+  const staleCard = home ? [...home.querySelectorAll('.card')].find((c) => c.querySelector('#stale-days')) : null;
+  if (staleCard && reports) reports.appendChild(staleCard);
+
+  move('tab-lost', reports);
+  move('tab-deals', reports);
+  move('tab-hours', team);
+  move('tab-track', team);
+  move('tab-vmap', team);
+  move('tab-users', team);
+  move('tab-offers', content);
+  move('tab-catalog', content);
+  move('tab-announce', content);
+  move('tab-locreq', clients);
+
+  // أهداف التصنيفات → الإعدادات
+  const targets = document.getElementById('cls-targets-block');
+  const targetsCard = document.getElementById('settings-targets-card');
+  if (targets && targetsCard) targetsCard.appendChild(targets);
+  const classesPane = document.getElementById('tab-classes');
+  if (classesPane) classesPane.remove();
+
+  const bt = document.getElementById('team-sub-track');
+  const bv = document.getElementById('team-sub-vmap');
+  if (bt) bt.addEventListener('click', () => teamSub('track'));
+  if (bv) bv.addEventListener('click', () => teamSub('vmap'));
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildGroups);
+else buildGroups();
 
 function init() {
   if (!map) {

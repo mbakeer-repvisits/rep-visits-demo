@@ -320,8 +320,7 @@ function renderPharmacies() {
   const items = usable.map((p) => {
     const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= 100;
     const clsBadge = `<span style="display:inline-block;font-size:10px;font-weight:800;background:#eef6f3;color:#1f6f5c;border:1px solid #cfe6df;border-radius:7px;padding:1px 6px;margin-inline-start:5px">${escapeHtml(p.class || 'C')}</span>`;
-    const overdueBadge = p.overdue && p.status === 'approved'
-      ? '<span class="badge-wait">عدّى ميعاده</span>' : '';
+    const overdueBadge = ''; // مكرر مع «س/ص زيارة الشهر»
     return `<li data-id="${p.id}">
       <div class="ph-avatar">${phIconSvg()}</div>
       <div class="ph-main">
@@ -331,7 +330,7 @@ function renderPharmacies() {
         <div class="ph-sub">${escapeHtml(p.address || 'طنطا')}${p.class_target ? ' · ' + (p.visits_month || 0) + '/' + p.class_target + ' زيارة الشهر' : ''}</div>
       </div>
       <div class="ph-side">
-        <div class="ph-dist ${p.distance_m > 1000 ? 'far' : ''}">${fmtDist(p.distance_m)}</div>
+        ${p.distance_m == null ? '' : `<div class="ph-dist ${p.distance_m > 1000 ? 'far' : ''}">${fmtDist(p.distance_m)}</div>`}
         <button class="btn mini" data-order="${p.id}">طلب</button>
       </div>
     </li>`;
@@ -375,9 +374,11 @@ function renderVisits() {
       <span class="v-time">${v.time}</span>
       <div class="v-main">
         <div class="v-name">${escapeHtml(v.pharmacy_name)}</div>
-        <div class="v-note">${escapeHtml(v.note || (v.source === 'geofence' ? 'تأكيد تلقائي من الموقع' : 'زيارة مسجلة'))}${
-          v.order_count ? ` · <span class="tag-order">طلب ${v.order_status === 'sent' ? 'مرسل' : 'مسودة'}</span>` : ''
-        }</div>
+        <div class="v-note">${
+          v.order_count
+            ? `<span class="tag-order">معاها طلب ${v.order_status === 'sent' ? 'مرسل' : 'مسودة'}</span>`
+            : escapeHtml('من غير طلب' + (v.no_order_reason ? ' — ' + ({ competitor: 'منافس', price: 'سعر', stock: 'مخزون', no_need: 'العميل مش محتاج', visit_only: 'زيارة فقط', other: 'سبب تاني' }[v.no_order_reason] || '') : ''))
+        }${v.note ? ' · ' + escapeHtml(v.note) : ''}</div>
       </div>
       ${v.photo ? `<img class="v-thumb" src="${v.photo}" alt="">` : ''}
     </li>`).join('');
@@ -385,11 +386,9 @@ function renderVisits() {
 
 /* ------------------------------ الشيفت ------------------------------ */
 async function loadMonthStats() {
-  const tEl = document.querySelector('#st-today');
   const mEl = document.querySelector('#st-month');
   const pEl = document.querySelector('#st-pos');
-  const ptEl = document.querySelector('#st-pos-today');
-  if (!tEl || !mEl || !pEl || !ptEl) return;
+  if (!mEl || !pEl) return;
   try {
     const r = await api('/api/visits?all=1');
     const list = r.visits || [];

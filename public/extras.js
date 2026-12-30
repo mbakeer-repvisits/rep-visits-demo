@@ -30,6 +30,7 @@ function renderOffers() {
     list.innerHTML = '<li class="empty">مفيش عروض جديدة</li>';
     return;
   }
+  const seen = JSON.parse(localStorage.getItem('rv_seen_offers') || '[]');
   list.innerHTML = extras.offers.map((o) => `
     <li data-offer="${o.id}">
       <span class="of-dot ${o.worked ? 'done' : ''}"></span>
@@ -37,7 +38,7 @@ function renderOffers() {
         <div class="v-name">${escapeHtml(o.title)}</div>
         <div class="v-note">${o.source === 'notification' ? 'إشعار' : 'رسالة'} · ${o.time}${o.worked ? ' · اتعمل عليه ✓' : ''}</div>
       </div>
-      ${o.worked ? '<span class="tag ok">تم</span>' : '<span class="tag wait">جديد</span>'}
+      ${o.worked ? '<span class="tag ok">تم</span>' : (seen.includes(o.id) ? '' : '<span class="tag wait">جديد</span>')}
     </li>`).join('');
   list.querySelectorAll('[data-offer]').forEach((li) => li.addEventListener('click', () => openOffer(li.dataset.offer)));
 }
@@ -45,6 +46,11 @@ function renderOffers() {
 function openOffer(id) {
   const o = extras.offers.find((x) => x.id === id);
   if (!o) return;
+  try {
+    const seen = JSON.parse(localStorage.getItem('rv_seen_offers') || '[]');
+    if (!seen.includes(id)) { seen.push(id); localStorage.setItem('rv_seen_offers', JSON.stringify(seen.slice(-200))); }
+    renderOffers();
+  } catch (e) {}
   extras.current = o;
   $('#of-title').textContent = o.title;
   $('#of-body').textContent = o.body || '—';
@@ -408,6 +414,10 @@ function syncTiles() {
     const p = document.querySelector(pill);
     if (t && p) t.textContent = p.textContent;
   }
+  // بلاطة الإشعارات تختفي لو مفيش إشعارات
+  const nb = document.querySelector('[data-screen="notifs"]');
+  const nc = document.getElementById('notif-count');
+  if (nb && nc) nb.style.display = Number(nc.textContent || 0) > 0 ? '' : 'none';
 }
 setInterval(syncTiles, 1200);
 

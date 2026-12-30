@@ -891,10 +891,11 @@ async function loadClasses() {
   let r;
   try { r = await api('/api/admin/classes' + (branch ? '?branch=' + encodeURIComponent(branch) : '')); }
   catch (e) { toast(e.message); return; }
-  $('#cls-tA').value = r.targets.A;
-  $('#cls-tB').value = r.targets.B;
-  $('#cls-tC').value = r.targets.C;
+  if ($('#cls-tA')) $('#cls-tA').value = r.targets.A;
+  if ($('#cls-tB')) $('#cls-tB').value = r.targets.B;
+  if ($('#cls-tC')) $('#cls-tC').value = r.targets.C;
   const bSel = $('#cls-branch');
+  if (!bSel || !$('#cls-list')) return; // الشاشة اتدمجت في «العملاء»
   if (bSel.options.length <= 1 && (r.branches || []).length) {
     bSel.innerHTML = ['<option value="">كل الفروع</option>']
       .concat(r.branches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`)).join('');
@@ -926,7 +927,7 @@ document.addEventListener('change', async (e) => {
   try {
     await api('/api/admin/classes', { method: 'POST', body: { pharmacy_id: sel.dataset.cls, class: sel.value } });
     toast('التصنيف اتحدّث ✓');
-    loadClasses();
+    if (typeof loadClients === 'function') loadClients();
   } catch (err) { toast(err.message); }
   finally { sel.disabled = false; }
 });
@@ -993,6 +994,11 @@ async function loadClients() {
         <div class="v-note">${c.address ? esc(c.address) : 'مفيش عنوان — هيتجاب من الخريطة لما تفتح العميل'}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
+        <select class="mini-select" data-cls="${c.id}" title="التصنيف">
+          <option value="A"${c.class === 'A' ? ' selected' : ''}>A</option>
+          <option value="B"${c.class === 'B' ? ' selected' : ''}>B</option>
+          <option value="C"${c.class === 'C' ? ' selected' : ''}>C</option>
+        </select>
         <button class="btn ghost small" data-cl-edit="${c.id}">تعديل</button>
         <button class="btn primary small" data-cl-wa="${c.id}"${c.phone ? '' : ' disabled title="مفيش رقم مسجل"'}>واتساب</button>
       </div>
@@ -1167,7 +1173,7 @@ async function openClientFile(id) {
 
 document.addEventListener('click', (e) => {
   const row = e.target.closest && e.target.closest('[data-cl-open]');
-  if (row && !e.target.closest('[data-cl-wa]') && !e.target.closest('[data-cl-edit]')) {
+  if (row && !e.target.closest('[data-cl-wa]') && !e.target.closest('[data-cl-edit]') && !e.target.closest('[data-cls]')) {
     openClientFile(row.dataset.clOpen);
     return;
   }
