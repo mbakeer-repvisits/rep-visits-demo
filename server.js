@@ -2064,6 +2064,29 @@ const server = http.createServer(async (req, res) => {
         .map(([code, count]) => ({ code, label: reasonLabel(code), count }))
         .sort((a, b) => b.count - a.count).slice(0, 3);
 
+      // توزيع الزيارات على نوع العميل (للدونات)
+      const typeCounts = {};
+      for (const v of visits) {
+        const ph = db.pharmacies.find((x) => x.id === v.pharmacy_id);
+        const t = (ph && ph.type) || 'pharmacy';
+        typeCounts[t] = (typeCounts[t] || 0) + 1;
+      }
+      const byType = CLIENT_TYPES.map((t) => ({ code: t.code, label: t.label, count: typeCounts[t.code] || 0 }));
+
+      // أعلى العملاء بالقيمة
+      const clientValue = {};
+      for (const o of sent) {
+        const k = o.pharmacy_id || '—';
+        clientValue[k] = (clientValue[k] || 0) + orderValue(o);
+      }
+      const topClients = Object.entries(clientValue)
+        .map(([id, val]) => ({ name: (db.pharmacies.find((p2) => p2.id === id) || {}).name || 'عميل محذوف', value: Math.round(val) }))
+        .sort((a, b) => b.value - a.value).slice(0, 6);
+
+      const allReasons = NO_ORDER_REASONS
+        .map((r) => ({ code: r.code, label: r.label, count: noOrder.filter((v) => v.no_order_reason === r.code).length }))
+        .filter((r) => r.count > 0 || r.code !== 'competitor');
+
       const lastVisit = (db.visits || []).filter((v) => inScope(v.rep_id))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
 
@@ -2085,6 +2108,9 @@ const server = http.createServer(async (req, res) => {
         series: buckets,
         by_rep: byRep,
         by_branch: byBranch,
+        by_type: byType,
+        top_clients: topClients,
+        all_reasons: allReasons,
         top_reasons: topReasons,
         last_visit: lastVisit ? {
           at: lastVisit.created_at, pharmacy: lastVisit.pharmacy_name,

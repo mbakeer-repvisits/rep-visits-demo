@@ -71,49 +71,67 @@
   <div class="admin-wrap">
 
     <!-- ============================ اللوحة ============================ -->
-    <div id="tab-home" class="tab-pane">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <div class="dash-seg" id="dash-seg">
-          <button data-dash="today" class="active">النهاردة</button>
-          <button data-dash="week">٧ أيام</button>
-          <button data-dash="month">٣٠ يوم</button>
-        </div>
-        <p class="tiny muted" id="last-visit" style="margin:0">—</p>
-      </div>
-
-      <div id="dash-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px"></div>
-
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 8px">الحركة اليومية</p>
-        <div id="dash-chart" style="width:100%;overflow:hidden"></div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px">
-        <div class="card pad">
-          <p class="section-title" style="margin:0 2px 8px">أداء المندوبين</p>
-          <ul id="dash-reps" class="stale-list"></ul>
-        </div>
-        <div class="card pad">
-          <p class="section-title" style="margin:0 2px 8px">الفروع</p>
-          <ul id="dash-branches" class="stale-list"></ul>
+    <div id="tab-home" class="tab-pane dash-dark">
+      <div class="dash-top">
+        <div class="dash-title">لوحة المبيعات — جولة</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="dash-seg" id="dash-seg">
+            <button data-dash="today" class="active">النهاردة</button>
+            <button data-dash="week">٧ أيام</button>
+            <button data-dash="month">٣٠ يوم</button>
+          </div>
+          <span class="dash-live" id="last-visit">—</span>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px">
-        <div class="card pad">
-          <p class="section-title" style="margin:0 2px 8px">محتاج تدخلك</p>
-          <ul id="dash-todo" class="stale-list"></ul>
+      <div class="dash-kpi" id="dash-kpis"></div>
+
+      <div class="dash-main">
+        <div class="dash-left">
+          <div class="panel">
+            <h4>الزيارات بالفرع</h4>
+            <div id="dash-branch-bars"></div>
+          </div>
+          <div class="panel">
+            <h4>الزيارات حسب نوع العميل</h4>
+            <div id="dash-type-donut"></div>
+          </div>
+          <div class="panel">
+            <h4>زيارات كل مندوب</h4>
+            <div id="dash-rep-bars"></div>
+          </div>
+          <div class="panel">
+            <h4>أسباب عدم الطلب</h4>
+            <div id="dash-reason-donut"></div>
+          </div>
         </div>
-        <div class="card pad">
-          <p class="section-title" style="margin:0 2px 8px">آخر موقع للمندوبين</p>
-          <div id="admin-map"></div>
-          <p class="tiny muted" id="rep-line" style="margin:8px 2px 0">—</p>
+        <div class="dash-right">
+          <div class="panel">
+            <h4>الحركة اليومية</h4>
+            <div id="dash-chart"></div>
+          </div>
+          <div class="panel">
+            <h4>أعلى العملاء بالقيمة</h4>
+            <div id="dash-top-clients"></div>
+          </div>
         </div>
       </div>
 
-      <div class="card pad" style="margin-top:12px">
-        <p class="section-title">عملاء بانتظار الاعتماد</p>
-        <table class="admin-table" id="pending-table">
+      <div class="dash-main" style="margin-top:10px">
+        <div class="panel">
+          <h4>محتاج تدخلك</h4>
+          <ul id="dash-todo" class="dash-list"></ul>
+        </div>
+        <div class="panel">
+          <h4>آخر موقع للمندوبين</h4>
+          <div id="admin-map" class="dash-map"></div>
+          <p class="tiny" id="rep-line" style="margin:6px 2px 0;color:#9aa5cc">—</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:10px">
+        <h4>عملاء بانتظار الاعتماد</h4>
+        <table class="admin-table dash-table" id="pending-table">
           <thead><tr><th>الاسم</th><th>أضافها</th><th>الوقت</th><th></th></tr></thead>
           <tbody><tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr></tbody>
         </table>
@@ -831,13 +849,60 @@ async function refresh() {
 
 /* ------------------------- داشبورد تفاعلية ------------------------- */
 let dashRange = 'today';
+const DASH_COLORS = ['#4f7cff', '#5fd0c8', '#f5a623', '#e2674a', '#a78bfa', '#8fe3dc'];
 
 function dashCard(label, value, hint, tab, accent) {
-  return `<button class="card pad" data-dash-go="${tab || ''}" style="text-align:right;cursor:${tab ? 'pointer' : 'default'};border:1px solid var(--line);background:#fff;padding:12px 14px">
-      <div class="small muted">${label}</div>
-      <div style="font-size:24px;font-weight:800;color:${accent || 'var(--primary)'};margin:2px 0">${value}</div>
-      <div class="tiny muted">${hint || ''}</div>
-    </button>`;
+  return `<div class="kpi" data-dash-go="${tab || ''}">
+      <b style="${accent ? 'color:' + accent : ''}">${value}</b>
+      <span>${label}</span>
+      <i>${hint || ''}</i>
+    </div>`;
+}
+
+function hBars(items, unit) {
+  const max = Math.max(1, ...items.map((x) => x.value));
+  return items.map((x) => `<div class="hbar">
+      <span>${esc(x.label)}</span>
+      <div class="track"><div class="fill" style="width:${Math.round((x.value / max) * 100)}%${x.color ? ';background:' + x.color : ''}"></div></div>
+      <b>${x.value}${unit || ''}</b>
+    </div>`).join('') || '<p class="tiny" style="color:#8e9ac6">مفيش بيانات</p>';
+}
+
+function donut(items, size) {
+  const list = (items || []).filter((x) => x.value > 0);
+  const total = list.reduce((s2, x) => s2 + x.value, 0);
+  if (!total) return '<p class="tiny" style="color:#8e9ac6;text-align:center;padding:18px 0">مفيش بيانات في الفترة دي</p>';
+  const S = size || 108;
+  const r = S / 2 - 12;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  const segs = list.map((x, i) => {
+    const frac = x.value / total;
+    const dash = `${(frac * c).toFixed(2)} ${(c - frac * c).toFixed(2)}`;
+    const off = (-acc * c).toFixed(2);
+    acc += frac;
+    return `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="none" stroke="${DASH_COLORS[i % DASH_COLORS.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 ${S / 2} ${S / 2})"></circle>`;
+  }).join('');
+  const legend = list.map((x, i) => `<div><i style="background:${DASH_COLORS[i % DASH_COLORS.length]}"></i>${esc(x.label)} ${Math.round((x.value / total) * 100)}%</div>`).join('');
+  return `<div class="donut-wrap">
+      <svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${segs}
+        <text x="${S / 2}" y="${S / 2 - 2}" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${total}</text>
+        <text x="${S / 2}" y="${S / 2 + 14}" text-anchor="middle" font-size="9" fill="#9aa5cc">الإجمالي</text>
+      </svg>
+      <div class="donut-legend">${legend}</div>
+    </div>`;
+}
+
+function vBars(series) {
+  const max = Math.max(1, ...series.map((x) => Math.max(x.visits, x.orders)));
+  return `<div class="vbar-wrap">${series.map((x) => `<div class="col">
+      <div style="display:flex;gap:2px;align-items:flex-end;width:100%;height:100%">
+        <div class="bar" style="height:${Math.round((x.visits / max) * 100)}%"></div>
+        <div class="bar o" style="height:${Math.round((x.orders / max) * 100)}%"></div>
+      </div>
+      <small>${esc(x.label)}</small>
+    </div>`).join('')}</div>
+    <p class="tiny" style="margin:6px 0 0;text-align:center;color:#9aa5cc"><span style="color:#4f7cff">■</span> زيارات &nbsp; <span style="color:#5fd0c8">■</span> طلبات</p>`;
 }
 
 async function loadDashboard() {
@@ -845,67 +910,36 @@ async function loadDashboard() {
   try { d = await api('/api/admin/dashboard?range=' + dashRange); } catch (e) { return; }
   const k = d.kpis || {};
   document.querySelectorAll('#dash-seg button').forEach((b) => b.classList.toggle('active', b.dataset.dash === dashRange));
+
+  const money = (n) => Number(n || 0).toLocaleString('en-US');
   $('#dash-kpis').innerHTML = [
     dashCard('زيارات', k.visits, dashRange === 'today' ? 'النهاردة' : 'في الفترة', ''),
-    dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + Number(k.value || 0).toLocaleString('en-US') + ' ج.م', 'orders'),
-    dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'مفيش أسباب مسجلة', 'reports', '#b45309'),
-    dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'عدّوا ' + ((d.days && d.days > 1) ? '' : '') + 'المدة المحددة', 'reports', '#b45309'),
-    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء» واعتمدهم', 'clients', '#b45309'),
-    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا في الفترة: ' + k.active_reps, 'team'),
+    dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + money(k.value) + ' ج.م', 'orders'),
+    dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'كله بطلب', 'reports', '#f5a623'),
+    dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'افتكرهم المندوبين', 'reports', '#e2674a'),
+    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء»', 'clients', '#a78bfa'),
+    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا: ' + k.active_reps, 'team', '#5fd0c8'),
   ].join('');
   $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.dashGo) switchTab(b.dataset.dashGo);
   }));
 
-  // رسم بسيط بالأعمدة (SVG)
-  const series = d.series || [];
-  const max = Math.max(1, ...series.map((x) => Math.max(x.visits, x.orders)));
-  const W = 640, H = 150, bw = Math.max(6, Math.floor((W - 20) / (series.length * 2 + series.length)));
-  const bars = series.map((x, i) => {
-    const gx = 10 + i * ((W - 20) / series.length);
-    const hV = Math.round((x.visits / max) * (H - 34));
-    const hO = Math.round((x.orders / max) * (H - 34));
-    const w2 = Math.max(4, Math.floor((W - 20) / series.length / 3));
-    return `<rect x="${gx}" y="${H - 18 - hV}" width="${w2}" height="${hV}" rx="3" fill="#0e7c66"></rect>
-      <rect x="${gx + w2 + 2}" y="${H - 18 - hO}" width="${w2}" height="${hO}" rx="3" fill="#8fd3d8"></rect>
-      ${series.length <= 8 ? `<text x="${gx + w2}" y="${H - 5}" font-size="10" fill="#5e7376" text-anchor="middle">${esc(x.label)}</text>` : ''}`;
-  }).join('');
-  $('#dash-chart').innerHTML = series.length
-    ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:150px">${bars}</svg>
-       <p class="tiny muted" style="margin:4px 0 0;text-align:center"><span style="color:#0e7c66">■</span> زيارات &nbsp; <span style="color:#8fd3d8">■</span> طلبات</p>`
-    : '<p class="tiny muted">مفيش بيانات</p>';
-
-  const repMax = Math.max(1, ...(d.by_rep || []).map((r) => r.visits));
-  $('#dash-reps').innerHTML = (d.by_rep || []).map((r) => `<li>
-      <div class="v-main" style="flex:1">
-        <div class="v-name">${esc(r.name)} <span class="tiny muted">${esc(r.area)}${r.on_shift ? ' · في الشيفت' : ''}</span></div>
-        <div style="height:6px;border-radius:5px;background:#eef3f2;margin-top:5px;overflow:hidden">
-          <div style="height:100%;width:${Math.round((r.visits / repMax) * 100)}%;background:#0e7c66"></div>
-        </div>
-      </div>
-      <span class="tag wait">${r.visits} زيارة · ${r.orders} طلب</span>
-    </li>`).join('') || '<li class="empty">مفيش مندوبين</li>';
-
-  const brMax = Math.max(1, ...(d.by_branch || []).map((b) => b.visits));
-  $('#dash-branches').innerHTML = (d.by_branch || []).map((b) => `<li>
-      <div class="v-main" style="flex:1">
-        <div class="v-name">${esc(b.name)} <span class="tiny muted">${b.reps} مندوب</span></div>
-        <div style="height:6px;border-radius:5px;background:#eef3f2;margin-top:5px;overflow:hidden">
-          <div style="height:100%;width:${Math.round((b.visits / brMax) * 100)}%;background:#1668e3"></div>
-        </div>
-      </div>
-      <span class="tag wait">${b.visits} زيارة · ${b.value.toLocaleString('en-US')} ج.م</span>
-    </li>`).join('') || '<li class="empty">مفيش فروع</li>';
+  $('#dash-branch-bars').innerHTML = hBars((d.by_branch || []).map((b) => ({ label: b.name, value: b.visits })));
+  $('#dash-type-donut').innerHTML = donut((d.by_type || []).map((t) => ({ label: t.label, value: t.count })));
+  $('#dash-rep-bars').innerHTML = hBars((d.by_rep || []).map((r) => ({ label: r.name, value: r.visits })));
+  $('#dash-reason-donut').innerHTML = donut((d.all_reasons || []).map((r) => ({ label: r.label, value: r.count })));
+  $('#dash-chart').innerHTML = vBars(d.series || []);
+  $('#dash-top-clients').innerHTML = hBars((d.top_clients || []).map((c) => ({ label: c.name, value: c.value })), ' ج.م');
 
   $('#dash-todo').innerHTML = [
-    k.pending_clients ? `<li data-dash-go="clients" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="tag wait">›</span></li>` : '',
-    k.no_order ? `<li data-dash-go="reports" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="tag wait">›</span></li>` : '',
-    k.reps_on_shift < k.reps_total ? `<li data-dash-go="team" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="tag wait">›</span></li>` : '',
-  ].filter(Boolean).join('') || '<li class="empty">مفيش حاجة محتاجة تدخلك ✓</li>';
+    k.pending_clients ? `<li data-dash-go="clients"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="tag">›</span></li>` : '',
+    k.no_order ? `<li data-dash-go="reports"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="tag">›</span></li>` : '',
+    (k.reps_on_shift < k.reps_total) ? `<li data-dash-go="team"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="tag">›</span></li>` : '',
+  ].filter(Boolean).join('') || '<li style="cursor:default"><div class="v-name">مفيش حاجة محتاجة تدخلك ✓</div></li>';
   $('#dash-todo').querySelectorAll('[data-dash-go]').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.dashGo)));
 
   $('#last-visit').textContent = d.last_visit
-    ? 'آخر زيارة: ' + d.last_visit.label + ' · ' + d.last_visit.rep + ' — ' + d.last_visit.pharmacy
+    ? 'آخر زيارة: ' + d.last_visit.label + ' · ' + d.last_visit.rep
     : 'مفيش زيارات مسجلة';
 }
 
