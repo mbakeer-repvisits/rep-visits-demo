@@ -2698,6 +2698,20 @@ const server = http.createServer(async (req, res) => {
         })),
         visits_total: visits.length,
         codings: codings.map((c) => ({ date: dateKey(new Date(c.created_at)), rep_name: c.rep_name, by_company: !!c.by_company })),
+        // صور اليافطة اللي اتاخدت للعميل ده (التسجيل الأول، وبعدها التكويد، وبعدها الزيارات)
+        photos: [
+          ph.photo ? { url: ph.photo, label: 'صورة العميل وقت التسجيل', date: dateKey(new Date(ph.created_at)) } : null,
+          ...codings.filter((c) => c.photo).map((c) => ({
+            url: c.photo,
+            label: 'صورة التكويد' + (c.rep_name ? ' — ' + c.rep_name : ''),
+            date: dateKey(new Date(c.created_at)),
+          })),
+          ...visits.filter((v) => v.photo).slice(0, 6).map((v) => ({
+            url: v.photo,
+            label: 'صورة زيارة' + (v.rep_name ? ' — ' + (db.users.find((u) => u.id === v.rep_id) || {}).name : ''),
+            date: dateKey(new Date(v.created_at)),
+          })),
+        ].filter(Boolean),
       });
     }
 

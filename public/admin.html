@@ -471,11 +471,31 @@
         <div id="cli-map" style="height:190px;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:10px"></div>
         <a id="cli-maps" class="btn primary block" target="_blank" rel="noopener">افتح في جوجل ماب ووصلني بالعميل</a>
         <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="cli-photo" class="btn ghost small" style="flex:1">صورة اليافطة</button>
           <button id="cli-wa" class="btn ghost small" style="flex:1">واتساب</button>
           <button id="cli-edit" class="btn ghost small" style="flex:1">تعديل البيانات</button>
         </div>
         <p class="section-title" style="margin:14px 2px 6px">آخر الزيارات</p>
         <ul id="cli-visits" class="stale-list"></ul>
+      </div>
+    </div>
+
+    <!-- ======================= صورة اليافطة ======================= -->
+    <div id="photo-modal" class="modal hidden">
+      <div class="sheet" style="max-width:640px">
+        <div class="sheet-head">
+          <h3 id="photo-title">صورة اليافطة</h3>
+          <button class="close" data-close="photo-modal">إغلاق</button>
+        </div>
+        <div style="background:#0f1f1c;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px">
+          <img id="photo-img" alt="صورة اليافطة" style="max-width:100%;max-height:60vh;display:block">
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
+          <button id="photo-prev" class="btn ghost small">السابق</button>
+          <span id="photo-count" class="tiny muted">—</span>
+          <button id="photo-next" class="btn ghost small">التالي</button>
+        </div>
+        <p id="photo-caption" class="tiny muted" style="text-align:center;margin:6px 0 0">—</p>
       </div>
     </div>
 

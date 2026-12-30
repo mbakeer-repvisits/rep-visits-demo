@@ -1104,6 +1104,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* ==================== ملف العميل: بياناته + مكانه + جوجل ماب ==================== */
 let cliMap = null, cliMarker = null, cliCurrent = null;
+let cliPhotos = [], cliPhotoIdx = 0;
+
+function paintPhoto() {
+  const ph = cliPhotos[cliPhotoIdx];
+  if (!ph) return;
+  $('#photo-img').src = ph.url;
+  $('#photo-title').textContent = 'صورة اليافطة — ' + (cliCurrent ? cliCurrent.name : '');
+  $('#photo-caption').textContent = ph.label + (ph.date ? ' · ' + ph.date : '');
+  $('#photo-count').textContent = (cliPhotoIdx + 1) + ' من ' + cliPhotos.length;
+  $('#photo-prev').disabled = cliPhotoIdx <= 0;
+  $('#photo-next').disabled = cliPhotoIdx >= cliPhotos.length - 1;
+}
 
 async function openClientFile(id) {
   let r;
@@ -1125,6 +1137,13 @@ async function openClientFile(id) {
     <div>آخر زيارة: ${c.days_since == null ? 'مفيش زيارات مسجلة' : 'من ' + c.days_since + ' يوم'} · إجمالي ${r.visits_total} زيارة</div>
     <div class="tiny muted" dir="ltr">${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}</div>`;
   $('#cli-maps').href = c.maps_url;
+  cliPhotos = r.photos || [];
+  cliPhotoIdx = 0;
+  const pb = $('#cli-photo');
+  if (pb) {
+    pb.disabled = !cliPhotos.length;
+    pb.textContent = cliPhotos.length ? `صورة اليافطة (${cliPhotos.length})` : 'مفيش صورة يافطة';
+  }
   $('#cli-visits').innerHTML = (r.visits || []).map((v) => `<li>
       <div class="v-main" style="flex:1">
         <div class="v-name">${esc(v.date)} · ${esc(v.rep_name)}</div>
@@ -1161,6 +1180,21 @@ document.addEventListener('click', (e) => {
     const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(text);
     const w = window.open(url, '_blank');
     if (!w) window.location.href = url;
+    return;
+  }
+  if (e.target.closest && e.target.closest('#cli-photo')) {
+    if (!cliPhotos.length) return toast('مفيش صورة يافطة متسجلة للعميل ده');
+    cliPhotoIdx = 0;
+    paintPhoto();
+    $('#photo-modal').classList.remove('hidden');
+    return;
+  }
+  if (e.target.closest && e.target.closest('#photo-prev')) {
+    if (cliPhotoIdx > 0) { cliPhotoIdx--; paintPhoto(); }
+    return;
+  }
+  if (e.target.closest && e.target.closest('#photo-next')) {
+    if (cliPhotoIdx < cliPhotos.length - 1) { cliPhotoIdx++; paintPhoto(); }
     return;
   }
   if (e.target.closest && e.target.closest('#cli-edit')) {
