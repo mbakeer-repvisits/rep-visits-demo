@@ -1996,6 +1996,97 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    /* ------------------------- داشبورد تفاعلية ------------------------- */
+    if (p === '/api/admin/dashboard' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const range = String(q.get('range') || 'today');
+      const days = range === 'month' ? 30 : range === 'week' ? 7 : 1;
+      const since = Date.now() - days * 86400000;
+      const inScope = (repId) => {
+        const u = (db.users || []).find((x) => x.id === repId);
+        if (!u) return false;
+        return isSuper(me) ? true : sameBranch(me, u);
+      };
+      const visits = (db.visits || []).filter((v) => new Date(v.created_at).getTime() >= since && inScope(v.rep_id));
+      const orders = (db.orders || []).filter((o) => new Date(o.created_at).getTime() >= since && inScope(o.rep_id));
+      const sent = orders.filter((o) => o.status === 'sent');
+      const value = sent.reduce((sum, o) => sum + Number((o.totals && o.totals.total) || 0), 0);
+      const noOrder = visits.filter((v) => !orders.some((o) => o.visit_id === v.id));
+      const reps = (db.users || []).filter((u) => u.role === 'rep' && (isSuper(me) || sameBranch(me, u)));
+      const onShift = reps.filter((u) => shiftOf(u.id).active);
+      const pendingClients = db.pharmacies.filter((ph) => ph.status === 'pending'
+        && (isSuper(me) || branchesOf(me).includes(ph.area) || branchesOf(me).includes(ph.created_by ? ((db.users.find((u) => u.id === ph.created_by) || {}).area || '') : '')));
+
+      // سلسلة آخر ٧ أيام (أو ٣٠) للرسم
+      const buckets = [];
+      const n = range === 'month' ? 30 : 7;
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400000);
+        const k = dateKey(d);
+        buckets.push({
+          date: k,
+          label: new Intl.DateTimeFormat('ar-EG', { timeZone: TZ, day: '2-digit', month: '2-digit' }).format(d),
+          visits: (db.visits || []).filter((v) => dateKey(new Date(v.created_at)) === k && inScope(v.rep_id)).length,
+          orders: (db.orders || []).filter((o) => dateKey(new Date(o.created_at)) === k && inScope(o.rep_id) && o.status === 'sent').length,
+        });
+      }
+
+      const byRep = reps.map((u) => {
+        const v = visits.filter((x) => x.rep_id === u.id).length;
+        const o = sent.filter((x) => x.rep_id === u.id);
+        return {
+          id: u.id, name: u.name, area: branchesOf(u)[0] || '—',
+          visits: v, orders: o.length,
+          value: Math.round(o.reduce((s2, x) => s2 + Number((x.totals && x.totals.total) || 0), 0)),
+          on_shift: shiftOf(u.id).active,
+          last_seen: shiftOf(u.id).last_seen || null,
+        };
+      }).sort((a, b) => b.visits - a.visits);
+
+      const branchNames = [...new Set(reps.flatMap((u) => branchesOf(u)))];
+      const byBranch = branchNames.map((b) => {
+        const ids = reps.filter((u) => branchesOf(u).includes(b)).map((u) => u.id);
+        const v = visits.filter((x) => ids.includes(x.rep_id)).length;
+        const o = sent.filter((x) => ids.includes(x.rep_id));
+        return {
+          name: b, reps: ids.length, visits: v, orders: o.length,
+          value: Math.round(o.reduce((s2, x) => s2 + Number((x.totals && x.totals.total) || 0), 0)),
+        };
+      }).sort((a, b) => b.visits - a.visits);
+
+      const reasonCounts = {};
+      for (const v of noOrder) if (v.no_order_reason) reasonCounts[v.no_order_reason] = (reasonCounts[v.no_order_reason] || 0) + 1;
+      const topReasons = Object.entries(reasonCounts)
+        .map(([code, count]) => ({ code, label: reasonLabel(code), count }))
+        .sort((a, b) => b.count - a.count).slice(0, 3);
+
+      const lastVisit = (db.visits || []).filter((v) => inScope(v.rep_id))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
+
+      return send(res, 200, {
+        range, days,
+        kpis: {
+          visits: visits.length,
+          orders: sent.length,
+          value: Math.round(value),
+          no_order: noOrder.length,
+          pending_clients: pendingClients.length,
+          reps_total: reps.length,
+          reps_on_shift: onShift.length,
+          active_reps: byRep.filter((r) => r.visits > 0).length,
+        },
+        series: buckets,
+        by_rep: byRep,
+        by_branch: byBranch,
+        top_reasons: topReasons,
+        last_visit: lastVisit ? {
+          at: lastVisit.created_at, pharmacy: lastVisit.pharmacy_name,
+          rep: (db.users.find((u) => u.id === lastVisit.rep_id) || {}).name || '—',
+          label: dateKey(new Date(lastVisit.created_at)) + ' · ' + timeLabel(lastVisit.created_at),
+        } : null,
+      });
+    }
+
     if (p === '/api/admin/summary' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const reps = db.users.filter((u) => u.role === 'rep').map((u) => {

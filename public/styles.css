@@ -604,3 +604,9 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
   font-size:12.5px;font-weight:700;line-height:1.4;margin:2px 0 10px}
 .code-box button{flex:0 0 auto}
 .code-box.ok{background:var(--primary-soft);border-color:var(--line);color:var(--primary-dark)}
+
+/* ==================== داشبورد المشرف ==================== */
+.dash-seg{display:flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:4px}
+.dash-seg button{border:0;background:transparent;font-family:inherit;font-size:12.5px;font-weight:700;color:#41605a;padding:6px 14px;border-radius:9px;cursor:pointer}
+.dash-seg button.active{background:var(--primary);color:#fff}
+#dash-kpis button.card:hover{border-color:var(--primary)}

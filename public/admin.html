@@ -63,6 +63,7 @@
     <button data-tab="reports">التقارير</button>
     <button data-tab="team">الفريق</button>
     <button data-tab="content">المحتوى</button>
+    <button data-tab="users">المستخدمين</button>
     <button data-tab="companies" id="tab-btn-companies">الشركات</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
@@ -71,59 +72,50 @@
 
     <!-- ============================ اللوحة ============================ -->
     <div id="tab-home" class="tab-pane">
-      <div class="stat-row">
-        <div class="stat"><div class="num" id="st-visits">0</div><div class="lbl">زيارات النهاردة</div></div>
-        <div class="stat"><div class="num" id="st-orders">0</div><div class="lbl">طلبات مرسلة النهاردة</div></div>
-        <div class="stat"><div class="num" id="st-value">0</div><div class="lbl">قيمة طلبات النهاردة (ج.م)</div></div>
-        <div class="stat"><div class="num" id="st-pending">0</div><div class="lbl">عملاء بانتظار الاعتماد</div></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <div class="dash-seg" id="dash-seg">
+          <button data-dash="today" class="active">النهاردة</button>
+          <button data-dash="week">٧ أيام</button>
+          <button data-dash="month">٣٠ يوم</button>
+        </div>
+        <p class="tiny muted" id="last-visit" style="margin:0">—</p>
       </div>
 
-      <div class="card pad" style="padding:10px 14px">
-        <p class="small muted" id="last-visit" style="margin:0">آخر زيارة: —</p>
-      </div>
+      <div id="dash-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px"></div>
 
       <div class="card pad">
-        <p class="section-title" style="margin:0 2px 8px">عملاء محتاجين زيارة</p>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 8px">
-          <select id="stale-days" class="mini-select">
-            <option value="7">أكتر من أسبوع</option>
-            <option value="10">أكتر من 10 أيام</option>
-            <option value="30">أكتر من شهر</option>
-          </select>
-          <select id="stale-branch" class="mini-select" title="فلترة بالفرع" style="min-width:140px;text-align:center">
-            <option value="">كل الفروع</option>
-          </select>
-          <button id="stale-notify" class="btn ghost small">فعّل الإشعارات</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 6px">
-          <button id="stale-xlsx" class="btn ghost small">تنزيل Excel</button>
-          <button id="stale-send" class="btn primary small">إرسال بالإيميل</button>
-          <button id="stale-wa" class="btn ghost small">إرسال واتساب</button>
-          <button id="stale-alert" class="btn ghost small">تنبيه للمندوبين</button>
-        </div>
-        <p class="tiny muted" id="stale-sum" style="margin:8px 2px 6px">—</p>
-        <ul id="stale-list" class="stale-list"></ul>
+        <p class="section-title" style="margin:0 2px 8px">الحركة اليومية</p>
+        <div id="dash-chart" style="width:100%;overflow:hidden"></div>
       </div>
 
-      <div class="card pad" style="padding:12px">
-        <p class="section-title">آخر موقع للمندوبين</p>
-        <div id="admin-map"></div>
-        <p class="tiny muted" id="rep-line" style="margin:8px 2px 0">—</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px">
+        <div class="card pad">
+          <p class="section-title" style="margin:0 2px 8px">أداء المندوبين</p>
+          <ul id="dash-reps" class="stale-list"></ul>
+        </div>
+        <div class="card pad">
+          <p class="section-title" style="margin:0 2px 8px">الفروع</p>
+          <ul id="dash-branches" class="stale-list"></ul>
+        </div>
       </div>
 
-      <div class="card pad">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px">
+        <div class="card pad">
+          <p class="section-title" style="margin:0 2px 8px">محتاج تدخلك</p>
+          <ul id="dash-todo" class="stale-list"></ul>
+        </div>
+        <div class="card pad">
+          <p class="section-title" style="margin:0 2px 8px">آخر موقع للمندوبين</p>
+          <div id="admin-map"></div>
+          <p class="tiny muted" id="rep-line" style="margin:8px 2px 0">—</p>
+        </div>
+      </div>
+
+      <div class="card pad" style="margin-top:12px">
         <p class="section-title">عملاء بانتظار الاعتماد</p>
         <table class="admin-table" id="pending-table">
           <thead><tr><th>الاسم</th><th>أضافها</th><th>الوقت</th><th></th></tr></thead>
           <tbody><tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr></tbody>
-        </table>
-      </div>
-
-      <div class="card pad">
-        <p class="section-title">زيارات اليوم</p>
-        <table class="admin-table" id="visits-table">
-          <thead><tr><th>الوقت</th><th>العميل</th><th>ملاحظة</th><th>المصدر</th></tr></thead>
-          <tbody><tr><td colspan="4" class="empty">مفيش زيارات</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -689,7 +681,9 @@ function switchTab(tab) {
     if (typeof loadSettings === 'function') loadSettings();
     if (typeof loadClasses === 'function') loadClasses();
   }
+  if (tab === 'users' && typeof loadUsers === 'function') loadUsers();
   if (tab === 'companies' && typeof loadCompanies === 'function') loadCompanies();
+  if (tab === 'home' && typeof loadDashboard === 'function') loadDashboard();
 }
 
 /** الفريق: خريطة واحدة بتبديل بين مسار اليوم وزيارات فترة */
@@ -731,7 +725,6 @@ function buildGroups() {
   move('tab-hours', team);
   move('tab-track', team);
   move('tab-vmap', team);
-  move('tab-users', team);
   move('tab-offers', content);
   move('tab-catalog', content);
   move('tab-announce', content);
@@ -763,6 +756,7 @@ function init() {
   $('#f-from').value = t;
   $('#f-to').value = t;
   refresh();
+  if (typeof loadDashboard === 'function') loadDashboard();
 }
 
 /* ------------------------------ اللوحة ------------------------------ */
@@ -824,6 +818,7 @@ async function refresh() {
   }));
 
   const vt = $('#visits-table tbody');
+  if (!vt) { if (typeof loadDashboard === 'function') loadDashboard(); return; }
   vt.innerHTML = d.visits.length
     ? d.visits.map((v) => `<tr>
         <td>${v.time}</td>
@@ -833,6 +828,92 @@ async function refresh() {
       </tr>`).join('')
     : '<tr><td colspan="4" class="empty">مفيش زيارات النهاردة</td></tr>';
 }
+
+/* ------------------------- داشبورد تفاعلية ------------------------- */
+let dashRange = 'today';
+
+function dashCard(label, value, hint, tab, accent) {
+  return `<button class="card pad" data-dash-go="${tab || ''}" style="text-align:right;cursor:${tab ? 'pointer' : 'default'};border:1px solid var(--line);background:#fff;padding:12px 14px">
+      <div class="small muted">${label}</div>
+      <div style="font-size:24px;font-weight:800;color:${accent || 'var(--primary)'};margin:2px 0">${value}</div>
+      <div class="tiny muted">${hint || ''}</div>
+    </button>`;
+}
+
+async function loadDashboard() {
+  let d;
+  try { d = await api('/api/admin/dashboard?range=' + dashRange); } catch (e) { return; }
+  const k = d.kpis || {};
+  document.querySelectorAll('#dash-seg button').forEach((b) => b.classList.toggle('active', b.dataset.dash === dashRange));
+  $('#dash-kpis').innerHTML = [
+    dashCard('زيارات', k.visits, dashRange === 'today' ? 'النهاردة' : 'في الفترة', ''),
+    dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + Number(k.value || 0).toLocaleString('en-US') + ' ج.م', 'orders'),
+    dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'مفيش أسباب مسجلة', 'reports', '#b45309'),
+    dashCard('عملاء محتاجين زيارة', k.pending_clients === undefined ? '—' : k.pending_clients, 'بانتظار الاعتماد', 'clients', '#b45309'),
+    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا في الفترة: ' + k.active_reps, 'team'),
+  ].join('');
+  $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.dashGo) switchTab(b.dataset.dashGo);
+  }));
+
+  // رسم بسيط بالأعمدة (SVG)
+  const series = d.series || [];
+  const max = Math.max(1, ...series.map((x) => Math.max(x.visits, x.orders)));
+  const W = 640, H = 150, bw = Math.max(6, Math.floor((W - 20) / (series.length * 2 + series.length)));
+  const bars = series.map((x, i) => {
+    const gx = 10 + i * ((W - 20) / series.length);
+    const hV = Math.round((x.visits / max) * (H - 34));
+    const hO = Math.round((x.orders / max) * (H - 34));
+    const w2 = Math.max(4, Math.floor((W - 20) / series.length / 3));
+    return `<rect x="${gx}" y="${H - 18 - hV}" width="${w2}" height="${hV}" rx="3" fill="#0e7c66"></rect>
+      <rect x="${gx + w2 + 2}" y="${H - 18 - hO}" width="${w2}" height="${hO}" rx="3" fill="#8fd3d8"></rect>
+      ${series.length <= 8 ? `<text x="${gx + w2}" y="${H - 5}" font-size="10" fill="#5e7376" text-anchor="middle">${esc(x.label)}</text>` : ''}`;
+  }).join('');
+  $('#dash-chart').innerHTML = series.length
+    ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:150px">${bars}</svg>
+       <p class="tiny muted" style="margin:4px 0 0;text-align:center"><span style="color:#0e7c66">■</span> زيارات &nbsp; <span style="color:#8fd3d8">■</span> طلبات</p>`
+    : '<p class="tiny muted">مفيش بيانات</p>';
+
+  const repMax = Math.max(1, ...(d.by_rep || []).map((r) => r.visits));
+  $('#dash-reps').innerHTML = (d.by_rep || []).map((r) => `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(r.name)} <span class="tiny muted">${esc(r.area)}${r.on_shift ? ' · في الشيفت' : ''}</span></div>
+        <div style="height:6px;border-radius:5px;background:#eef3f2;margin-top:5px;overflow:hidden">
+          <div style="height:100%;width:${Math.round((r.visits / repMax) * 100)}%;background:#0e7c66"></div>
+        </div>
+      </div>
+      <span class="tag wait">${r.visits} زيارة · ${r.orders} طلب</span>
+    </li>`).join('') || '<li class="empty">مفيش مندوبين</li>';
+
+  const brMax = Math.max(1, ...(d.by_branch || []).map((b) => b.visits));
+  $('#dash-branches').innerHTML = (d.by_branch || []).map((b) => `<li>
+      <div class="v-main" style="flex:1">
+        <div class="v-name">${esc(b.name)} <span class="tiny muted">${b.reps} مندوب</span></div>
+        <div style="height:6px;border-radius:5px;background:#eef3f2;margin-top:5px;overflow:hidden">
+          <div style="height:100%;width:${Math.round((b.visits / brMax) * 100)}%;background:#1668e3"></div>
+        </div>
+      </div>
+      <span class="tag wait">${b.visits} زيارة · ${b.value.toLocaleString('en-US')} ج.م</span>
+    </li>`).join('') || '<li class="empty">مفيش فروع</li>';
+
+  $('#dash-todo').innerHTML = [
+    k.pending_clients ? `<li data-dash-go="clients" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="tag wait">›</span></li>` : '',
+    k.no_order ? `<li data-dash-go="reports" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="tag wait">›</span></li>` : '',
+    k.reps_on_shift < k.reps_total ? `<li data-dash-go="team" style="cursor:pointer"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="tag wait">›</span></li>` : '',
+  ].filter(Boolean).join('') || '<li class="empty">مفيش حاجة محتاجة تدخلك ✓</li>';
+  $('#dash-todo').querySelectorAll('[data-dash-go]').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.dashGo)));
+
+  $('#last-visit').textContent = d.last_visit
+    ? 'آخر زيارة: ' + d.last_visit.label + ' · ' + d.last_visit.rep + ' — ' + d.last_visit.pharmacy
+    : 'مفيش زيارات مسجلة';
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#dash-seg button');
+  if (!b) return;
+  dashRange = b.dataset.dash;
+  loadDashboard();
+});
 
 /* ------------------------------ الطلبات ------------------------------ */
 function filterQuery() {
