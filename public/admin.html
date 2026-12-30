@@ -895,12 +895,12 @@ function donut(items, size) {
 
 function vBars(series) {
   const max = Math.max(1, ...series.map((x) => Math.max(x.visits, x.orders)));
-  return `<div class="vbar-wrap">${series.map((x) => `<div class="col">
-      <div style="display:flex;gap:2px;align-items:flex-end;width:100%;height:100%">
+  return `<div class="vbar-wrap">${series.map((x, i) => `<div class="col">
+      <div style="display:flex;gap:2px;align-items:flex-end;width:100%;flex:1;min-height:0">
         <div class="bar" style="height:${Math.round((x.visits / max) * 100)}%"></div>
         <div class="bar o" style="height:${Math.round((x.orders / max) * 100)}%"></div>
       </div>
-      <small>${esc(x.label)}</small>
+      <small>${series.length > 14 && i % 5 !== 0 ? '' : esc(x.label)}</small>
     </div>`).join('')}</div>
     <p class="tiny" style="margin:6px 0 0;text-align:center;color:#9aa5cc"><span style="color:#4f7cff">■</span> زيارات &nbsp; <span style="color:#5fd0c8">■</span> طلبات</p>`;
 }
