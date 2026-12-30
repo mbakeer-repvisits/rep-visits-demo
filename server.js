@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const https = require('https');
 const { buildXlsx, zip } = require('./lib/xlsx');
 const { parseCatalogFile } = require('./lib/catalog');
 const { parseToLines, parseDealText, matchLine, buildVocab, aliasKey, normalize, simRatio } = require('./lib/parser');
@@ -118,6 +119,63 @@ function distanceM(a, b) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(s)));
+}
+
+/* --------------- العنوان من الخريطة (OpenStreetMap Nominatim) --------------- */
+const GEO_UA = 'rep-visits-demo/1.0 (bakeercairo2020@gmail.com)';
+
+function geocodeReverse(lat, lng) {
+  return new Promise((resolve) => {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!isFinite(la) || !isFinite(ln)) return resolve('');
+    const key = la.toFixed(5) + ',' + ln.toFixed(5);
+    db.geocache = db.geocache || {};
+    if (db.geocache[key]) return resolve(db.geocache[key]);
+    const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ar'
+      + '&lat=' + la.toFixed(6) + '&lon=' + ln.toFixed(6);
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    let req;
+    try {
+      req = https.get(url, { headers: { 'User-Agent': GEO_UA, 'Accept-Language': 'ar', 'Accept': 'application/json' }, timeout: 7000 }, (res) => {
+        let buf = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { buf += c; });
+        res.on('end', () => {
+          try {
+            const j = JSON.parse(buf);
+            const a = j.address || {};
+            const composed = [
+              [a.road, a.house_number].filter(Boolean).join(' '),
+              a.neighbourhood || a.suburb || a.village,
+              a.city || a.town || a.county,
+              a.state,
+            ].filter(Boolean).join('، ');
+            const addr = composed || j.display_name || '';
+            if (addr) { db.geocache[key] = addr; saveDb(); }
+            finish(addr);
+          } catch (e) { finish(''); }
+        });
+      });
+    } catch (e) { return finish(''); }
+    req.on('error', () => finish(''));
+    req.on('timeout', () => { try { req.destroy(); } catch (e) {} finish(''); });
+  });
+}
+
+// لو العميل ملوش عنوان: نجيبه من مكانه على الخريطة
+async function ensureAddress(ph) {
+  if (!ph) return '';
+  if (ph.address && String(ph.address).trim()) return ph.address;
+  if (ph.lat == null || ph.lng == null) return '';
+  const addr = await geocodeReverse(ph.lat, ph.lng);
+  if (addr) {
+    ph.address = addr;
+    ph.geocoded_at = now();
+    saveDb();
+  }
+  return ph.address || '';
 }
 
 function readBody(req, limit = 8 * 1024 * 1024) {
@@ -1627,6 +1685,7 @@ const server = http.createServer(async (req, res) => {
       };
       db.pharmacies.push(ph);
       saveDb();
+      if (!ph.address) await ensureAddress(ph);
       return send(res, 200, { pharmacy: ph });
     }
 
@@ -1664,6 +1723,7 @@ const server = http.createServer(async (req, res) => {
             created_by: me.id, created_at: now(),
           };
           db.pharmacies.push(ph);
+          if (!ph.address) await ensureAddress(ph);
         }
       }
       if (!ph && b.lat && b.lng) {
@@ -2607,6 +2667,7 @@ const server = http.createServer(async (req, res) => {
         && !branchesOf(me).includes(coderBranch) && !branchesOf(me).includes(ph.area)) {
         return send(res, 403, { error: 'العميل ده مش في فرعك' });
       }
+      if (!ph.address) await ensureAddress(ph);
       const visits = db.visits
         .filter((v) => v.pharmacy_id === ph.id)
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -2665,6 +2726,26 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         pharmacy: { id: ph.id, type: ph.type, type_label: clientTypeLabel(ph.type), class: ph.class, contact_name: ph.contact_name || '', phone: ph.phone || '' },
       });
+    }
+
+    // جلب عناوين العملاء اللي ليها مكان على الخريطة وملها عنوان
+    if (p === '/api/admin/geocode/backfill' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'العملية دي للمشرفين بس' });
+      const targets = db.pharmacies.filter((x) => !String(x.address || '').trim() && x.lat != null && x.lng != null);
+      let updated = 0;
+      let failed = 0;
+      const limitN = Math.min(targets.length, 40);
+      for (let i = 0; i < limitN; i++) {
+        const addr = await geocodeReverse(targets[i].lat, targets[i].lng);
+        if (addr) {
+          targets[i].address = addr;
+          targets[i].geocoded_at = now();
+          updated++;
+        } else failed++;
+        saveDb();
+        if (i < limitN - 1) await new Promise((r) => setTimeout(r, 1100)); // سياسة Nominatim: طلب كل ثانية
+      }
+      return send(res, 200, { ok: true, updated, failed, remaining: Math.max(0, targets.length - limitN) });
     }
 
     if (p === '/api/admin/customers.xlsx' && req.method === 'GET') {

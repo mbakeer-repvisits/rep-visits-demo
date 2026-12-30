@@ -990,6 +990,7 @@ async function loadClients() {
         <div class="v-name">${esc(c.name)} <span class="tiny muted">(${esc(c.type_label)} · ${esc(c.class)})</span> <span class="tiny muted">›</span></div>
         <div class="v-note">${c.contact_name ? 'المسئول: ' + esc(c.contact_name) : 'مفيش مسئول مسجل'}${c.phone ? ' · ' + esc(c.phone) : ' · مفيش تليفون'}</div>
         <div class="v-note">${esc(c.area)} · ${esc(c.coded_by_branch || '—')} · ${c.visits_month}/${c.class_target} زيارة الشهر</div>
+        <div class="v-note">${c.address ? esc(c.address) : 'مفيش عنوان — هيتجاب من الخريطة لما تفتح العميل'}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <button class="btn ghost small" data-cl-edit="${c.id}">تعديل</button>
@@ -1064,6 +1065,19 @@ document.addEventListener('DOMContentLoaded', () => {
       toast('ملف العملاء نزل ✓');
     } catch (err) { toast(err.message); }
   });
+  const geo = $('#cl-geocode');
+  if (geo) geo.addEventListener('click', async () => {
+    geo.disabled = true;
+    const old = geo.textContent;
+    geo.textContent = 'بيجيب العناوين… (ممكن ياخد دقيقة)';
+    try {
+      const r = await api('/api/admin/geocode/backfill', { method: 'POST', body: {} });
+      toast(`اتجاب ${r.updated} عنوان${r.failed ? ' · فشل ' + r.failed : ''}${r.remaining ? ' · فاضل ' + r.remaining : ''}`);
+      loadClients();
+    } catch (e) { toast(e.message); }
+    finally { geo.disabled = false; geo.textContent = old; }
+  });
+
   const save = $('#clm-save');
   if (save) save.addEventListener('click', async () => {
     if (!window.__clEditId) return;
