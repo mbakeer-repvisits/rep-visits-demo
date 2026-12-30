@@ -953,9 +953,9 @@ async function loadDashboard() {
   $('#dash-top-clients').innerHTML = hBars((d.top_clients || []).map((c) => ({ label: c.name, value: c.value })), ' ج.م');
 
   $('#dash-todo').innerHTML = [
-    k.pending_clients ? `<li data-dash-go="clients"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="tag">›</span></li>` : '',
-    k.no_order ? `<li data-dash-go="reports"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="tag">›</span></li>` : '',
-    (k.reps_on_shift < k.reps_total) ? `<li data-dash-go="team"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="tag">›</span></li>` : '',
+    k.pending_clients ? `<li data-dash-go="clients"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="dash-go">‹</span></li>` : '',
+    k.no_order ? `<li data-dash-go="reports"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="dash-go">‹</span></li>` : '',
+    (k.reps_on_shift < k.reps_total) ? `<li data-dash-go="team"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="dash-go">‹</span></li>` : '',
   ].filter(Boolean).join('') || '<li style="cursor:default"><div class="v-name">مفيش حاجة محتاجة تدخلك ✓</div></li>';
   $('#dash-todo').querySelectorAll('[data-dash-go]').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.dashGo)));
 
