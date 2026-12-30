@@ -1645,7 +1645,9 @@ const server = http.createServer(async (req, res) => {
       const lat = parseFloat(q.get('lat'));
       const lng = parseFloat(q.get('lng'));
       const status = q.get('status') || 'approved';
-      let list = db.pharmacies.filter((x) => (status === 'all' ? true : x.status === status));
+      let list = db.pharmacies
+        .filter((x) => x.status !== 'rejected')
+        .filter((x) => (status === 'all' ? true : x.status === status));
       if (!isNaN(lat) && !isNaN(lng)) {
         list = list
           .map((x) => ({ ...x, distance_m: distanceM({ lat, lng }, x) }))
