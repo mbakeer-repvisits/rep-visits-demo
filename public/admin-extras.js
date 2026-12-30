@@ -4,7 +4,9 @@
 let staleTimer = null;
 
 async function loadStale(notify) {
-  const days = Number($('#stale-days').value) || 7;
+  const daysEl = $('#stale-days');
+  if (!daysEl) return;
+  const days = Number(daysEl.value) || 7;
   const branchSel = $('#stale-branch');
   const branch = branchSel ? branchSel.value : '';
   try {
@@ -38,11 +40,13 @@ async function loadStale(notify) {
   } catch (e) { /* تجاهل */ }
 }
 
-$('#stale-days').addEventListener('change', () => loadStale(false));
+if ($('#stale-days')) $('#stale-days').addEventListener('change', () => loadStale(false));
 if ($('#stale-branch')) $('#stale-branch').addEventListener('change', () => loadStale(false));
 
 function staleParams() {
-  const days = Number($('#stale-days').value) || 7;
+  const daysEl = $('#stale-days');
+  if (!daysEl) return;
+  const days = Number(daysEl.value) || 7;
   const branch = $('#stale-branch') ? $('#stale-branch').value : '';
   return { days, branch };
 }
@@ -119,7 +123,7 @@ document.addEventListener('click', async (e) => {
     finally { snd.disabled = false; }
   }
 });
-$('#stale-notify').addEventListener('click', async () => {
+if ($('#stale-notify')) $('#stale-notify').addEventListener('click', async () => {
   if (!window.Notification) return toast('المتصفح ده مش بيدعم الإشعارات');
   const p = await Notification.requestPermission();
   if (p === 'granted') { toast('الإشعارات اتفعّلت ✓'); loadStale(true); }

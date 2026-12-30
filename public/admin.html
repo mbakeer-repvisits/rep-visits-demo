@@ -551,7 +551,30 @@
       </div>
     </div>
 
-    <div id="tab-reports" class="tab-pane hidden"></div>
+    <div id="tab-reports" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title" style="margin:0 2px 8px">عملاء محتاجين زيارة</p>
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 8px">
+          <select id="stale-days" class="mini-select">
+            <option value="7">أكتر من أسبوع</option>
+            <option value="10">أكتر من 10 أيام</option>
+            <option value="30">أكتر من شهر</option>
+          </select>
+          <select id="stale-branch" class="mini-select" title="فلترة بالفرع" style="min-width:140px;text-align:center">
+            <option value="">كل الفروع</option>
+          </select>
+          <button id="stale-notify" class="btn ghost small">فعّل الإشعارات</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 6px">
+          <button id="stale-xlsx" class="btn ghost small">تنزيل Excel</button>
+          <button id="stale-send" class="btn primary small">إرسال بالإيميل</button>
+          <button id="stale-wa" class="btn ghost small">إرسال واتساب</button>
+          <button id="stale-alert" class="btn ghost small">تنبيه للمندوبين</button>
+        </div>
+        <p class="tiny muted" id="stale-sum" style="margin:8px 2px 6px">—</p>
+        <ul id="stale-list" class="stale-list"></ul>
+      </div>
+    </div>
     <div id="tab-content" class="tab-pane hidden"></div>
     <div id="tab-team" class="tab-pane hidden">
       <div style="display:flex;justify-content:center;gap:8px;margin-bottom:10px">
