@@ -2178,6 +2178,59 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ------------------------------- الكتالوج ------------------------------ */
+    /* ------- مسح بيانات العملاء (العملاء + الزيارات + الطلبات) — للمشرفين ------- */
+    if (p === '/api/admin/purge-clients' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const before = {
+        pharmacies: (db.pharmacies || []).length,
+        visits: (db.visits || []).length,
+        orders: (db.orders || []).length,
+        deals: (db.deals || []).length,
+        location_requests: (db.location_requests || []).length,
+        aliases: (db.aliases || []).length,
+        suggestions: (db.suggestions || []).length,
+      };
+      db.pharmacies = [];
+      db.visits = [];
+      db.orders = [];
+      db.deals = [];
+      db.location_requests = [];
+      db.aliases = [];
+      db.suggestions = [];
+      saveDb();
+      return send(res, 200, {
+        ok: true, before,
+        after: {
+          pharmacies: (db.pharmacies || []).length, visits: (db.visits || []).length,
+          orders: (db.orders || []).length, deals: (db.deals || []).length,
+        },
+      });
+    }
+
+    /* ------- مسح أصناف الكتالوج (كلها أو شركة معينة) — للمشرفين ------- */
+    if (p === '/api/items/purge' && req.method === 'POST') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      const b = await readBody(req);
+      const term = normalize(String(b.supplier || ''));
+      const before = (db.items || []).length;
+      if (b.all === true) {
+        db.items = [];
+        db.suppliers = [];
+      } else if (term) {
+        const supIds = (db.suppliers || [])
+          .filter((s) => normalize(s.name).includes(term) || (s.aliases || []).some((a) => normalize(a).includes(term)))
+          .map((s) => s.id);
+        db.items = (db.items || []).filter(
+          (it) => !(supIds.includes(it.supplier_id) || normalize(it.name).includes(term) || normalize(it.code).includes(term))
+        );
+        db.suppliers = (db.suppliers || []).filter((s) => !supIds.includes(s.id));
+      } else {
+        return send(res, 400, { error: 'حدد الشركة أو all=true' });
+      }
+      saveDb();
+      return send(res, 200, { ok: true, before, removed: before - (db.items || []).length, left: (db.items || []).length, suppliers_left: (db.suppliers || []).length });
+    }
+
     if (p === '/api/items' && req.method === 'GET') {
       const raw = String(q.get('q') || '').trim();
       const term = normalizeAr(raw);
@@ -2236,6 +2289,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'مش قادر أقرا الملف: ' + e.message });
       }
       if (!parsed.items.length) return send(res, 400, { error: 'مفيش أصناف مقروءة — تأكد إن فيه عمود اسم' });
+      const keepZero = b.keep_zero === true; // لو العميل عايز الصنف بسعر صفر يتحفظ صفر مش فاضي
       let added = 0;
       let updated = 0;
       for (const it of parsed.items) {
@@ -2245,7 +2299,7 @@ const server = http.createServer(async (req, res) => {
         if (match) {
           match.name = it.name;
           match.unit = it.unit || match.unit;
-          match.price = it.price != null ? it.price : match.price;
+          match.price = it.price != null ? it.price : (keepZero && it.price_zero ? 0 : match.price);
           match.price_retail = it.price_retail != null ? it.price_retail : match.price_retail;
           match.price_multi = !!it.price_multi;
           match.code = it.code || match.code;
@@ -2253,7 +2307,8 @@ const server = http.createServer(async (req, res) => {
           updated++;
         } else {
           db.items.push({
-            id: id('it'), code: it.code, name: it.name, unit: it.unit, price: it.price,
+            id: id('it'), code: it.code, name: it.name, unit: it.unit,
+            price: it.price != null ? it.price : (keepZero && it.price_zero ? 0 : null),
             price_retail: it.price_retail != null ? it.price_retail : null,
             price_multi: !!it.price_multi,
             active: true, created_at: now(), source: 'import',
