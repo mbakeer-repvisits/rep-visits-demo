@@ -171,6 +171,7 @@ async function enterApp() {
   await ensurePosition(true);
   await Promise.all([loadPharmacies(), loadVisits(), typeof loadOrders === 'function' ? loadOrders() : Promise.resolve()]);
   await loadMonthStats();
+  if (typeof loadOffers === 'function') { try { await loadOffers(); } catch (e) {} }
   try { await loadShiftState(); } catch (e) { /* الشيفت مش هيوقف الشاشة */ }
   if (state.shift && state.shift.active && state.watchId == null) startTracking();
 }
@@ -401,12 +402,10 @@ async function loadMonthStats() {
     const positive = (x) => Number(x.order_count || 0) > 0;
     const today = list.filter(sameDay);
     const month = list.filter(sameMonth);
-    tEl.textContent = today.length;
-    ptEl.textContent = today.filter(positive).length;
     mEl.textContent = month.length;
     pEl.textContent = month.filter(positive).length;
   } catch (e) {
-    tEl.textContent = '—'; ptEl.textContent = '—'; mEl.textContent = '—'; pEl.textContent = '—';
+    mEl.textContent = '—'; pEl.textContent = '—';
   }
 }
 
