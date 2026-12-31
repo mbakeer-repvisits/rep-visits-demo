@@ -67,6 +67,11 @@
         <span class="dot"></span><span id="shift-label">الشيفت متوقف</span>
       </span>
       <button id="shift-end-btn" class="btn ghost hidden" type="button">إنهاء الشيفت</button>
+      <button id="my-pw-btn" class="icon-btn" type="button" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="15" r="4"/><path d="M10.9 12.1 20 3"/><path d="M16.6 6.4 19 8.8"/>
+        </svg>
+      </button>
       <button id="logout-btn" class="icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
@@ -494,6 +499,27 @@
     </div>
     <button id="of-done" class="btn ghost block" style="margin-top:8px">تم — اتعمل عليه</button>
     <button id="of-cancel" class="btn danger-soft block hidden" style="margin-top:8px">إلغاء الاتفاق</button>
+  </div>
+</div>
+
+<div id="my-pw-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تغيير كلمة المرور</h3>
+      <button class="close" data-close="my-pw-modal">إغلاق</button>
+    </div>
+    <p class="small muted" style="margin:0 2px 10px">اختار كلمة مرور جديدة لحسابك انت.</p>
+    <label class="field">كلمة المرور الحالية
+      <input id="my-pw-cur" type="password" style="direction:ltr" autocomplete="current-password">
+    </label>
+    <label class="field">كلمة المرور الجديدة
+      <input id="my-pw-new" type="password" style="direction:ltr" autocomplete="new-password" placeholder="٤ حروف على الأقل">
+    </label>
+    <label class="field">تأكيد الجديدة
+      <input id="my-pw-new2" type="password" style="direction:ltr" autocomplete="new-password" placeholder="اكتبها تاني">
+    </label>
+    <p class="small" id="my-pw-msg" style="margin:0 2px 8px;color:#b3261e"></p>
+    <button id="my-pw-save" class="btn primary block">حفظ</button>
   </div>
 </div>
 

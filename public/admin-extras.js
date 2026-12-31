@@ -483,13 +483,19 @@ document.addEventListener('click', async (e) => {
   }
   const pw = e.target.closest && e.target.closest('[data-upw]');
   if (pw) {
-    const val = prompt('كلمة المرور الجديدة (٤ حروف على الأقل):');
-    if (val == null) return;
-    try {
-      await api('/api/users/' + pw.dataset.upw, { method: 'PATCH', body: { password: val.trim(), must_change: true } });
-      toast('الباسورد اتغيّر — هيُطلب منه يغيّره أول دخول');
-      await loadUsers();
-    } catch (err) { toast(err.message); }
+    openUserPwCard(pw.dataset.upw);
+    return;
+  }
+  if (e.target.closest && e.target.closest('#u-pw-cancel')) {
+    closeUserPwCard();
+    return;
+  }
+  if (e.target.closest && e.target.closest('#u-pw-save')) {
+    await saveUserPw(e.target.closest('#u-pw-save'));
+    return;
+  }
+  if (e.target.closest && e.target.closest('#me-pw-save')) {
+    await saveMyPw(e.target.closest('#me-pw-save'));
     return;
   }
   const dis = e.target.closest && e.target.closest('[data-udis]');
@@ -1222,3 +1228,67 @@ document.addEventListener('click', (e) => {
     $('#cl-modal').classList.remove('hidden');
   }
 });
+
+
+/* ------------------- كلمة المرور: فورم بدل الـdialog ------------------- */
+let uPwTarget = null;
+
+function openUserPwCard(id) {
+  const btn = document.querySelector('[data-upw="' + id + '"]');
+  const row = btn && btn.closest('tr');
+  const name = row ? (row.querySelector('td b') || {}).textContent : '';
+  const login = row ? (row.querySelectorAll('td')[1] || {}).textContent : '';
+  uPwTarget = id;
+  $('#u-pw-who').textContent = (name || '') + (login ? ' (' + login.trim() + ')' : '');
+  $('#u-pw-new').value = '';
+  $('#u-pw-new2').value = '';
+  $('#u-pw-force').value = '0';
+  $('#u-pw-msg').textContent = 'الباسورد بيتحفظ في القاعدة فورًا وبيشتغل من أول دخول جاي للمستخدم.';
+  const card = $('#u-pw-card');
+  card.classList.remove('hidden');
+  card.scrollIntoView({ block: 'center' });
+  $('#u-pw-new').focus();
+}
+
+function closeUserPwCard() {
+  uPwTarget = null;
+  const card = $('#u-pw-card');
+  if (card) card.classList.add('hidden');
+}
+
+async function saveUserPw(btn) {
+  if (!uPwTarget) return toast('اختار مستخدم الأول');
+  const a = ($('#u-pw-new').value || '').trim();
+  const b = ($('#u-pw-new2').value || '').trim();
+  const msg = $('#u-pw-msg');
+  const say = (t) => { msg.textContent = t; toast(t); };
+  if (a.length < 4) return say('الباسورد الجديد ٤ حروف على الأقل');
+  if (a !== b) return say('الكلمتين مش زي بعض');
+  btn.disabled = true;
+  try {
+    await api('/api/users/' + uPwTarget, { method: 'PATCH', body: { password: a, must_change: $('#u-pw-force').value === '1' } });
+    toast('الباسورد اتغيّر ✓');
+    closeUserPwCard();
+    await loadUsers();
+  } catch (err) { say(err.message || 'مش قادر أغيّر الباسورد'); }
+  finally { btn.disabled = false; }
+}
+
+async function saveMyPw(btn) {
+  const cur = ($('#me-pw-cur').value || '').trim();
+  const a = ($('#me-pw-new').value || '').trim();
+  const b = ($('#me-pw-new2').value || '').trim();
+  const msg = $('#me-pw-msg');
+  const say = (t) => { msg.textContent = t; toast(t); };
+  if (!cur) return say('اكتب كلمة المرور الحالية');
+  if (a.length < 4) return say('الباسورد الجديد ٤ حروف على الأقل');
+  if (a !== b) return say('الكلمتين مش زي بعض');
+  btn.disabled = true;
+  try {
+    await api('/api/me/password', { method: 'POST', body: { current: cur, password: a } });
+    $('#me-pw-cur').value = ''; $('#me-pw-new').value = ''; $('#me-pw-new2').value = '';
+    msg.textContent = 'اتغيّر ✓ — استخدم الباسورد الجديد من أول دخول جاي.';
+    toast('الباسورد اتغيّر ✓');
+  } catch (err) { say(err.message || 'مش قادر أغيّر الباسورد'); }
+  finally { btn.disabled = false; }
+}

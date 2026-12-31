@@ -3477,15 +3477,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, disabled: true });
     }
 
-    // تغيير كلمة المرور لنفسه (أول دخول)
+    // تغيير كلمة المرور لنفسه — من شاشة «كلمة مروري» جوه البرنامج
+    // لازم كلمة المرور الحالية، إلا في أول دخول (المدير عمل reset وطلب تغييرها)
     if (p === '/api/me/password' && req.method === 'POST') {
       const b = await readBody(req);
       const pw = String(b.password || '').trim();
+      const cur = b.current == null ? null : String(b.current);
       if (pw.length < 4) return send(res, 400, { error: 'كلمة المرور ٤ حروف على الأقل' });
       const u = (db.users || []).find((x) => x.id === me.id);
       if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      if (!u.must_change_password) {
+        if (!cur) return send(res, 400, { error: 'اكتب كلمة المرور الحالية' });
+        if (cur !== u.password) return send(res, 401, { error: 'كلمة المرور الحالية مش صح' });
+      }
+      if (pw === u.password) return send(res, 400, { error: 'كلمة المرور الجديدة زي القديمة' });
       u.password = pw;
       u.must_change_password = false;
+      u.password_changed_at = now();
       saveDb();
       return send(res, 200, { ok: true });
     }

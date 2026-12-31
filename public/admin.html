@@ -346,6 +346,29 @@
         <p class="small muted" style="margin:8px 2px 0" id="u-hint">—</p>
       </div>
       <div class="card pad">
+        <p class="section-title">كلمة مروري</p>
+        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
+          <label class="field" style="margin:0">كلمة المرور الحالية<input id="me-pw-cur" type="password" style="direction:ltr" autocomplete="current-password"></label>
+          <label class="field" style="margin:0">كلمة المرور الجديدة<input id="me-pw-new" type="password" style="direction:ltr" autocomplete="new-password" placeholder="٤ حروف على الأقل"></label>
+          <label class="field" style="margin:0">تأكيد الجديدة<input id="me-pw-new2" type="password" style="direction:ltr" autocomplete="new-password"></label>
+          <button id="me-pw-save" class="btn primary small">غيّر باسوردي</button>
+        </div>
+        <p class="small muted" style="margin:8px 2px 0" id="me-pw-msg">ده باسورد حسابك انت — بيتغيّر فورًا وبيشتغل من أول دخول جاي.</p>
+      </div>
+      <div class="card pad hidden" id="u-pw-card">
+        <p class="section-title">تغيير باسورد: <span id="u-pw-who">—</span></p>
+        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
+          <label class="field" style="margin:0">كلمة المرور الجديدة<input id="u-pw-new" type="password" style="direction:ltr" autocomplete="new-password" placeholder="٤ حروف على الأقل"></label>
+          <label class="field" style="margin:0">تأكيدها<input id="u-pw-new2" type="password" style="direction:ltr" autocomplete="new-password"></label>
+          <label class="field" style="margin:0;min-width:190px">أول دخول يغيّرها؟
+            <select id="u-pw-force"><option value="0">لا</option><option value="1">أيوه</option></select>
+          </label>
+          <button id="u-pw-save" class="btn primary small">حفظ الباسورد</button>
+          <button id="u-pw-cancel" class="btn ghost small">إلغاء</button>
+        </div>
+        <p class="small muted" style="margin:8px 2px 0" id="u-pw-msg">الباسورد بيتحفظ في القاعدة فورًا وبيشتغل من أول دخول جاي للمستخدم.</p>
+      </div>
+      <div class="card pad">
         <p class="section-title">المستخدمين</p>
         <table class="admin-table" id="users-table">
           <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الفرع</th><th>الشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>

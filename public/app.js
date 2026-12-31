@@ -139,6 +139,36 @@ function maybeAskPassword() {
   if (m) m.classList.remove('hidden');
 }
 
+/* تغيير كلمة المرور بنفسه في أي وقت (مش أول دخول بس) */
+function openMyPw() {
+  const m = $('#my-pw-modal');
+  if (!m) return;
+  $('#my-pw-cur').value = ''; $('#my-pw-new').value = ''; $('#my-pw-new2').value = '';
+  $('#my-pw-msg').textContent = '';
+  m.classList.remove('hidden');
+}
+const myPwBtn = $('#my-pw-btn');
+if (myPwBtn) myPwBtn.addEventListener('click', openMyPw);
+
+$('#my-pw-save').addEventListener('click', async () => {
+  const cur = ($('#my-pw-cur').value || '').trim();
+  const a = ($('#my-pw-new').value || '').trim();
+  const b = ($('#my-pw-new2').value || '').trim();
+  const msg = $('#my-pw-msg');
+  const say = (t) => { if (msg) msg.textContent = t; toast(t); };
+  if (!cur) return say('اكتب كلمة المرور الحالية');
+  if (a.length < 4) return say('كلمة المرور الجديدة ٤ حروف على الأقل');
+  if (a !== b) return say('الكلمتين الجديدتين مش زي بعض');
+  const btn = $('#my-pw-save');
+  btn.disabled = true;
+  try {
+    await api('/api/me/password', { method: 'POST', body: { current: cur, password: a } });
+    $('#my-pw-modal').classList.add('hidden');
+    toast('الباسورد اتغيّر ✓');
+  } catch (e) { say(e.message || 'مش قادر أغيّر الباسورد'); }
+  finally { btn.disabled = false; }
+});
+
 $('#pw-save').addEventListener('click', async () => {
   const a = ($('#pw-new').value || '').trim();
   const b = ($('#pw-new2').value || '').trim();
