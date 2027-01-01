@@ -6,15 +6,15 @@
   "logo": "/brand/logo.png",
   "splash": "/brand/splash-poster.png",
   "theme": {
-    "primary": "#0A3F49",
-    "dark": "#062B33",
-    "soft": "#E8F0F1",
-    "accent": "#8FD3D8",
-    "bg": "#F1F4F5",
-    "ink": "#0D2124",
-    "line": "#E0E7E8",
-    "muted": "#5E7376",
-    "c1": "#0A3F49",
-    "c2": "#12616C"
+    "primary": "#0E7C66",
+    "dark": "#0A5F4E",
+    "soft": "#E7F2EF",
+    "accent": "#9FE0C9",
+    "bg": "#F4F7F6",
+    "ink": "#112420",
+    "line": "#E4EAE8",
+    "muted": "#6B7C78",
+    "c1": "#0E7C66",
+    "c2": "#16A37F"
   }
 }
