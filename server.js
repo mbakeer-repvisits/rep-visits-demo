@@ -304,6 +304,48 @@ function loadSeedItems() {
   }));
 }
 
+/* ------------------------- الدفع: كود مرجعي ولينك عام ------------------------- */
+const PAY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+function genRefCode() {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += PAY_ALPHABET[crypto.randomBytes(1)[0] % PAY_ALPHABET.length];
+  return 'GAWLA-' + s;
+}
+/** كل شركة ليها كود مرجعي ثابت ولينك دفع عام — بيتولدوا مرة واحدة وبعدين مبيتغيروش */
+function ensurePayIds(c) {
+  if (!c) return c;
+  let changed = false;
+  if (!c.ref_code) { c.ref_code = genRefCode(); changed = true; }
+  if (!c.pay_token) { c.pay_token = crypto.randomBytes(12).toString('hex'); changed = true; }
+  return changed;
+}
+function payDueOf(c) {
+  const list = (db.payments || []).filter((x) => x.company_id === c.id && x.status !== 'paid');
+  const total = list.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
+  if (list.length) return { amount: total, period: String(list[0].period || '') };
+  const st = companyPayStateLite(c);
+  if (st === 'trial') return { amount: 0, period: '' };
+  return { amount: companyPriceLite(c), period: dateKey(new Date()).slice(0, 7) };
+}
+function companyPayStateLite(c) {
+  if (c.active === false) return 'stopped';
+  const nowMs = Date.now();
+  const planMs = c.plan_until ? new Date(c.plan_until).getTime() : 0;
+  const trialMs = c.trial_ends_at ? new Date(c.trial_ends_at).getTime() : 0;
+  const due = (db.payments || []).some((x) => x.company_id === c.id && x.status !== 'paid');
+  if (planMs) return planMs > nowMs ? 'paid' : 'late';
+  if (due) return 'late';
+  if (trialMs) return trialMs > nowMs ? 'trial' : 'late';
+  return 'late';
+}
+function companyPriceLite(c) {
+  const b = c.billing || {};
+  const fixed = Number(c.price_monthly) || 0;
+  if (fixed > 0) return fixed;
+  if (b.mode === 'package') return Number(b.package) || 0;
+  return Number(b.per_rep) || 0;
+}
+
 function seed() {
   const db = {
     users: [
@@ -1918,6 +1960,7 @@ const server = http.createServer(async (req, res) => {
   // ملفات ثابتة
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUB, 'index.html'));
   if (req.method === 'GET' && p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
+  if (req.method === 'GET' && p.startsWith('/pay/')) return serveFile(res, path.join(PUB, 'pay.html'));
   if (req.method === 'GET' && p === '/api/brand') return send(res, 200, readBrand());
   if (req.method === 'GET' && p === '/theme.css') {
     const t = (readBrand().theme) || {};
@@ -2050,6 +2093,29 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'no-store',
       });
       return res.end(xl);
+    }
+
+    /* ---------- صفحة الدفع العامة (إنستاباي) — من غير تسجيل دخول ---------- */
+    const payPub = /^\/api\/pay\/([\w-]+)$/.exec(p);
+    if (payPub && req.method === 'GET') {
+      const c = (db.companies || []).find((x) => x.pay_token === payPub[1]);
+      if (!c) return send(res, 404, { error: 'لينك الدفع مش صحيح' });
+      c.pay_views = (Number(c.pay_views) || 0) + 1;
+      c.pay_viewed_at = now();
+      saveDb();
+      const due = payDueOf(c);
+      const s2 = settings();
+      return send(res, 200, {
+        company: c.name || '',
+        ref_code: c.ref_code || '',
+        amount: due.amount,
+        period: due.period,
+        instapay: s2.instapay_address || '',
+        instapay_link: s2.instapay_link || '',
+        plan: c.plan || '',
+        status: companyPayStateLite(c),
+        currency: 'ج.م',
+      });
     }
 
     const me = userFromReq(req);
@@ -4083,6 +4149,9 @@ const server = http.createServer(async (req, res) => {
         ends_at: tenantEnd(c), status: companyPayState(c),
         days_left: daysLeft(c), users: companyReps(c.id).length,
         active: c.active !== false,
+        ref_code: c.ref_code || '', pay_token: c.pay_token || '',
+        pay_url: c.pay_token ? ('/pay/' + c.pay_token) : '',
+        pay_views: Number(c.pay_views) || 0, pay_viewed_at: c.pay_viewed_at || null,
         last_payment: lp
           ? { amount: Number(lp.amount) || 0, period: payMonthOf(lp), paid_at: lp.paid_at || lp.created_at || null, status: lp.status === 'paid' ? 'paid' : 'due' }
           : null,
@@ -4145,6 +4214,9 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/owner/companies' && req.method === 'GET') {
       if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      let touched = false;
+      for (const c of db.companies || []) { if (ensurePayIds(c)) touched = true; }
+      if (touched) saveDb();
       const rows = (db.companies || []).map(ownerCompanyRow);
       return send(res, 200, {
         companies: rows,
@@ -4168,6 +4240,7 @@ const server = http.createServer(async (req, res) => {
         started_at: startedAt,
         created_at: now(),
       };
+      ensurePayIds(c);
       const days = Math.round(Number(b.days) || 0);
       if (days > 0) c.plan_until = plusDays(now(), days);
       ensureTrial(c, c.created_at);
@@ -4234,6 +4307,25 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { user: { id: u.id, active: u.active !== false, company_id: u.company_id || null } });
     }
 
+    if (p === '/api/owner/pending' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      let touched = false;
+      for (const c of db.companies || []) { if (ensurePayIds(c)) touched = true; }
+      if (touched) saveDb();
+      const rows = (db.companies || [])
+        .map((c) => {
+          const due = payDueOf(c);
+          return {
+            id: c.id, name: c.name || '', ref_code: c.ref_code || '', pay_url: '/pay/' + (c.pay_token || ''),
+            amount: due.amount, period: due.period, status: companyPayStateLite(c),
+            pay_views: Number(c.pay_views) || 0, pay_viewed_at: c.pay_viewed_at || null,
+            plan: c.plan || '', phone: c.phone || '',
+          };
+        })
+        .filter((r) => r.amount > 0 || r.pay_views > 0 || r.status === 'late');
+      return send(res, 200, { pending: rows, instapay: (settings().instapay_address || '') });
+    }
+
     if (p === '/api/owner/payments' && req.method === 'GET') {
       if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
       const period = String(q.get('period') || '');
@@ -4278,14 +4370,27 @@ const server = http.createServer(async (req, res) => {
         paid_at: isDue ? null : (b.paid_at ? new Date(b.paid_at).toISOString() : now()),
         created_at: now(), created_by: me.username,
       };
-      ownerPayments().push(rec);
+      // لو فيه دفعة مستنية لنفس الشركة ونفس الشهر، بنأكدها بدل ما نضيف واحدة جديدة
+      const existingDue = isDue ? null : ownerPayments().find((x) => x.company_id === c.id && x.status !== 'paid' && payMonthOf(x) === period);
+      if (existingDue) {
+        existingDue.amount = amount;
+        existingDue.method = rec.method;
+        existingDue.status = 'paid';
+        existingDue.paid_at = rec.paid_at;
+        existingDue.note = rec.note || existingDue.note || '';
+        existingDue.confirmed_at = now();
+        existingDue.confirmed_by = me.username;
+      } else {
+        ownerPayments().push(rec);
+      }
+      const savedRec = existingDue || rec;
       if (!isDue) {
         const endIso = monthLastDayIso(period);
         if (!c.plan_until || new Date(c.plan_until).getTime() < new Date(endIso).getTime()) c.plan_until = endIso;
         if (c.active === false) c.active = true;
       }
       saveDb();
-      return send(res, 200, { payment: rec, company: ownerCompanyRow(c) });
+      return send(res, 200, { payment: savedRec, company: ownerCompanyRow(c) });
     }
 
     const payM = /^\/api\/owner\/payments\/([\w]+)$/.exec(p);
@@ -4307,6 +4412,8 @@ const server = http.createServer(async (req, res) => {
           trial_days: trialDays(),
           renew_contact: s2.renew_contact || s2.trial_contact || '',
           email_notify: s2.email_notify !== false,
+          instapay_address: s2.instapay_address || '',
+          instapay_link: s2.instapay_link || '',
         },
         db: { mode: STORE.MODE, status: dbStatus },
       });
@@ -4323,9 +4430,11 @@ const server = http.createServer(async (req, res) => {
         if (s2.renew_contact) s2.trial_contact = s2.renew_contact;
       }
       if (b.email_notify != null) s2.email_notify = !!b.email_notify;
+      if (b.instapay_address != null) s2.instapay_address = String(b.instapay_address).trim().slice(0, 80);
+      if (b.instapay_link != null) s2.instapay_link = String(b.instapay_link).trim().slice(0, 300);
       db.settings = s2;
       saveDb();
-      return send(res, 200, { settings: { sub_price: s2.sub_price, trial_days: trialDays(), renew_contact: s2.renew_contact || '', email_notify: s2.email_notify !== false } });
+      return send(res, 200, { settings: { sub_price: s2.sub_price, trial_days: trialDays(), renew_contact: s2.renew_contact || '', email_notify: s2.email_notify !== false, instapay_address: s2.instapay_address || '', instapay_link: s2.instapay_link || '' } });
     }
 
     // بيانات عيّنة (بتشتغل مرة واحدة بس لو مفيش شركات ولا دفعات)
@@ -4335,6 +4444,7 @@ const server = http.createServer(async (req, res) => {
       db.companies = db.companies || [];
       const mk = (name, phone, plan, price, startedAt, planUntil, trial) => {
         const c = { id: id('co'), name, phone, plan, price_monthly: price, billing: { mode: 'package', per_rep: 0, package: price }, started_at: endOfDayCairo(startedAt), created_at: now() };
+        ensurePayIds(c);
         if (planUntil) c.plan_until = endOfDayCairo(planUntil);
         if (trial) { c.trial_started_at = endOfDayCairo(startedAt); c.trial_ends_at = plusDays(c.trial_started_at, trialDays()); }
         db.companies.push(c);
@@ -4349,7 +4459,7 @@ const server = http.createServer(async (req, res) => {
       ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'].forEach((pm, i) => addPay(nil.id, 4500, pm, i % 2 ? 'تحويل بنكي' : 'كاش', 'paid'));
       addPay(delta.id, 2400, '2026-10', 'كاش', 'paid', '2026-10-20');
       addPay(delta.id, 2400, '2026-11', 'فودافون كاش', 'paid', '2026-11-18');
-      addPay(delta.id, 2400, '2026-12', 'كاش', 'due');
+      addPay(delta.id, 2400, dateKey(new Date()).slice(0, 7), 'كاش', 'due');
       const link = (username, cid) => {
         const u = (db.users || []).find((x) => x.username === username);
         if (u) u.company_id = cid;
