@@ -2001,7 +2001,7 @@ function buildOrdersZip(list, params) {
 /* --------------------------- النسخة الاحتياطية --------------------------- */
 /* تصدير كامل للبيانات من غير أي تعديل فيها:
    GET /api/backup              → ملف Excel بعدة شيتات (بيتفتح في Excel على طول)
-   GET /api/backup?format=zip   → ZIP: نفس الإكسل + db.json كامل + الصور (لو حجمها معقول) + اقرأني
+   GET /api/backup?format=zip   → ZIP: الإكسل + db.json + json/ و csv/ لكل جدول + الصور (لو حجمها معقول) + اقرأني
    GET /api/backup?format=json  → JSON خام زي ملف القاعدة بالظبط
    محمي بتسجيل دخول المشرف: Authorization: Bearer <token> أو ?token=<token>. */
 
@@ -2072,12 +2072,30 @@ const BACKUP_LABELS = {
   value: 'القيمة',
   key: 'المفتاح',
   data: 'البيانات (JSON)',
+  amount: 'المبلغ',
+  balance: 'الرصيد',
+  method: 'طريقة الدفع',
+  date: 'التاريخ',
+  due_date: 'تاريخ الاستحقاق',
+  paid_at: 'وقت الدفع',
+  paid: 'مدفوع',
+  company_id: 'كود الشركة',
+  company: 'الشركة',
+  user_id: 'كود المستخدم',
+  claim_id: 'كود المطالبة',
+  claim_no: 'رقم المطالبة',
+  receipt_no: 'رقم الإيصال',
+  ref: 'المرجع',
+  ref_no: 'رقم المرجع',
 };
 
 const BACKUP_COLLECTIONS = [
   { key: 'pharmacies', sheet: 'العملاء', title: 'العملاء (صيدليات / عيادات / موزعين)' },
   { key: 'visits', sheet: 'الزيارات', title: 'الزيارات' },
   { key: 'orders', sheet: 'الطلبات', title: 'الطلبات' },
+  { key: 'collections', sheet: 'التحصيلات', title: 'التحصيلات' },
+  { key: 'payments', sheet: 'المدفوعات', title: 'المدفوعات' },
+  { key: 'claims', sheet: 'المطالبات', title: 'المطالبات' },
   { key: 'deals', sheet: 'الديلات', title: 'الديلات' },
   { key: 'users', sheet: 'المستخدمون', title: 'المستخدمون' },
   { key: 'items', sheet: 'الأصناف', title: 'كتالوج الأصناف' },
@@ -2195,6 +2213,45 @@ function backupPhotoNames() {
   return Array.from(names);
 }
 
+/** خطة التصدير: الجداول المعروفة بالترتيب، وبعدها أي جدول جديد ظهر في القاعدة
+    (زي المطالبات والمدفوعات والتحصيلات اللي اتضافت بعد أول نسخة) */
+function backupSheetPlan() {
+  const known = BACKUP_COLLECTIONS.filter((c) => db[c.key] !== undefined);
+  const covered = new Set(known.map((c) => c.key));
+  covered.add('settings');
+  const extras = Object.keys(db || {})
+    .filter((k) => !covered.has(k))
+    .filter((k) => Array.isArray(db[k]) || (db[k] && typeof db[k] === 'object'))
+    .map((k) => ({ key: k, sheet: String(k).slice(0, 28), title: String(k) }));
+  return known.concat(extras);
+}
+
+/** كل مفاتيح الجداول اللي بتتصدّر (بما فيها الإعدادات) */
+function backupAllKeys() {
+  const keys = backupSheetPlan().map((c) => c.key);
+  if (db.settings && !keys.includes('settings')) keys.push('settings');
+  return keys;
+}
+
+/** صفوف جدول كـCSV (UTF-8 مع BOM عشان Excel يفتح العربي صح) */
+function backupCsv(rows, labels) {
+  const keys = [];
+  const seen = new Set();
+  for (const r of rows) {
+    for (const k of Object.keys(r || {})) {
+      if (!seen.has(k)) { seen.add(k); keys.push(k); }
+    }
+  }
+  const esc = (v) => {
+    const raw = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : v);
+    const str = String(raw);
+    return /[",\r\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+  };
+  const head = keys.map((k) => esc((labels && labels[k]) || k)).join(',');
+  const body = rows.map((r) => keys.map((k) => esc(r[k])).join(','));
+  return '\ufeff' + [head].concat(body).join('\r\n') + '\r\n';
+}
+
 /** كل الداتا كملف Excel بعدة شيتات */
 function buildBackupXlsx() {
   const st = backupStamp();
@@ -2202,7 +2259,8 @@ function buildBackupXlsx() {
   const sheets = [];
 
   // شيت الملخص
-  const counts = BACKUP_COLLECTIONS.map((c) => [c.title, backupRowsOf(c.key).length]);
+  const plan = backupSheetPlan();
+  const counts = plan.map((c) => [c.title, backupRowsOf(c.key).length]);
   const ordersTotal = (db.orders || []).reduce((s, o) => s + (orderTotals(o).total || 0), 0);
   const summaryRows = [
     ['التاريخ', st.full + ' (بتوقيت القاهرة)'],
@@ -2238,7 +2296,7 @@ function buildBackupXlsx() {
   sheets.push(backupSheet('الإعدادات', 'إعدادات الشركة', st.full, settingsRows));
 
   // باقي الجداول
-  for (const c of BACKUP_COLLECTIONS) {
+  for (const c of plan) {
     const rows = backupEnrich(c.key, backupRowsOf(c.key));
     sheets.push(backupSheet(c.sheet, c.title, st.full + ' • ' + rows.length + ' صف', rows));
   }
@@ -2259,8 +2317,8 @@ function backupJsonPayload() {
     exported_at: st.iso,
     exported_at_cairo: st.full,
     storage: STORE.MODE,
-    counts: BACKUP_COLLECTIONS.reduce((acc, c) => {
-      acc[c.key] = backupRowsOf(c.key).length;
+    counts: backupAllKeys().reduce((acc, key) => {
+      acc[key] = backupRowsOf(key).length;
       return acc;
     }, {}),
     photos: backupPhotoNames(),
@@ -2303,6 +2361,23 @@ async function buildBackupZip() {
   const files = [];
   files.push({ name: `بيانات-جولة-${st.date}.xlsx`, data: buildBackupXlsx() });
   files.push({ name: 'db.json', data: JSON.stringify(backupJsonPayload(), null, 1) });
+  // ملف JSON و CSV لكل جدول — مقروءة لوحدها من غير ما تفتح حاجة
+  const keys = backupAllKeys();
+  for (const key of keys) {
+    const rows = backupEnrich(key, backupRowsOf(key));
+    files.push({
+      name: `json/${key}.json`,
+      data: JSON.stringify({
+        app: 'rep-visits-demo',
+        exported_at: st.iso,
+        exported_at_cairo: st.full,
+        collection: key,
+        count: rows.length,
+        rows,
+      }, null, 1),
+    });
+    files.push({ name: `csv/${key}.csv`, data: backupCsv(rows, BACKUP_LABELS) });
+  }
   const readme = [
     'نسخة احتياطية — جولة (زيارات المندوبين)',
     'التاريخ: ' + st.full + ' (بتوقيت القاهرة)',
@@ -2311,6 +2386,8 @@ async function buildBackupZip() {
     'المحتوى:',
     `- بيانات-جولة-${st.date}.xlsx : كل البيانات في شيتات تقدر تفتحها في Excel.`,
     '- db.json : نسخة كاملة من قاعدة البيانات زي ما هي (للاسترجاع).',
+    `- json/ : ${keys.length} ملف JSON، ملف لكل جدول (العملاء، الزيارات، الطلبات، المستخدمين، المطالبات، المدفوعات، التحصيلات، الإعدادات…).`,
+    '- csv/ : نفس الجداول بصيغة CSV تفتح في Excel على طول.',
     photos.files.length
       ? `- صور/ : ${photos.files.length} صورة من الزيارات والعملاء (${Math.round(photos.total / 1024)} كيلوبايت).`
       : '- صور/: مفيش صور في النسخة دي (مفيش صور مرفوعة، أو حجمها أكبر من الحد).',
