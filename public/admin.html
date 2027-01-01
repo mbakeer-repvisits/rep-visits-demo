@@ -50,6 +50,7 @@
       <div class="sub">آخر تحديث <span id="updated">—</span> · بتتحدث كل 10 ثواني</div>
     </div>
     <div class="head-actions">
+      <button id="backup-btn" class="btn primary small" type="button" title="ينزّل كل بيانات التطبيق في ملف Excel">⬇ نسخة احتياطية</button>
       <a class="btn ghost small" href="/">تطبيق المندوب</a>
       <button id="admin-logout" class="btn ghost small" type="button">تسجيل الخروج</button>
     </div>
@@ -606,6 +607,23 @@
     </div>
 
     <div id="tab-settings" class="tab-pane hidden">
+      <div class="card pad" id="backup-card" style="margin-bottom:14px">
+        <p class="section-title">نسخة احتياطية من كل البيانات</p>
+        <p class="tiny muted" style="margin:0 2px 10px;line-height:1.9">
+          بتنزّل ملف واحد فيه كل حاجة: العملاء، الزيارات، الطلبات، المستخدمين، الإعدادات، الأصناف، العروض —
+          في شيتات Excel (شيت لكل جدول + شيت ملخص بالأرقام).
+          نسخة الـZIP فيها نفس الشيتات + ملف JSON كامل للاسترجاع + صور الزيارات.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="backup-xlsx" class="btn primary small" type="button">تنزيل Excel (كل البيانات)</button>
+          <button id="backup-zip" class="btn ghost small" type="button">تنزيل ZIP (إكسل + JSON + صور)</button>
+        </div>
+        <p class="tiny muted" id="backup-note" style="margin:12px 2px 0;line-height:1.9">
+          للسحب الآلي من أي مكان: <code dir="ltr">GET /api/backup?format=zip</code> مع
+          <code dir="ltr">Authorization: Bearer &lt;توكن المشرف&gt;</code> أو <code dir="ltr">?token=&lt;توكن&gt;</code> —
+          والتوكن بيطلع من <code dir="ltr">POST /api/login</code> بنفس بيانات دخول المشرف.
+        </p>
+      </div>
       <div class="card pad" id="settings-targets-card" style="margin-bottom:14px">
         <p class="section-title">أهداف الزيارات الشهرية حسب التصنيف</p>
       </div>
@@ -1100,6 +1118,40 @@ $('#f-clear').addEventListener('click', () => { $('#f-from').value = ''; $('#f-t
 $('#f-today').addEventListener('click', () => { const t = todayKey(); $('#f-from').value = t; $('#f-to').value = t; loadOrders(); });
 $('#export-xlsx').addEventListener('click', () => download('/api/export/orders.xlsx?' + filterQuery().toString(), `طلبات-${todayKey()}.xlsx`));
 $('#export-zip').addEventListener('click', () => download('/api/export/orders.zip?' + filterQuery().toString(), `طلبات-${todayKey()}.zip`));
+
+/* --------------------------- النسخة الاحتياطية --------------------------- */
+async function backupDownload(fmt, btn) {
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'بنجهّز الملف…'; }
+  try {
+    const res = await fetch('/api/backup?format=' + fmt, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || 'النسخة الاحتياطية فشلت');
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const star = /filename\*=UTF-8''([^;]+)/.exec(cd);
+    const name = star ? decodeURIComponent(star[1]) : ('نسخة-جولة.' + fmt);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    const mb = blob.size / 1024 / 1024;
+    const size = mb >= 1 ? mb.toFixed(1) + ' ميجا' : Math.max(1, Math.round(blob.size / 1024)) + ' كيلو';
+    toast('النسخة جاهزة ✓ ' + name + ' (' + size + ')');
+    const note = $('#backup-note');
+    if (note) note.textContent = 'آخر نسخة نزلتها: ' + new Date().toLocaleString('ar-EG') + ' — ' + name + ' (' + size + ')';
+  } catch (e) { toast(e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+
+[['backup-btn', 'xlsx'], ['backup-xlsx', 'xlsx'], ['backup-zip', 'zip']].forEach(([id, fmt]) => {
+  const b = document.getElementById(id);
+  if (b) b.addEventListener('click', () => backupDownload(fmt, b));
+});
 
 async function download(url, fallbackName) {
   try {
