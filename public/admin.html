@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>لوحة المشرف — جولة</title>
+<title>لوحة صاحب البرنامج — جولة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e7c66'/%3E%3Cpath d='M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z' fill='white'/%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16,10 +15,56 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/theme.css">
+<style>
+  .own-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  @media(max-width:900px){.own-grid{grid-template-columns:repeat(2,1fr)}}
+  .own-kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .own-kpi .lbl{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .own-kpi .val{font-size:24px;font-weight:800;color:#0f2b25;line-height:1.1;font-variant-numeric:tabular-nums}
+  .own-kpi .sub2{font-size:11.5px;color:var(--muted);margin-top:4px}
+  .own-kpi.green{background:linear-gradient(160deg,#155043,#0f2b25);border-color:#1e5a4b}
+  .own-kpi.green .lbl{color:#a9d8c8}.own-kpi.green .val{color:#fff}.own-kpi.green .sub2{color:#8fc4b4}
+  .own-kpi.warn{background:#FFF7E6;border-color:#F3E2B8}.own-kpi.warn .val{color:#8A6414}.own-kpi.warn .lbl{color:#8A6414}
+  .own-kpi.bad{background:#FFE9EC;border-color:#F7C9CC}.own-kpi.bad .val{color:#B3261E}.own-kpi.bad .lbl{color:#B3261E}
+  .own-sec{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .own-sec h3{margin:0 0 10px;font-size:15px;font-weight:800;color:#0f2b25;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .own-sec .head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .chart{display:flex;align-items:flex-end;gap:10px;height:150px;padding:6px 2px 0}
+  .chart .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+  .chart .bar i{display:block;width:100%;max-width:56px;background:linear-gradient(180deg,#1aa083,#0e7c66);border-radius:8px 8px 4px 4px;min-height:3px}
+  .chart .bar b{font-size:10.5px;font-weight:700;color:var(--muted)}
+  .chart .bar span{font-size:10.5px;color:#0f2b25;font-weight:800;font-variant-numeric:tabular-nums}
+  .own-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end;margin-bottom:6px}
+  .own-form .field{margin:0}
+  .own-form label{font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px}
+  .own-form input,.own-form select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:13.5px;background:#fff}
+  .own-actions{display:flex;gap:6px;justify-content:flex-start;flex-wrap:wrap}
+  .chipst{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .chipst.paid{background:#E7F2EF;color:#0A5F4E;border-color:#9FE0C9}
+  .chipst.trial{background:#E8F0FF;color:#2b4f9e;border-color:#C7D6F7}
+  .chipst.late{background:#FFE9EC;color:#B3261E;border-color:#F7C9CC}
+  .chipst.stopped{background:#f1f4f5;color:#5E7376;border-color:#E0E7E8}
+  .chipst.due{background:#FFF7E6;color:#8A6414;border-color:#F3E2B8}
+  .cover-list{display:flex;flex-wrap:wrap;gap:8px}
+  .cover-item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12.5px;background:#fff}
+  .table-wrap{overflow:auto}
+  .mono2{font-variant-numeric:tabular-nums;font-weight:700}
+  .toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:#0f2b25;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:99}
+  .toast.on{opacity:1}
+  @media(max-width:640px){
+    .own-kpi .val{font-size:19px}
+    .admin-head{flex-direction:column;align-items:stretch;gap:10px}
+    .admin-head h1{font-size:17px}
+    .head-actions{flex-wrap:wrap;gap:6px}
+    .head-actions .btn{padding:7px 10px;font-size:12px}
+    #backup-btn{display:none}
+    .own-sec{padding:12px}
+  }
+</style>
 </head>
 <body class="admin-body">
 
-<!-- دخول المشرف -->
+<!-- دخول صاحب البرنامج -->
 <section id="login-screen" class="screen">
   <div class="login-wrap">
     <div class="brand-badge" style="background:#0f2b25">
@@ -27,8 +72,8 @@
         <path d="M4 19V7l8-4 8 4v12"/><path d="M9 19v-5h6v5"/>
       </svg>
     </div>
-    <h1>لوحة المشرف</h1>
-    <p class="sub">متابعة المندوبين والطلبات واعتماد العملاء</p>
+    <h1>لوحة صاحب البرنامج</h1>
+    <p class="sub">الشركات والاشتراكات والمدفوعات</p>
     <div class="card login-card">
       <label class="field">اسم المستخدم
         <input id="username" autocomplete="username">
@@ -37,24 +82,9 @@
         <input id="password" type="password" autocomplete="current-password">
       </label>
       <button id="login-btn" class="btn primary block">دخول</button>
-      <a class="admin-link" href="/">تطبيق المندوب ←</a>
+      <div id="login-msg" class="small" style="color:#B3261E;margin-top:8px;min-height:16px"></div>
+      <a class="admin-link" href="/ops.html">لوحة التشغيل ←</a>
     </div>
-  </div>
-</section>
-
-<!-- شاشة انتهاء التجربة — القفل بيتحسب على السيرفر -->
-<section id="lock-screen" class="screen hidden">
-  <div class="login-wrap">
-    <div class="brand-badge lock-badge">🔒</div>
-    <h1>انتهت فترة التجربة</h1>
-    <p class="sub">الحساب مقفول لحد ما الاشتراك يتجدّد — البيانات لسه محفوظة زي ما هي.</p>
-    <div class="card login-card lock-card">
-      <p class="lock-line" id="lock-dates">—</p>
-      <a id="lock-wa" class="btn primary block" href="#" target="_blank" rel="noopener">كلّمنا على واتساب للتجديد</a>
-      <a id="lock-tel" class="btn ghost block" href="#">اتصال</a>
-      <button id="lock-out" class="btn ghost block" type="button">تسجيل الخروج</button>
-    </div>
-    <a class="admin-link" href="/">تطبيق المندوب ←</a>
   </div>
 </section>
 
@@ -62,1365 +92,628 @@
 <section id="dash" class="hidden">
   <header class="admin-head">
     <div>
-      <h1>لوحة المشرف</h1>
-      <div class="sub">آخر تحديث <span id="updated">—</span> · بتتحدث كل 10 ثواني</div>
+      <h1>لوحة صاحب البرنامج</h1>
+      <div class="sub">آخر تحديث <span id="updated">—</span></div>
     </div>
     <div class="head-actions">
-      <button id="backup-btn" class="btn primary small" type="button" title="ينزّل كل بيانات التطبيق في ملف Excel">⬇ نسخة احتياطية</button>
+      <a class="btn primary small" href="/ops.html">لوحة التشغيل ←</a>
+      <button id="backup-btn" class="btn ghost small" type="button">⬇ نسخة احتياطية</button>
       <a class="btn ghost small" href="/">تطبيق المندوب</a>
-      <button id="admin-logout" class="btn ghost small" type="button">تسجيل الخروج</button>
+      <button id="logout-btn" class="btn ghost small" type="button">تسجيل الخروج</button>
     </div>
   </header>
 
   <nav class="admin-tabs" id="tabs">
-    <button data-tab="home" class="active">اللوحة</button>
-    <button data-tab="orders">الطلبات</button>
-    <button data-tab="clients">العملاء</button>
-    <button data-tab="reports">التقارير</button>
-    <button data-tab="team">الفريق</button>
-    <button data-tab="content">المحتوى</button>
-    <button data-tab="users">المستخدمين</button>
-    <button data-tab="companies" id="tab-btn-companies">الشركات</button>
-    <button data-tab="subs" id="tab-btn-subs" style="display:none">التجديد</button>
+    <button data-tab="overview" class="active">نظرة عامة</button>
+    <button data-tab="companies">الشركات</button>
+    <button data-tab="users">المستخدمون</button>
+    <button data-tab="payments">المدفوعات</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
 
   <div class="admin-wrap">
 
-    <!-- عندك النهاردة تحصيلات — بتيجي من مواعيد التحصيل اللي المندوبين سجلوها -->
-    <div class="card" id="col-today-card" style="margin-bottom:14px">
-      <div class="sec-head">
-        <h3 style="margin:0;font-size:15px;font-weight:800">
-          عندك النهاردة تحصيلات
-          <span id="col-today-count" class="pill">0</span>
-        </h3>
-        <span id="col-today-total" class="small muted">—</span>
-      </div>
-      <ul id="col-today-list" class="visit-list"></ul>
-    </div>
-
-    <!-- ============================ اللوحة ============================ -->
-    <div id="tab-home" class="tab-pane dash-dark">
-      <div class="dash-top">
-        <div class="dash-title">لوحة المبيعات — جولة</div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div class="dash-seg" id="dash-seg">
-            <button data-dash="today" class="active">النهاردة</button>
-            <button data-dash="week">٧ أيام</button>
-            <button data-dash="month">٣٠ يوم</button>
-          </div>
-          <span class="dash-live" id="last-visit">—</span>
-        </div>
+    <!-- ======================= نظرة عامة ======================= -->
+    <div id="tab-overview" class="tab-pane">
+      <div class="own-grid" id="ov-kpis">
+        <div class="own-kpi green"><div class="lbl">إيراد الشهر الحالي</div><div class="val" id="ov-rev-month">—</div><div class="sub2" id="ov-rev-month-sub">—</div></div>
+        <div class="own-kpi"><div class="lbl">إجمالي الإيراد المحصّل</div><div class="val" id="ov-rev-total">—</div><div class="sub2">من كل الدفعات المدفوعة</div></div>
+        <div class="own-kpi"><div class="lbl">شركات نشطة</div><div class="val" id="ov-active">—</div><div class="sub2" id="ov-active-sub">—</div></div>
+        <div class="own-kpi"><div class="lbl">شركات في التجربة</div><div class="val" id="ov-trial">—</div><div class="sub2">لسه مجابتش أول دفعة</div></div>
+        <div class="own-kpi bad"><div class="lbl">متأخرين</div><div class="val" id="ov-late">—</div><div class="sub2" id="ov-late-sub">—</div></div>
+        <div class="own-kpi"><div class="lbl">المستخدمون</div><div class="val" id="ov-users">—</div><div class="sub2" id="ov-users-sub">—</div></div>
+        <div class="own-kpi warn"><div class="lbl">نشاط النهاردة</div><div class="val" id="ov-today">—</div><div class="sub2" id="ov-today-sub">—</div></div>
       </div>
 
-      <div class="dash-kpi" id="dash-kpis"></div>
-
-      <div class="dash-main">
-        <div class="dash-left">
-          <div class="panel">
-            <h4>الزيارات بالفرع</h4>
-            <div id="dash-branch-bars"></div>
-          </div>
-          <div class="panel">
-            <h4>الزيارات حسب نوع العميل</h4>
-            <div id="dash-type-donut"></div>
-          </div>
-          <div class="panel">
-            <h4>زيارات كل مندوب</h4>
-            <div id="dash-rep-bars"></div>
-          </div>
-          <div class="panel">
-            <h4>أسباب عدم الطلب</h4>
-            <div id="dash-reason-donut"></div>
-          </div>
-        </div>
-        <div class="dash-right">
-          <div class="panel">
-            <h4>الحركة اليومية</h4>
-            <div id="dash-chart"></div>
-          </div>
-          <div class="panel">
-            <h4>أعلى العملاء بالقيمة</h4>
-            <div id="dash-top-clients"></div>
-          </div>
-        </div>
+      <div class="own-sec">
+        <h3>الإيراد آخر ٦ شهور</h3>
+        <div class="chart" id="rev-chart"></div>
       </div>
 
-      <div class="dash-main" style="margin-top:10px">
-        <div class="panel">
-          <h4>محتاج تدخلك</h4>
-          <ul id="dash-todo" class="dash-list"></ul>
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">الشركات اللي محتاجة متابعة</h3>
+          <button class="btn ghost small" type="button" onclick="goTab('companies')">كل الشركات ←</button>
         </div>
-        <div class="panel">
-          <h4>آخر موقع للمندوبين</h4>
-          <div id="admin-map" class="dash-map"></div>
-          <p class="tiny" id="rep-line" style="margin:6px 2px 0;color:#9ec4b7">—</p>
-        </div>
-      </div>
-
-      <div class="panel" style="margin-top:10px">
-        <h4>عملاء بانتظار الاعتماد</h4>
-        <table class="admin-table dash-table" id="pending-table">
-          <thead><tr><th>الاسم</th><th>أضافها</th><th>الوقت</th><th></th></tr></thead>
-          <tbody><tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr></tbody>
-        </table>
+        <div id="ov-watch"></div>
       </div>
     </div>
 
-    <!-- ============================ الطلبات ============================ -->
-    <div id="tab-orders" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">فلترة الطلبات</p>
-        <div class="filter-grid">
-          <label class="field">من تاريخ
-            <input id="f-from" type="date">
-          </label>
-          <label class="field">إلى تاريخ
-            <input id="f-to" type="date">
-          </label>
-          <label class="field">المندوب
-            <select id="f-rep"><option value="all">كل المندوبين</option></select>
-          </label>
-          <label class="field">العميل
-            <select id="f-ph"><option value="all">كل العملاء</option></select>
-          </label>
-          <label class="field">الحالة
-            <select id="f-status">
-              <option value="all">كل الحالات</option>
-              <option value="sent">مرسل</option>
-              <option value="review">مراجعة</option>
-              <option value="draft">مسودة</option>
-            </select>
-          </label>
-        </div>
-        <div class="filter-actions">
-          <button id="f-apply" class="btn primary small">تطبيق</button>
-          <button id="f-clear" class="btn ghost small">كل الطلبات</button>
-          <button id="f-today" class="btn ghost small">النهاردة</button>
-          <span class="grow"></span>
-          <button id="export-xlsx" class="btn small export-btn">تصدير Excel</button>
-          <button id="export-zip" class="btn ghost small">ملف لكل طلب (ZIP)</button>
-        </div>
-        <p class="tiny muted" id="orders-summary" style="margin:10px 2px 0">—</p>
-      </div>
-
-      <div class="card pad">
-        <p class="section-title">الطلبات</p>
-        <table class="admin-table orders-table" id="orders-table">
-          <thead>
-            <tr><th>#</th><th>الوقت</th><th>المندوب</th><th>العميل</th><th>أصناف</th><th>إجمالي</th><th>الحالة</th><th></th></tr>
-          </thead>
-          <tbody><tr><td colspan="8" class="empty">مفيش طلبات في الفلتر ده</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ============================ الديلات ============================ -->
-    <div id="tab-deals" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">فلترة الديلات</p>
-        <div class="filter-grid">
-          <label class="field">من تاريخ<input id="d-from" type="date"></label>
-          <label class="field">إلى تاريخ<input id="d-to" type="date"></label>
-          <label class="field">المندوب<select id="d-rep"><option value="all">كل المندوبين</option></select></label>
-          <label class="field">النتيجة<select id="d-result"><option value="all">الكل</option><option value="agreed">موافق</option><option value="refused">رافض</option></select></label>
-        </div>
-        <div class="filter-actions">
-          <button id="d-apply" class="btn primary small">تطبيق</button>
-          <button id="d-today" class="btn ghost small">النهاردة</button>
-          <button id="d-clear" class="btn ghost small">كل الفترات</button>
-          <span class="grow"></span>
-          <span id="d-sum" class="small muted">—</span>
-        </div>
-      </div>
-      <div class="card pad">
-        <p class="section-title">تقرير الديلات — التجميع حسب الصنف</p>
-        <table class="admin-table" id="deals-summary">
-          <thead><tr><th>الكود</th><th>الصنف</th><th>كمية موافق</th><th>كمية رافض</th><th>القيمة</th><th>عدد</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-      <div class="card pad">
-        <p class="section-title">كل الديلات</p>
-        <table class="admin-table" id="deals-table">
-          <thead><tr><th>الوقت</th><th>المندوب</th><th>العميل</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>النتيجة</th></tr></thead>
-          <tbody><tr><td colspan="7" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ============================ ساعات العمل ============================ -->
-    <div id="tab-hours" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">ساعات العمل اليومية</p>
-        <div class="filter-actions">
-          <label class="field" style="margin:0">اليوم<input id="h-date" type="date"></label>
-          <button id="h-load" class="btn primary small">اعرض</button>
-          <span class="grow"></span>
-          <span id="h-sum" class="small muted">—</span>
-        </div>
-      </div>
-      <div class="card pad">
-        <table class="admin-table" id="hours-table">
-          <thead><tr><th>المندوب</th><th>البداية</th><th>النهاية</th><th>الساعات</th><th>المناطق</th><th>المصدر</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ============================ مسار اليوم ============================ -->
-    <div id="tab-track" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">مسار اليوم</p>
-        <div class="filter-actions">
-          <label class="field" style="margin:0">اليوم<input id="t-date" type="date"></label>
-          <label class="field" style="margin:0">المندوب<select id="t-rep"><option value="all">كل المندوبين</option></select></label>
-          <button id="t-load" class="btn primary small">اعرض المسار</button>
-          <span class="grow"></span>
-          <span id="t-sum" class="small muted">—</span>
-        </div>
-        <div id="track-map"></div>
-        <p class="tiny muted" id="track-days" style="margin:8px 2px 0">—</p>
-      </div>
-    </div>
-
-    <div id="tab-vmap" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">خريطة الزيارات في فترة</p>
-        <div class="filter-actions">
-          <label class="field" style="margin:0">من<input id="vm-from" type="date"></label>
-          <label class="field" style="margin:0">إلى<input id="vm-to" type="date"></label>
-          <button id="vm-load" class="btn primary small">اعرض</button>
-          <span class="grow"></span>
-          <span id="vm-sum" class="small muted">—</span>
-        </div>
-        <div id="vmap-map" style="height:420px;border-radius:12px;margin-top:10px"></div>
-        <p class="tiny muted" style="margin:8px 2px 0">الدواير الخضرا = عملاء اتزاروا (حجم الدايرة على عدد الزيارات) · الرمادي = عميل بدون زيارات في الفترة.</p>
-        <table class="admin-table" id="vm-areas" style="margin-top:10px">
-          <thead><tr><th>المنطقة</th><th>زيارات</th><th>عملاء اتزاروا</th><th>عملاء بدون زيارات</th></tr></thead>
-          <tbody><tr><td colspan="4" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ============================ العروض ============================ -->
-    <div id="tab-offers" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">إضافة عرض</p>
-        <div class="filter-grid">
-          <label class="field">العنوان<input id="of-title-in" placeholder="عرض الأسبوع"></label>
-          <label class="field">المصدر<select id="of-source-in"><option value="message">رسالة</option><option value="notification">إشعار</option></select></label>
-          <label class="field">المنطقة (اختياري)<input id="of-area-in" placeholder="طنطا"></label>
-        </div>
-        <label class="field">التفاصيل<textarea id="of-body-in" rows="2"></textarea></label>
-        <button id="of-add" class="btn primary small">أضف العرض</button>
-      </div>
-      <div class="card pad">
-        <p class="section-title">العروض ومين اشتغل عليها</p>
-        <table class="admin-table" id="offers-table">
-          <thead><tr><th>العرض</th><th>المصدر</th><th>الوقت</th><th>اشتغل عليه</th><th>لسه</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ============================ الشركات ============================ -->
+    <!-- ======================= الشركات ======================= -->
     <div id="tab-companies" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">إضافة شركة</p>
-        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
-          <label class="field" style="margin:0">اسم الشركة<input id="co-name" placeholder="مثال: شركة النيل للأدوية"></label>
-          <label class="field" style="margin:0">طريقة الحساب
-            <select id="co-mode">
-              <option value="per_rep">بالمندوب</option>
-              <option value="package">باقة شهرية</option>
-            </select>
-          </label>
-          <label class="field" style="margin:0" id="co-price-wrap">سعر المندوب (ج.م)<input id="co-price" inputmode="decimal" placeholder="250"></label>
-          <label class="field" style="margin:0">تليفون الشركة<input id="co-phone" placeholder="01…" style="direction:ltr" inputmode="tel"></label>
-          <button id="co-add" class="btn primary small">إضافة شركة</button>
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">شركات البرنامج <span class="pill" id="co-count">0</span></h3>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="small muted">إجمالي الشهري: <b id="co-monthly">—</b></span>
+            <button id="co-new" class="btn primary small" type="button">＋ شركة جديدة</button>
+          </div>
         </div>
-        <p class="small muted" style="margin:8px 2px 0" id="co-hint">شركاتك انت — مش شركات الكتالوج. المبلغ بيتحسب من عدد المندوبين اللي تربطهم بكل شركة.</p>
-      </div>
-      <div class="card pad">
-        <p class="section-title">شركاتي</p>
-        <p class="small muted" id="co-basis" style="margin:0 2px 10px">—</p>
-        <table class="admin-table" id="companies-table">
-          <thead><tr><th>الشركة / المندوبين</th><th>طريقة الحساب</th><th>السعر (ج.م)</th><th>المبلغ المطلوب</th><th>إجراءات</th></tr></thead>
-          <tbody><tr><td colspan="5" class="empty">مفيش شركات لسه — ابدأ بـ«إضافة شركة» فوق</td></tr></tbody>
-        </table>
-      </div>
-    </div>
 
-    <!-- ===================== التجربة والاشتراكات (المالك) ===================== -->
-    <div id="tab-subs" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">التجربة والاشتراكات</p>
-        <p class="small muted" id="subs-sum" style="margin:0 2px 10px">—</p>
-        <div id="subs-alerts"></div>
-        <table class="admin-table" id="subs-table">
+        <div id="co-form-box" class="hidden" style="border:1px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:12px;background:#fbfdfc">
+          <div class="small" style="font-weight:800;margin-bottom:8px" id="co-form-title">شركة جديدة</div>
+          <input type="hidden" id="co-id">
+          <div class="own-form">
+            <div><label>اسم الشركة</label><input id="co-name" placeholder="مثال: شركة النيل للأدوية"></div>
+            <div><label>تليفون</label><input id="co-phone" placeholder="01..." inputmode="tel"></div>
+            <div><label>الخطة</label><input id="co-plan" placeholder="باقة شهرية"></div>
+            <div><label>السعر الشهري (ج.م)</label><input id="co-price" type="number" min="0" step="50" placeholder="4500"></div>
+            <div><label>تاريخ البداية</label><input id="co-start" type="date"></div>
+            <div><label>تاريخ الانتهاء</label><input id="co-end" type="date"></div>
+          </div>
+          <div class="own-actions" style="margin-top:10px">
+            <button id="co-save" class="btn primary small" type="button">حفظ</button>
+            <button id="co-cancel" class="btn ghost small" type="button">إلغاء</button>
+          </div>
+          <div class="small muted" style="margin-top:6px">لو سيبت تاريخ الانتهاء فاضي، الشركة بتاخد فترة التجربة الافتراضية من الإعدادات.</div>
+        </div>
+
+        <div class="table-wrap"><table class="admin-table" id="co-table">
           <thead><tr>
-            <th>الحساب / الشركة</th><th>بدأت</th><th>آخر يوم</th><th>الباقي</th><th>الحالة</th><th>تجديد</th><th>تليفون</th>
+            <th>الشركة</th><th>الخطة</th><th>السعر الشهري</th><th>البداية</th><th>النهاية</th><th>الحالة</th><th>مستخدمين</th><th>آخر دفعة</th><th>إجراءات</th>
           </tr></thead>
-          <tbody><tr><td colspan="7" class="empty">—</td></tr></tbody>
-        </table>
-        <p class="tiny muted" style="margin:10px 2px 0">«شهر / ٣ شهور / سنة» بيمدوا من آخر يوم ساري. «إنهاء» بيقفل التجربة حالًا. حساب المالك مستثنى دايمًا.</p>
+          <tbody></tbody>
+        </table></div>
       </div>
     </div>
 
-    <!-- ============================ المستخدمين ============================ -->
+    <!-- ======================= المستخدمون ======================= -->
     <div id="tab-users" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">إضافة مستخدم</p>
-        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
-          <label class="field" style="margin:0">الاسم<input id="u-name" placeholder="اسم المستخدم الكامل"></label>
-          <label class="field" style="margin:0">اسم الدخول<input id="u-username" placeholder="username" style="direction:ltr"></label>
-          <label class="field" style="margin:0">كلمة المرور<input id="u-password" placeholder="٤ حروف على الأقل" style="direction:ltr"></label>
-          <label class="field" style="margin:0">الدور
-            <select id="u-role">
-              <option value="rep">مندوب</option>
-              <option value="admin" id="u-role-admin">مدير</option>
-              <option value="super" id="u-role-super" style="display:none">مدير عام</option>
-            </select>
-          </label>
-          <label class="field" style="margin:0">الفرع/الفروع<input id="u-branches" placeholder="طنطا, المحلة"></label>
-          <label class="field" style="margin:0">تليفون<input id="u-phone" placeholder="01…" style="direction:ltr" inputmode="tel"></label>
-          <label class="field" style="margin:0">الشركة
-            <select id="u-company"><option value="">— بدون شركة —</option></select>
-          </label>
-          <button id="u-add" class="btn primary small">أضف المستخدم</button>
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">حسابات المستخدمين <span class="pill" id="us-count">0</span></h3>
+          <span class="small muted">الدور والشركة بيتعدلوا من هنا — الحساب بيتوقف من غير ما يتشال</span>
         </div>
-        <p class="small muted" style="margin:8px 2px 0" id="u-hint">—</p>
-      </div>
-      <div class="card pad">
-        <p class="section-title">كلمة مروري</p>
-        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
-          <label class="field" style="margin:0">كلمة المرور الحالية<input id="me-pw-cur" type="password" style="direction:ltr" autocomplete="current-password"></label>
-          <label class="field" style="margin:0">كلمة المرور الجديدة<input id="me-pw-new" type="password" style="direction:ltr" autocomplete="new-password" placeholder="٤ حروف على الأقل"></label>
-          <label class="field" style="margin:0">تأكيد الجديدة<input id="me-pw-new2" type="password" style="direction:ltr" autocomplete="new-password"></label>
-          <button id="me-pw-save" class="btn primary small">غيّر باسوردي</button>
-        </div>
-        <p class="small muted" style="margin:8px 2px 0" id="me-pw-msg">ده باسورد حسابك انت — بيتغيّر فورًا وبيشتغل من أول دخول جاي.</p>
-      </div>
-      <div class="card pad hidden" id="u-pw-card">
-        <p class="section-title">تغيير باسورد: <span id="u-pw-who">—</span></p>
-        <div class="filter-actions" style="align-items:flex-end;flex-wrap:wrap">
-          <label class="field" style="margin:0">كلمة المرور الجديدة<input id="u-pw-new" type="password" style="direction:ltr" autocomplete="new-password" placeholder="٤ حروف على الأقل"></label>
-          <label class="field" style="margin:0">تأكيدها<input id="u-pw-new2" type="password" style="direction:ltr" autocomplete="new-password"></label>
-          <label class="field" style="margin:0;min-width:190px">أول دخول يغيّرها؟
-            <select id="u-pw-force"><option value="0">لا</option><option value="1">أيوه</option></select>
-          </label>
-          <button id="u-pw-save" class="btn primary small">حفظ الباسورد</button>
-          <button id="u-pw-cancel" class="btn ghost small">إلغاء</button>
-        </div>
-        <p class="small muted" style="margin:8px 2px 0" id="u-pw-msg">الباسورد بيتحفظ في القاعدة فورًا وبيشتغل من أول دخول جاي للمستخدم.</p>
-      </div>
-      <div class="card pad">
-        <p class="section-title">المستخدمين</p>
-        <table class="admin-table" id="users-table">
-          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الفرع</th><th>الشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
+        <div class="table-wrap"><table class="admin-table" id="us-table">
+          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
       </div>
     </div>
 
-    <!-- ============================ إشعارات الفرع ============================ -->
-    <div id="tab-announce" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">إشعار / كومنت للمندوبين</p>
-        <label class="field">النص
-          <textarea id="ann-text" rows="3" placeholder="مثال: فرع طنطا قافل بكرة — بلّغ العملاء قبلها"></textarea>
-        </label>
-        <div class="filter-actions" style="align-items:flex-end">
-          <label class="field" style="margin:0">يتبعت لمين
-            <select id="ann-target">
-              <option value="all">كل المندوبين</option>
-              <option value="area">مناديب منطقة</option>
-              <option value="rep">مندوب معيّن</option>
-              <option value="pharmacy">عميل معيّنة</option>
-            </select>
-          </label>
-          <label class="field" style="margin:0" id="ann-rep-wrap">المندوب
-            <select id="ann-rep"><option value="">—</option></select>
-          </label>
-          <label class="field" style="margin:0;display:none" id="ann-area-wrap">المنطقة
-            <input id="ann-area" placeholder="مثال: طنطا">
-          </label>
-          <label class="field" style="margin:0;display:none" id="ann-ph-wrap">العميل
-            <select id="ann-ph"><option value="">—</option></select>
-          </label>
-          <button id="ann-send" class="btn primary small">ابعت الإشعار</button>
-        </div>
-        <p class="small muted" style="margin:8px 2px 0">المندوب هيشوفه في «إشعارات الفرع» في الرئيسية، وهيتعلّم مقروء لما يفتحه.</p>
+    <!-- ======================= المدفوعات ======================= -->
+    <div id="tab-payments" class="tab-pane hidden">
+      <div class="own-grid">
+        <div class="own-kpi green"><div class="lbl">إجمالي محصّل</div><div class="val" id="pay-total">—</div><div class="sub2">كل الدفعات المدفوعة</div></div>
+        <div class="own-kpi bad"><div class="lbl">إجمالي متأخر</div><div class="val" id="pay-due">—</div><div class="sub2" id="pay-due-sub">—</div></div>
+        <div class="own-kpi"><div class="lbl">إيراد الشهر ده</div><div class="val" id="pay-month">—</div><div class="sub2" id="pay-month-sub">—</div></div>
+        <div class="own-kpi warn"><div class="lbl">متأخر الشهر ده</div><div class="val" id="pay-month-due">—</div><div class="sub2">لسه ما اتدفعش</div></div>
       </div>
-      <div class="card pad">
-        <p class="section-title">الإشعارات اللي اتبعتت</p>
-        <table class="admin-table" id="ann-table">
-          <thead><tr><th>الوقت</th><th>النص</th><th>لمين</th><th>بواسطة</th><th>قرأه</th><th>إجراءات</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
-      </div>
-    </div>
 
-    <!-- ============================ الإعدادات ============================ -->
-    <!-- ======================= أسباب ضياع الطلبات ======================= -->
-    <div id="tab-lost" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 10px">أسباب ضياع الطلبات</p>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
-          <select id="lost-days" class="mini-select">
-            <option value="7">آخر أسبوع</option>
-            <option value="30" selected>آخر شهر</option>
-            <option value="90">آخر 3 شهور</option>
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">سجّل دفعة</h3>
+          <button id="pay-toggle" class="btn primary small" type="button">＋ دفعة جديدة</button>
+        </div>
+        <div id="pay-form-box" class="hidden" style="border:1px dashed var(--line);border-radius:12px;padding:12px;background:#fbfdfc">
+          <div class="own-form">
+            <div><label>الشركة</label><select id="pay-company"></select></div>
+            <div><label>المبلغ (ج.م)</label><input id="pay-amount" type="number" min="0" step="50"></div>
+            <div><label>الشهر / الفترة</label><input id="pay-period" type="month"></div>
+            <div><label>طريقة الدفع</label><select id="pay-method">
+              <option>كاش</option><option>تحويل بنكي</option><option>فودافون كاش</option><option>شيك</option><option>انستاباي</option>
+            </select></div>
+            <div><label>الحالة</label><select id="pay-status"><option value="paid">مدفوع</option><option value="due">متأخر (لسه ما دفعش)</option></select></div>
+            <div><label>تاريخ الدفع</label><input id="pay-date" type="date"></div>
+            <div><label>ملاحظة</label><input id="pay-note" placeholder="اختياري"></div>
+          </div>
+          <div class="own-actions" style="margin-top:10px">
+            <button id="pay-save" class="btn primary small" type="button">حفظ الدفعة</button>
+            <button id="pay-cancel" class="btn ghost small" type="button">إلغاء</button>
+          </div>
+          <div class="small muted" style="margin-top:6px">الدفعة المدفوعة بتمدد اشتراك الشركة لآخر الشهر المختار تلقائيًا.</div>
+        </div>
+      </div>
+
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">تغطية الشهر — مين دفع ومين لأ</h3>
+          <select id="cover-period" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:13px"></select>
+        </div>
+        <div class="cover-list" id="cover-list"></div>
+      </div>
+
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">سجل الدفعات</h3>
+          <select id="pay-filter" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:13px">
+            <option value="">كل الشهور</option>
           </select>
-          <select id="lost-branch" class="mini-select" style="min-width:130px"><option value="">كل الفروع</option></select>
-          <select id="lost-company" class="mini-select" style="min-width:150px"><option value="">كل الشركات</option></select>
         </div>
-        <p class="tiny muted" id="lost-sum" style="text-align:center;margin:10px 0 6px">—</p>
-        <ul id="lost-reasons" class="stale-list"></ul>
-        <p class="section-title" style="margin:14px 2px 6px">بالفرع</p>
-        <ul id="lost-branches" class="stale-list"></ul>
-        <p class="section-title" style="margin:14px 2px 6px">بالشركة</p>
-        <ul id="lost-companies" class="stale-list"></ul>
-        <p class="section-title" style="margin:14px 2px 6px">آخر زيارات من غير طلب</p>
-        <ul id="lost-recent" class="stale-list"></ul>
+        <div class="table-wrap"><table class="admin-table" id="pay-table">
+          <thead><tr><th>الشركة</th><th>المبلغ</th><th>الشهر</th><th>التاريخ</th><th>الطريقة</th><th>الحالة</th><th>ملاحظة</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
       </div>
     </div>
 
-    <!-- ======================= طلبات تعديل المواقع ======================= -->
-    <div id="tab-locreq" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 10px">طلبات تعديل موقع العملاء</p>
-        <p class="tiny muted" id="locreq-sum" style="margin:0 2px 10px">—</p>
-        <ul id="locreq-list" class="stale-list"></ul>
-      </div>
-    </div>
-
-    <!-- ======================= قاعدة عملاء الشركة ======================= -->
-    <div id="tab-clients" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 10px">قاعدة عملاء الشركة</p>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
-          <select id="cl-type" class="mini-select" style="min-width:120px">
-            <option value="">كل الأنواع</option>
-            <option value="pharmacy">صيدلية</option>
-            <option value="hospital">مستشفى</option>
-            <option value="clinic">عيادة</option>
-            <option value="distributor">موزع</option>
-          </select>
-          <select id="cl-class" class="mini-select" style="min-width:110px">
-            <option value="">كل التصنيفات</option>
-            <option value="A">A</option>
-            <option value="B">B</option>
-            <option value="C">C</option>
-          </select>
-          <select id="cl-branch" class="mini-select" style="min-width:120px"><option value="">كل الفروع</option></select>
-          <input id="cl-q" class="mini-select" style="min-width:170px" placeholder="بحث بالاسم أو التليفون">
-        </div>
-        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px">
-          <button id="cl-xlsx" class="btn ghost small">تنزيل كل العملاء Excel</button>
-          <button id="cl-geocode" class="btn ghost small">جلب عناوين العملاء من الخريطة</button>
-        </div>
-        <p class="tiny muted" id="cl-sum" style="text-align:center;margin:6px 0 10px">—</p>
-        <label class="field">نص رسالة الواتساب
-          <textarea id="cl-msg" rows="3">السلام عليكم، بنتواصل معاكم من الشركة بخصوص طلبات الشهر. تحياتنا.</textarea>
-        </label>
-        <ul id="cl-list" class="stale-list"></ul>
-      </div>
-    </div>
-
-    <!-- ======================= ملف العميل ======================= -->
-    <div id="cli-modal" class="modal hidden">
-      <div class="sheet">
-        <div class="sheet-head">
-          <h3 id="cli-title">ملف العميل</h3>
-          <button class="close" data-close="cli-modal">إغلاق</button>
-        </div>
-        <div id="cli-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 2px 10px"></div>
-        <div class="card pad" style="padding:10px 12px;margin-bottom:10px">
-          <div id="cli-info" class="small" style="line-height:1.9">—</div>
-        </div>
-        <div id="cli-map" style="height:190px;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:10px"></div>
-        <a id="cli-maps" class="btn primary block" target="_blank" rel="noopener">افتح في جوجل ماب ووصلني بالعميل</a>
-        <div style="display:flex;gap:8px;margin-top:8px">
-          <button id="cli-photo" class="btn ghost small" style="flex:1">صورة اليافطة</button>
-          <button id="cli-wa" class="btn ghost small" style="flex:1">واتساب</button>
-          <button id="cli-edit" class="btn ghost small" style="flex:1">تعديل البيانات</button>
-        </div>
-        <p class="section-title" style="margin:14px 2px 6px">آخر الزيارات</p>
-        <ul id="cli-visits" class="stale-list"></ul>
-      </div>
-    </div>
-
-    <!-- ======================= صورة اليافطة ======================= -->
-    <div id="photo-modal" class="modal hidden">
-      <div class="sheet" style="max-width:640px">
-        <div class="sheet-head">
-          <h3 id="photo-title">صورة اليافطة</h3>
-          <button class="close" data-close="photo-modal">إغلاق</button>
-        </div>
-        <div style="background:#0b211c;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px">
-          <img id="photo-img" alt="صورة اليافطة" style="max-width:100%;max-height:60vh;display:block">
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
-          <button id="photo-prev" class="btn ghost small">السابق</button>
-          <span id="photo-count" class="tiny muted">—</span>
-          <button id="photo-next" class="btn ghost small">التالي</button>
-        </div>
-        <p id="photo-caption" class="tiny muted" style="text-align:center;margin:6px 0 0">—</p>
-      </div>
-    </div>
-
-    <!-- ======================= تعديل بيانات عميل ======================= -->
-    <div id="cl-modal" class="modal hidden">
-      <div class="sheet">
-        <div class="sheet-head">
-          <h3 id="cl-modal-title">بيانات العميل</h3>
-          <button class="close" data-close="cl-modal">إغلاق</button>
-        </div>
-        <label class="field">نوع العميل
-          <select id="clm-type">
-            <option value="pharmacy">صيدلية</option>
-            <option value="hospital">مستشفى</option>
-            <option value="clinic">عيادة</option>
-            <option value="distributor">موزع</option>
-          </select>
-        </label>
-        <label class="field">التصنيف
-          <select id="clm-class">
-            <option value="A">A</option>
-            <option value="B">B</option>
-            <option value="C">C</option>
-          </select>
-        </label>
-        <label class="field">اسم المسئول
-          <input id="clm-contact" autocomplete="off">
-        </label>
-        <label class="field">التليفون
-          <input id="clm-phone" type="tel" inputmode="tel" autocomplete="off">
-        </label>
-        <button id="clm-save" class="btn primary block">حفظ البيانات</button>
-      </div>
-    </div>
-
-    <!-- ======================= تصنيف العملاء A/B/C ======================= -->
-    <div id="tab-classes" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 10px">تصنيف العملاء وأهداف الزيارات الشهرية</p>
-        <div id="cls-targets-block" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
-          <label class="tiny muted">هدف A <input id="cls-tA" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
-          <label class="tiny muted">هدف B <input id="cls-tB" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
-          <label class="tiny muted">هدف C <input id="cls-tC" type="number" min="1" max="31" class="mini-select" style="width:66px"></label>
-          <button id="cls-save-targets" class="btn ghost small">حفظ الأهداف</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0">
-          <select id="cls-branch" class="mini-select" style="min-width:140px"><option value="">كل الفروع</option></select>
-        </div>
-        <p class="tiny muted" id="cls-sum" style="text-align:center;margin:0 0 8px">—</p>
-        <ul id="cls-list" class="stale-list"></ul>
-      </div>
-    </div>
-
-    <div id="tab-reports" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title" style="margin:0 2px 8px">عملاء محتاجين زيارة</p>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 8px">
-          <select id="stale-days" class="mini-select">
-            <option value="7">أكتر من أسبوع</option>
-            <option value="10">أكتر من 10 أيام</option>
-            <option value="30">أكتر من شهر</option>
-          </select>
-          <select id="stale-branch" class="mini-select" title="فلترة بالفرع" style="min-width:140px;text-align:center">
-            <option value="">كل الفروع</option>
-          </select>
-          <button id="stale-notify" class="btn ghost small">فعّل الإشعارات</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 6px">
-          <button id="stale-xlsx" class="btn ghost small">تنزيل Excel</button>
-          <button id="stale-send" class="btn primary small">إرسال بالإيميل</button>
-          <button id="stale-wa" class="btn ghost small">إرسال واتساب</button>
-          <button id="stale-alert" class="btn ghost small">تنبيه للمندوبين</button>
-        </div>
-        <p class="tiny muted" id="stale-sum" style="margin:8px 2px 6px">—</p>
-        <ul id="stale-list" class="stale-list"></ul>
-      </div>
-    </div>
-    <div id="tab-content" class="tab-pane hidden"></div>
-    <div id="tab-team" class="tab-pane hidden">
-      <div style="display:flex;justify-content:center;gap:8px;margin-bottom:10px">
-        <button id="team-sub-track" class="btn small">مسار اليوم</button>
-        <button id="team-sub-vmap" class="btn ghost small">زيارات في فترة</button>
-      </div>
-    </div>
-
+    <!-- ======================= الإعدادات ======================= -->
     <div id="tab-settings" class="tab-pane hidden">
-      <div class="card pad" id="backup-card" style="margin-bottom:14px">
-        <p class="section-title">نسخة احتياطية من كل البيانات</p>
-        <p class="tiny muted" style="margin:0 2px 10px;line-height:1.9">
-          بتنزّل ملف واحد فيه كل حاجة: العملاء، الزيارات، الطلبات، المستخدمين، الإعدادات، الأصناف، العروض —
-          في شيتات Excel (شيت لكل جدول + شيت ملخص بالأرقام).
-          نسخة الـZIP فيها نفس الشيتات + ملف JSON كامل للاسترجاع + صور الزيارات.
-        </p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button id="backup-xlsx" class="btn primary small" type="button">تنزيل Excel (كل البيانات)</button>
-          <button id="backup-zip" class="btn ghost small" type="button">تنزيل ZIP (إكسل + JSON + صور)</button>
+      <div class="own-sec">
+        <h3>إعدادات الاشتراك</h3>
+        <div class="own-form">
+          <div><label>سعر الاشتراك الافتراضي (ج.م/شهر)</label><input id="st-price" type="number" min="0" step="50"></div>
+          <div><label>مدة التجربة (أيام)</label><input id="st-trial" type="number" min="1" max="365" step="1"></div>
+          <div><label>رقم الواتساب/الموبايل للمجددين</label><input id="st-contact" placeholder="+2012..."></div>
+          <div><label>إشعارات الإيميل</label><select id="st-email"><option value="1">مفعّلة</option><option value="0">مقفولة</option></select></div>
         </div>
-        <p class="tiny muted" id="backup-note" style="margin:12px 2px 0;line-height:1.9">
-          للسحب الآلي من أي مكان: <code dir="ltr">GET /api/backup?format=zip</code> مع
-          <code dir="ltr">Authorization: Bearer &lt;توكن المشرف&gt;</code> أو <code dir="ltr">?token=&lt;توكن&gt;</code> —
-          والتوكن بيطلع من <code dir="ltr">POST /api/login</code> بنفس بيانات دخول المشرف.
-        </p>
-      </div>
-      <div class="card pad" id="settings-targets-card" style="margin-bottom:14px">
-        <p class="section-title">أهداف الزيارات الشهرية حسب التصنيف</p>
-      </div>
-      <div class="card pad">
-        <p class="section-title">إعدادات الشركة</p>
-        <div class="filter-grid">
-          <label class="field">اسم الشركة<input id="s-company"></label>
-          <label class="field">تسجيل الموقع كل (دقيقة)<input id="s-interval" type="number" min="1" max="60"></label>
-          <label class="field">تنبيه العميل بعد (يوم)<input id="s-stale" type="number" min="1" max="90"></label>
+        <div class="own-actions" style="margin-top:10px">
+          <button id="st-save" class="btn primary small" type="button">حفظ الإعدادات</button>
         </div>
-        <button id="s-save" class="btn primary small">حفظ الإعدادات</button>
-        <p class="tiny muted" style="margin:12px 2px 0;line-height:1.8">
-          تسجيل المسار في الخلفية على الموبايل محتاج صلاحية الموقع «دايمًا (Always)» + إشعار دائم على أندرويد عشان النظام ميقفلش التسجيل،
-          وكل ما الفترة تقصر البطارية تستهلك أسرع. في النسخة دي التسجيل بيشتغل وقت الشيفت بس.
-        </p>
-      </div>
-    </div>
-
-    <!-- ============================ الكتالوج ============================ -->
-    <div id="tab-catalog" class="tab-pane hidden">
-      <div class="card pad">
-        <p class="section-title">استيراد كتالوج (CSV أو Excel)</p>
-        <p class="tiny muted" style="margin:0 2px 10px">
-          الأعمدة: <b>كود الصنف</b>، <b>اسم الصنف</b>، <b>الوحدة / الحجم</b>، <b>سعر القطعة</b>، <b>سعر المستهلك</b> — بأي ترتيب.
-          الصنف اللي كوده موجود بيتحدّث، والجديد بيتضاف. لو الخلية فيها أكتر من سعر («13.93 / 15.68») بيتاخد الأول ويتعلم «سعرين».
-        </p>
-        <div class="filter-actions">
-          <input id="cat-file" type="file" accept=".csv,.xlsx,.xls,text/csv" hidden>
-          <button id="cat-import-btn" class="btn primary small">اختار ملف واستورد</button>
-          <button id="cat-template" class="btn ghost small">تنزيل نموذج CSV</button>
-          <span class="grow"></span>
-          <input id="cat-search" class="cat-search" placeholder="ابحث في الكتالوج">
-        </div>
-        <p class="tiny" id="cat-msg" style="margin:10px 2px 0"></p>
+        <div class="small muted" style="margin-top:8px">الرقم ده هو اللي بيظهر في شاشة «انتهت التجربة» وفي رسايل التجديد. مدة التجربة بتتطبق على الحسابات الجديدة.</div>
       </div>
 
-      <div class="card pad">
-        <p class="section-title">المرادفات <span class="pill" id="al-count">0</span></p>
-        <p class="tiny muted" style="margin:0 2px 10px">
-          الأسماء اللي المندوب كتبها وربطها بصنف من الكتالوج. بترجع تتطابق لوحدها المرة الجاية من غير سؤال.
-        </p>
-        <table class="admin-table" id="aliases-table">
-          <thead><tr><th>الاسم اللي اتكتب</th><th>الصنف</th><th>الكود</th><th></th></tr></thead>
-          <tbody><tr><td colspan="4" class="empty">—</td></tr></tbody>
-        </table>
+      <div class="own-sec">
+        <h3>النسخة الاحتياطية</h3>
+        <div class="own-actions">
+          <button id="bk-xlsx" class="btn primary small" type="button">⬇ نسخة Excel</button>
+          <button id="bk-json" class="btn ghost small" type="button">⬇ نسخة JSON</button>
+          <button id="bk-zip" class="btn ghost small" type="button">⬇ نسخة ZIP (مع الصور)</button>
+        </div>
+        <div class="small muted" style="margin-top:8px">النسخة بتشمل كل الداتا: المستخدمين، الزيارات، الطلبات، الشركات والمدفوعات.</div>
       </div>
 
-      <div class="card pad">
-        <p class="section-title">الأصناف <span class="pill" id="cat-count">0</span></p>
-        <table class="admin-table" id="catalog-table">
-          <thead><tr><th>الكود</th><th>اسم الصنف</th><th>الوحدة</th><th>الشركة</th><th>سعر القطعة</th><th>سعر المستهلك</th><th></th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
-        </table>
+      <div class="own-sec">
+        <h3>حالة النظام</h3>
+        <div id="sys-info" class="small"></div>
+      </div>
+
+      <div class="own-sec">
+        <h3>لوحة التشغيل</h3>
+        <div class="small muted" style="margin-bottom:8px">الطلبات والعملاء والتقارير والفريق والمحتوى اتنقلوا لشاشة منفصلة — للمشرفين اللي بيشغّلوا اليومي.</div>
+        <a class="btn primary small" href="/ops.html">افتح لوحة التشغيل ←</a>
       </div>
     </div>
 
   </div>
 </section>
 
-<div id="toast" class="toast"></div>
+<div class="toast" id="toast"></div>
 
-<script src="/vendor/leaflet/leaflet.js"></script>
 <script>
-const $ = (s) => document.querySelector(s);
-const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DEMO_POS = { lat: 30.79, lng: 31.001 };
 let token = localStorage.getItem('rv_admin_token');
-let map = null, layer = null, timer = null;
-let orders = [];
-let items = [];
-let openOrderId = null;
+let ME = null;
+let COMPANIES = [];
+let PAY_CACHE = { payments: [], totals: {}, periods: [], this_month: '' };
+let OWN_SETTINGS = {};
 
-const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const $ = (s) => document.querySelector(s);
+const money = (n) => (Number(n) || 0).toLocaleString('en-US');
+const dstr = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const monthAr = (key) => { const m = Number(String(key).slice(5, 7)); return (MONTH_AR[m - 1] || key) + ' ' + String(key).slice(0, 4); };
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('on'), 2600);
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
-    method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) },
   });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { token = null; localStorage.removeItem('rv_admin_token'); showLogin(); throw new Error('محتاج تسجيل دخول'); }
-  if (res.status === 403 && data && data.trial_expired) {
-    showLock(data.trial);
-    const terr = new Error(data.error || 'انتهت فترة التجربة');
-    terr.code = 'TRIAL_EXPIRED';
-    terr.data = data;
-    throw terr;
+  if (res.status === 401) {
+    token = null;
+    localStorage.removeItem('rv_admin_token');
+    showLogin();
+    throw new Error('محتاج تسجيل دخول');
   }
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'حصل خطأ');
   return data;
 }
 
-/** شاشة القفل: التجربة خلصت (القرار من السيرفر) */
-function showLock(trial) {
-  const t = trial || {};
-  const contact = String(t.contact || '').trim();
-  const digits = contact.replace(/[^0-9]/g, '');
-  const fmt = (iso) => {
-    if (!iso) return '—';
-    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(iso)); }
-    catch (e) { return iso; }
-  };
-  const dates = $('#lock-dates');
-  if (dates) {
-    dates.innerHTML = 'التجربة بدأت <b>' + fmt(t.trial_started_at) + '</b> وخلصت <b>' + fmt(t.ends_at) + '</b>' +
-      (t.tenant_name ? '<br>الحساب: <b>' + String(t.tenant_name) + '</b>' : '');
-  }
-  const wa = $('#lock-wa');
-  if (wa && digits) wa.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent('عايز أجدّد اشتراك جولة');
-  const tel = $('#lock-tel');
-  if (tel) {
-    if (contact) {
-      tel.href = 'tel:' + contact;
-      // bdi عشان الرقم مايتقلبش مع اتجاه الصفحة
-      tel.innerHTML = 'اتصال بالدعم · <bdi dir="ltr">' + contact + '</bdi>';
-    } else { tel.style.display = 'none'; }
-  }
-  clearInterval(timer);
-  $('#login-screen').classList.add('hidden');
+function showLogin() {
+  $('#login-screen').classList.remove('hidden');
   $('#dash').classList.add('hidden');
-  $('#lock-screen').classList.remove('hidden');
+}
+function showDash() {
+  $('#login-screen').classList.add('hidden');
+  $('#dash').classList.remove('hidden');
 }
 
-(function wireLock() {
-  const out = $('#lock-out');
-  if (out) out.addEventListener('click', () => {
-    token = null;
-    try { localStorage.removeItem('rv_admin_token'); } catch (e) { /* تجاهل */ }
-    $('#lock-screen').classList.add('hidden');
-    showLogin();
-  });
-})();
-
-function toast(m) {
-  const t = $('#toast'); t.textContent = m; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400);
-}
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ج.م');
-
-function showLogin() { $('#dash').classList.add('hidden'); $('#login-screen').classList.remove('hidden'); clearInterval(timer); }
-function showDash() { $('#login-screen').classList.add('hidden'); $('#dash').classList.remove('hidden'); }
-
-$('#login-btn').addEventListener('click', async () => {
+async function login() {
+  const username = $('#username').value.trim();
+  const password = $('#password').value;
+  if (!username || !password) { $('#login-msg').textContent = 'اكتب اسم المستخدم وكلمة المرور'; return; }
+  $('#login-msg').textContent = '';
   try {
-    const r = await api('/api/login', { method: 'POST', body: { username: $('#username').value, password: $('#password').value } });
-    if (!['admin', 'super'].includes(r.user.role)) throw new Error('الحساب ده مش مشرف');
-    token = r.token; localStorage.setItem('rv_admin_token', token);
-    showDash(); await init(); timer = setInterval(refresh, 10000);
-  } catch (e) { if (e.code === 'TRIAL_EXPIRED') return; toast(e.message); }
-});
-$('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
-
-/* ------------------------------- التابات ------------------------------- */
-document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-function switchTab(tab) {
-  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
-  document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
-  // كارت «عندك النهاردة تحصيلات» في اللوحة بس
-  const _ct = document.getElementById('col-today-card');
-  if (_ct) _ct.style.display = (tab === 'home') ? '' : 'none';
-  if (tab === 'orders') { loadFilters(); loadOrders(); }
-  if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
-  if (tab === 'clients') {
-    if (typeof loadClients === 'function') loadClients();
-    if (typeof loadLocRequests === 'function') loadLocRequests();
-  }
-  if (tab === 'reports') {
-    if (typeof loadLostReasons === 'function') loadLostReasons();
-    if (typeof loadDeals === 'function') loadDeals();
-    if (typeof loadStale === 'function') loadStale(false);
-  }
-  if (tab === 'team') {
-    if (typeof loadHours === 'function') loadHours();
-    if (typeof loadTrack === 'function') loadTrack();
-    if (typeof loadVisitMap === 'function') loadVisitMap();
-    if (typeof loadUsers === 'function') loadUsers();
-    teamSub('track');
-  }
-  if (tab === 'content') {
-    if (typeof loadAdminOffers === 'function') loadAdminOffers();
-    loadCatalog(); loadAliases();
-    if (typeof loadAnnouncements === 'function') loadAnnouncements();
-  }
-  if (tab === 'settings') {
-    if (typeof loadSettings === 'function') loadSettings();
-    if (typeof loadClasses === 'function') loadClasses();
-  }
-  if (tab === 'users' && typeof loadUsers === 'function') loadUsers();
-  if (tab === 'companies' && typeof loadCompanies === 'function') loadCompanies();
-  if (tab === 'subs' && typeof loadSubs === 'function') loadSubs();
-  if (tab === 'home' && typeof loadDashboard === 'function') loadDashboard();
-}
-
-/** الفريق: خريطة واحدة بتبديل بين مسار اليوم وزيارات فترة */
-function teamSub(which) {
-  const tr = document.getElementById('tab-track');
-  const vm = document.getElementById('tab-vmap');
-  const bt = document.getElementById('team-sub-track');
-  const bv = document.getElementById('team-sub-vmap');
-  if (!tr || !vm) return;
-  tr.style.display = which === 'track' ? '' : 'none';
-  vm.style.display = which === 'vmap' ? '' : 'none';
-  if (bt) bt.className = which === 'track' ? 'btn small' : 'btn ghost small';
-  if (bv) bv.className = which === 'vmap' ? 'btn small' : 'btn ghost small';
-  if (which === 'vmap' && typeof loadVisitMap === 'function') loadVisitMap();
-  if (which === 'track' && typeof loadTrack === 'function') loadTrack();
-}
-
-/** تجميع الشاشات القديمة في ٨ تابات من غير ما نفقد أي وظيفة */
-function buildGroups() {
-  const move = (id, parent) => {
-    const el = document.getElementById(id);
-    if (!el || !parent) return;
-    el.classList.remove('tab-pane', 'hidden');
-    parent.appendChild(el);
-  };
-  const reports = document.getElementById('tab-reports');
-  const team = document.getElementById('tab-team');
-  const content = document.getElementById('tab-content');
-  const clients = document.getElementById('tab-clients');
-  const settings = document.getElementById('tab-settings');
-
-  // كارت «عملاء محتاجين زيارة» من اللوحة → التقارير
-  const home = document.getElementById('tab-home');
-  const staleCard = home ? [...home.querySelectorAll('.card')].find((c) => c.querySelector('#stale-days')) : null;
-  if (staleCard && reports) reports.appendChild(staleCard);
-
-  move('tab-lost', reports);
-  move('tab-deals', reports);
-  move('tab-hours', team);
-  move('tab-track', team);
-  move('tab-vmap', team);
-  move('tab-offers', content);
-  move('tab-catalog', content);
-  move('tab-announce', content);
-  move('tab-locreq', clients);
-
-  // أهداف التصنيفات → الإعدادات
-  const targets = document.getElementById('cls-targets-block');
-  const targetsCard = document.getElementById('settings-targets-card');
-  if (targets && targetsCard) targetsCard.appendChild(targets);
-  const classesPane = document.getElementById('tab-classes');
-  if (classesPane) classesPane.remove();
-
-  const bt = document.getElementById('team-sub-track');
-  const bv = document.getElementById('team-sub-vmap');
-  if (bt) bt.addEventListener('click', () => teamSub('track'));
-  if (bv) bv.addEventListener('click', () => teamSub('vmap'));
-}
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildGroups);
-else buildGroups();
-
-function init() {
-  if (!map) {
-    map = L.map('admin-map', { zoomControl: true }).setView([DEMO_POS.lat, DEMO_POS.lng], 15);
-    L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    layer = L.layerGroup().addTo(map);
-  }
-  setTimeout(() => map.invalidateSize(), 80);
-  const t = todayKey();
-  $('#f-from').value = t;
-  $('#f-to').value = t;
-  refresh();
-  if (typeof loadDashboard === 'function') loadDashboard();
-}
-
-/* ------------------------------ اللوحة ------------------------------ */
-async function refresh() {
-  let d;
-  try { d = await api('/api/admin/summary'); } catch (e) { return; }
-  const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
-  const lv = document.querySelector('#last-visit');
-  if (lv) {
-    if (d.last_visit && d.last_visit.at) {
-      const t = new Date(d.last_visit.at);
-      const date = t.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric' });
-      const time = t.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-      const who = [d.last_visit.rep_name, d.last_visit.pharmacy_name].filter(Boolean).join(' — ');
-      lv.textContent = 'آخر زيارة اتسجلت: ' + date + ' · ' + time + (who ? ' · ' + who : '');
-    } else {
-      lv.textContent = 'مفيش زيارات مسجلة من قبل';
-    }
-  }
-  setTxt('#updated', new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
-
-  layer.clearLayers();
-  for (const ph of d.pharmacies) {
-    const color = ph.status === 'approved' ? 'var(--ok)' : '#f59e0b';
-    L.circleMarker([ph.lat, ph.lng], { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
-      .bindTooltip(ph.name, { direction: 'top' }).addTo(layer);
-  }
-  const bounds = [];
-  for (const r of d.reps) {
-    if (r.last_lat == null) continue;
-    L.marker([r.last_lat, r.last_lng], {
-      icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: '<div class="pin-wrap"><div class="pin-me"></div><div class="pin-label">' + esc(r.name) + '</div></div>' }),
-    }).addTo(layer);
-    L.circle([r.last_lat, r.last_lng], { radius: 100, color: '#0e7c66', weight: 1, fillColor: '#0e7c66', fillOpacity: .06 }).addTo(layer);
-    bounds.push([r.last_lat, r.last_lng]);
-  }
-  if (bounds.length) map.setView(bounds[0], 16);
-
-  const active = d.reps.find((r) => r.last_lat != null);
-  setTxt('#rep-line', active
-    ? `${active.name} · ${active.shift_active ? 'في الشيفت' : 'بره الشيفت'} · آخر إشارة ${active.last_seen_label || '—'} · زيارات النهاردة ${active.visits_today} · طلبات ${active.orders_today}`
-    : 'مفيش موقع مسجل لسه — المندوب لازم يبدأ الشيفت.');
-
-  const pt = $('#pending-table tbody');
-  if (!pt) { if (typeof loadDashboard === 'function') loadDashboard(); return; }
-  pt.innerHTML = d.pending.length
-    ? d.pending.map((p) => `<tr>
-        <td><b>${esc(p.name)}</b></td>
-        <td>${p.created_by === 'seed' ? 'بيانات تجريبية' : 'المندوب'}</td>
-        <td>${new Date(p.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</td>
-        <td><button class="btn primary small" data-approve="${p.id}">اعتماد</button></td>
-      </tr>`).join('')
-    : '<tr><td colspan="4" class="empty">مفيش طلبات جديدة</td></tr>';
-  pt.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', async () => {
-    try { await api(`/api/admin/pharmacies/${b.dataset.approve}/approve`, { method: 'POST' }); toast('اتعتمدت ✓'); refresh(); }
-    catch (e) { toast(e.message); }
-  }));
-
-  const vt = $('#visits-table tbody');
-  if (!vt) { if (typeof loadDashboard === 'function') loadDashboard(); return; }
-  vt.innerHTML = d.visits.length
-    ? d.visits.map((v) => `<tr>
-        <td>${v.time}</td>
-        <td><b>${esc(v.pharmacy_name)}</b></td>
-        <td class="muted">${esc(v.note || '—')}</td>
-        <td><span class="tag ${v.source === 'geofence' ? 'ok' : ''}">${v.source === 'geofence' ? 'تلقائي' : 'يدوي'}</span></td>
-      </tr>`).join('')
-    : '<tr><td colspan="4" class="empty">مفيش زيارات النهاردة</td></tr>';
-}
-
-/* ------------------------- داشبورد تفاعلية ------------------------- */
-let dashRange = 'today';
-const DASH_COLORS = ['#0e7c66', '#4fbf9e', '#f5a623', '#e2674a', '#7fd6b8', '#7fd6b8'];
-
-function dashCard(label, value, hint, tab, accent) {
-  return `<div class="kpi" data-dash-go="${tab || ''}">
-      <b style="${accent ? 'color:' + accent : ''}">${value}</b>
-      <span>${label}</span>
-      <i>${hint || ''}</i>
-    </div>`;
-}
-
-function hBars(items, unit) {
-  const max = Math.max(1, ...items.map((x) => x.value));
-  return items.map((x) => `<div class="hbar">
-      <span>${esc(x.label)}</span>
-      <div class="track"><div class="fill" style="width:${Math.round((x.value / max) * 100)}%${x.color ? ';background:' + x.color : ''}"></div></div>
-      <b>${x.value}${unit || ''}</b>
-    </div>`).join('') || '<p class="tiny" style="color:#86a99d">مفيش بيانات</p>';
-}
-
-function donut(items, size) {
-  const list = (items || []).filter((x) => x.value > 0);
-  const total = list.reduce((s2, x) => s2 + x.value, 0);
-  if (!total) return '<p class="tiny" style="color:#86a99d;text-align:center;padding:18px 0">مفيش بيانات في الفترة دي</p>';
-  const S = size || 108;
-  const r = S / 2 - 12;
-  const c = 2 * Math.PI * r;
-  let acc = 0;
-  const segs = list.map((x, i) => {
-    const frac = x.value / total;
-    const dash = `${(frac * c).toFixed(2)} ${(c - frac * c).toFixed(2)}`;
-    const off = (-acc * c).toFixed(2);
-    acc += frac;
-    return `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="none" stroke="${DASH_COLORS[i % DASH_COLORS.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 ${S / 2} ${S / 2})"></circle>`;
-  }).join('');
-  const legend = list.map((x, i) => `<div><i style="background:${DASH_COLORS[i % DASH_COLORS.length]}"></i>${esc(x.label)} ${Math.round((x.value / total) * 100)}%</div>`).join('');
-  return `<div class="donut-wrap">
-      <svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${segs}
-        <text x="${S / 2}" y="${S / 2 - 2}" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${total}</text>
-        <text x="${S / 2}" y="${S / 2 + 14}" text-anchor="middle" font-size="9" fill="#9ec4b7">الإجمالي</text>
-      </svg>
-      <div class="donut-legend">${legend}</div>
-    </div>`;
-}
-
-function vBars(series) {
-  const max = Math.max(1, ...series.map((x) => Math.max(x.visits, x.orders)));
-  return `<div class="vbar-wrap">${series.map((x, i) => `<div class="col">
-      <div style="display:flex;gap:2px;align-items:flex-end;width:100%;flex:1;min-height:0">
-        <div class="bar" style="height:${Math.round((x.visits / max) * 100)}%"></div>
-        <div class="bar o" style="height:${Math.round((x.orders / max) * 100)}%"></div>
-      </div>
-      <small>${series.length > 14 && i % 5 !== 0 ? '' : esc(x.label)}</small>
-    </div>`).join('')}</div>
-    <p class="tiny" style="margin:6px 0 0;text-align:center;color:#9ec4b7"><span style="color:#0e7c66">■</span> زيارات &nbsp; <span style="color:#4fbf9e">■</span> طلبات</p>`;
-}
-
-async function loadDashboard() {
-  let d;
-  try { d = await api('/api/admin/dashboard?range=' + dashRange); } catch (e) { return; }
-  const k = d.kpis || {};
-  document.querySelectorAll('#dash-seg button').forEach((b) => b.classList.toggle('active', b.dataset.dash === dashRange));
-
-  const money = (n) => Number(n || 0).toLocaleString('en-US');
-  $('#dash-kpis').innerHTML = [
-    dashCard('زيارات', k.visits, dashRange === 'today' ? 'النهاردة' : 'في الفترة', ''),
-    dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + money(k.value) + ' ج.م', 'orders'),
-    dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'كله بطلب', 'reports', '#f5a623'),
-    dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'افتكرهم المندوبين', 'reports', '#e2674a'),
-    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء»', 'clients', '#7fd6b8'),
-    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا: ' + k.active_reps, 'team', '#4fbf9e'),
-  ].join('');
-  $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.dashGo) switchTab(b.dataset.dashGo);
-  }));
-
-  $('#dash-branch-bars').innerHTML = hBars((d.by_branch || []).map((b) => ({ label: b.name, value: b.visits })));
-  $('#dash-type-donut').innerHTML = donut((d.by_type || []).map((t) => ({ label: t.label, value: t.count })));
-  $('#dash-rep-bars').innerHTML = hBars((d.by_rep || []).map((r) => ({ label: r.name, value: r.visits })));
-  $('#dash-reason-donut').innerHTML = donut((d.all_reasons || []).map((r) => ({ label: r.label, value: r.count })));
-  $('#dash-chart').innerHTML = vBars(d.series || []);
-  $('#dash-top-clients').innerHTML = hBars((d.top_clients || []).map((c) => ({ label: c.name, value: c.value })), ' ج.م');
-
-  $('#dash-todo').innerHTML = [
-    k.pending_clients ? `<li data-dash-go="clients"><div class="v-main" style="flex:1"><div class="v-name">${k.pending_clients} عميل بانتظار الاعتماد</div><div class="v-note">افتح «العملاء» واعتمدهم</div></div><span class="dash-go">‹</span></li>` : '',
-    k.no_order ? `<li data-dash-go="reports"><div class="v-main" style="flex:1"><div class="v-name">${k.no_order} زيارة من غير طلب</div><div class="v-note">${(d.top_reasons || []).map((x) => x.label + ': ' + x.count).join(' · ') || 'شوف تقرير أسباب ضياع الطلبات'}</div></div><span class="dash-go">‹</span></li>` : '',
-    (k.reps_on_shift < k.reps_total) ? `<li data-dash-go="team"><div class="v-main" style="flex:1"><div class="v-name">${k.reps_total - k.reps_on_shift} مندوب مش في الشيفت</div><div class="v-note">شوف آخر إشارة لكل مندوب</div></div><span class="dash-go">‹</span></li>` : '',
-  ].filter(Boolean).join('') || '<li style="cursor:default"><div class="v-name">مفيش حاجة محتاجة تدخلك ✓</div></li>';
-  $('#dash-todo').querySelectorAll('[data-dash-go]').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.dashGo)));
-
-  $('#last-visit').textContent = d.last_visit
-    ? 'آخر زيارة: ' + d.last_visit.label + ' · ' + d.last_visit.rep
-    : 'مفيش زيارات مسجلة';
-}
-
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('#dash-seg button');
-  if (!b) return;
-  dashRange = b.dataset.dash;
-  loadDashboard();
-});
-
-/* ------------------------------ الطلبات ------------------------------ */
-function filterQuery() {
-  const p = new URLSearchParams();
-  const from = $('#f-from').value;
-  const to = $('#f-to').value;
-  const rep = $('#f-rep').value;
-  const ph = $('#f-ph').value;
-  const st = $('#f-status').value;
-  if (from) p.set('from', from);
-  if (to) p.set('to', to);
-  if (rep && rep !== 'all') p.set('rep_id', rep);
-  if (ph && ph !== 'all') p.set('pharmacy_id', ph);
-  if (st && st !== 'all') p.set('status', st);
-  return p;
-}
-
-async function loadFilters() {
-  try {
-    const d = await api('/api/admin/summary');
-    const repSel = $('#f-rep');
-    if (repSel.options.length <= 1) {
-      repSel.innerHTML = '<option value="all">كل المندوبين</option>' +
-        d.reps.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
-    }
-    const phSel = $('#f-ph');
-    if (phSel.options.length <= 1) {
-      phSel.innerHTML = '<option value="all">كل العملاء</option>' +
-        d.pharmacies.filter((p) => p.status === 'approved').map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-    }
-  } catch (e) { /* تجاهل */ }
-}
-
-async function loadOrders() {
-  try {
-    const r = await api('/api/orders?' + filterQuery().toString());
-    orders = r.orders;
-    renderOrders(r.totals);
-  } catch (e) { toast(e.message); }
-}
-
-function renderOrders(totals) {
-  $('#orders-summary').textContent =
-    `${orders.length} طلب · ${totals.items} وحدة · القيمة ${money(totals.value)}` +
-    ` · ${orders.filter((o) => o.status === 'sent').length} مرسل · ${orders.filter((o) => o.status !== 'sent').length} لسه مفتوح`;
-  const tb = $('#orders-table tbody');
-  if (!orders.length) {
-    tb.innerHTML = '<tr><td colspan="8" class="empty">مفيش طلبات في الفلتر ده</td></tr>';
-    return;
-  }
-  const rows = [];
-  for (const o of orders) {
-    const open = openOrderId === o.id;
-    rows.push(`<tr class="ord-row ${open ? 'open' : ''}" data-open="${o.id}">
-      <td class="mono">${o.seq_label}</td>
-      <td>${o.time}</td>
-      <td>${esc(o.rep_name)}</td>
-      <td><b>${esc(o.pharmacy_name)}</b></td>
-      <td>${o.totals.lines}</td>
-      <td class="mono">${money(o.totals.total)}</td>
-      <td><span class="chip ${o.status}">${o.status_label}</span></td>
-      <td class="row-actions">
-        <button class="btn ghost small" data-export="${o.id}" title="تصدير الطلب ده">⬇</button>
-      </td>
-    </tr>`);
-    if (open) {
-      rows.push(`<tr class="ord-detail"><td colspan="8">
-        <table class="detail-table">
-          <thead><tr><th>كود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>${o.items.map((l) => `<tr>
-            <td class="mono">${esc(l.code || '—')}</td>
-            <td>${esc(l.name)}${l.custom ? ' <span class="tag">نص حر</span>' : ''}${l.needs_review ? ' <span class="tag wait">مراجعة</span>' : ''}</td>
-            <td class="muted">${esc(l.unit || '')}</td>
-            <td class="qty-cell">
-              <div class="qty-ctl">
-                <button class="btn ghost small" data-oqty="minus" data-order="${o.id}" data-line="${l.id}" title="قلّل">−</button>
-                <input data-oqty-inp data-order="${o.id}" data-line="${l.id}" value="${l.qty}" inputmode="decimal" aria-label="الكمية">
-                <button class="btn ghost small" data-oqty="plus" data-order="${o.id}" data-line="${l.id}" title="زوّد">+</button>
-              </div>
-              <button class="oi-del" data-oline-del data-order="${o.id}" data-line="${l.id}">مسح الصنف</button>
-            </td>
-            <td class="mono">${l.price == null ? '—' : money(l.price)}</td>
-            <td class="mono">${l.line_total == null ? '—' : money(l.line_total)}</td>
-          </tr>`).join('')}</tbody>
-        </table>
-        ${o.note ? `<p class="tiny muted" style="margin:8px 2px 0">ملاحظة: ${esc(o.note)}</p>` : ''}
-      </td></tr>`);
-    }
-  }
-  tb.innerHTML = rows.join('');
-  tb.querySelectorAll('[data-open]').forEach((tr) => tr.addEventListener('click', (e) => {
-    if (e.target.closest('[data-export]')) return;
-    openOrderId = openOrderId === tr.dataset.open ? null : tr.dataset.open;
-    renderOrders(totals);
-  }));
-  tb.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const q = filterQuery();
-    q.set('order_id', b.dataset.export);
-    download('/api/export/orders.xlsx?' + q.toString(), `طلب-${b.dataset.export.slice(-4)}.xlsx`);
-  }));
-}
-
-$('#f-apply').addEventListener('click', loadOrders);
-$('#f-clear').addEventListener('click', () => { $('#f-from').value = ''; $('#f-to').value = ''; $('#f-rep').value = 'all'; $('#f-ph').value = 'all'; $('#f-status').value = 'all'; loadOrders(); });
-$('#f-today').addEventListener('click', () => { const t = todayKey(); $('#f-from').value = t; $('#f-to').value = t; loadOrders(); });
-$('#export-xlsx').addEventListener('click', () => download('/api/export/orders.xlsx?' + filterQuery().toString(), `طلبات-${todayKey()}.xlsx`));
-$('#export-zip').addEventListener('click', () => download('/api/export/orders.zip?' + filterQuery().toString(), `طلبات-${todayKey()}.zip`));
-
-/* --------------------------- النسخة الاحتياطية --------------------------- */
-async function backupDownload(fmt, btn) {
-  const old = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'بنجهّز الملف…'; }
-  try {
-    const res = await fetch('/api/backup?format=' + fmt, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      throw new Error(j.error || 'النسخة الاحتياطية فشلت');
-    }
-    const blob = await res.blob();
-    const cd = res.headers.get('Content-Disposition') || '';
-    const star = /filename\*=UTF-8''([^;]+)/.exec(cd);
-    const name = star ? decodeURIComponent(star[1]) : ('نسخة-جولة.' + fmt);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-    const mb = blob.size / 1024 / 1024;
-    const size = mb >= 1 ? mb.toFixed(1) + ' ميجا' : Math.max(1, Math.round(blob.size / 1024)) + ' كيلو';
-    toast('النسخة جاهزة ✓ ' + name + ' (' + size + ')');
-    const note = $('#backup-note');
-    if (note) note.textContent = 'آخر نسخة نزلتها: ' + new Date().toLocaleString('ar-EG') + ' — ' + name + ' (' + size + ')';
-  } catch (e) { toast(e.message); }
-  finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
-}
-
-[['backup-btn', 'xlsx'], ['backup-xlsx', 'xlsx'], ['backup-zip', 'zip']].forEach(([id, fmt]) => {
-  const b = document.getElementById(id);
-  if (b) b.addEventListener('click', () => backupDownload(fmt, b));
-});
-
-async function download(url, fallbackName) {
-  try {
-    const res = await fetch(url, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      throw new Error(j.error || 'التصدير فشل');
-    }
-    const blob = await res.blob();
-    const cd = res.headers.get('Content-Disposition') || '';
-    let name = fallbackName;
-    const star = /filename\*=UTF-8''([^;]+)/.exec(cd);
-    if (star) name = decodeURIComponent(star[1]);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-    toast('التصدير جاهز ✓');
-  } catch (e) { toast(e.message); }
-}
-
-/* ------------------------------ الكتالوج ------------------------------ */
-async function loadCatalog() {
-  try {
-    const r = await api('/api/items/all');
-    items = r.items;
-    renderCatalog();
-  } catch (e) { toast(e.message); }
-}
-
-function renderCatalog() {
-  const term = ($('#cat-search').value || '').trim().toLowerCase();
-  const list = term
-    ? items.filter((i) => (i.name || '').toLowerCase().includes(term) || (i.code || '').toLowerCase().includes(term))
-    : items;
-  $('#cat-count').textContent = String(items.length);
-  const tb = $('#catalog-table tbody');
-  tb.innerHTML = list.length
-    ? list.map((i) => `<tr>
-        <td class="mono">${esc(i.code || '—')}</td>
-        <td>${esc(i.name)}${i.price_multi ? ' <span class="tag wait" title="الملف فيه أكتر من سعر للصنف">سعرين</span>' : ''}</td>
-        <td class="muted">${esc(i.unit || '')}</td>
-        <td class="muted">${esc(i.supplier_name || '—')}</td>
-        <td class="mono">${i.price == null ? '—' : money(i.price)}</td>
-        <td class="mono muted">${i.price_retail == null ? '—' : money(i.price_retail)}</td>
-        <td><button class="btn ghost small" data-del-item="${i.id}">حذف</button></td>
-      </tr>`).join('')
-    : '<tr><td colspan="6" class="empty">مفيش أصناف</td></tr>';
-  tb.querySelectorAll('[data-del-item]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('تحذف الصنف ده من الكتالوج؟')) return;
-    try { await api('/api/items/' + b.dataset.delItem, { method: 'DELETE' }); await loadCatalog(); toast('اتحذف'); }
-    catch (e) { toast(e.message); }
-  }));
-}
-
-$('#cat-search').addEventListener('input', renderCatalog);
-$('#cat-import-btn').addEventListener('click', () => $('#cat-file').click());
-$('#cat-template').addEventListener('click', () => download('/api/items/template.csv', 'نموذج-الكتالوج.csv'));
-
-$('#cat-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const msg = $('#cat-msg');
-  msg.textContent = 'جاري الاستيراد…';
-  msg.className = 'tiny';
-  try {
-    const buf = await file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    const r = await api('/api/items/import', {
-      method: 'POST',
-      body: { filename: file.name, base64: btoa(bin) },
-    });
-    msg.className = 'tiny';
-    msg.innerHTML = `تم ✓ اتضاف <b>${r.added}</b> صنف، اتحدّث <b>${r.updated}</b>، واتخطى ${r.skipped} صف. إجمالي الكتالوج: <b>${r.total}</b>.`;
-    await loadCatalog();
-  } catch (err) {
-    msg.className = 'tiny';
-    msg.innerHTML = `<span style="color:#b3261e">${esc(err.message)}</span>`;
-  } finally {
-    e.target.value = '';
-  }
-});
-
-(async function boot() {
-  if (!token) return;
-  try { const r = await api('/api/me'); if (!['admin', 'super'].includes(r.user.role)) return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
-  catch (e) { if (!(e && e.code === 'TRIAL_EXPIRED')) showLogin(); }
-})();
-</script>
-<script src="/admin-extras.js"></script>
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
-}
-</script>
-<script>
-document.getElementById('admin-logout').addEventListener('click', function () {
-  if (!confirm('تسجيل الخروج من لوحة المشرف؟')) return;
-  try { localStorage.removeItem('rv_admin_token'); } catch (e) {}
-  location.reload();
-});
-</script>
-<script>
-fetch('/api/brand',{cache:'no-store'}).then(r=>r.json()).then(b=>{if(b&&b.ar)document.title='لوحة المشرف — '+(b.ar||'');}).catch(()=>{});
-</script>
-<script>
-/* عندك النهاردة تحصيلات — قائمة مواعيد التحصيل لليوم لكل المندوبين */
-(function () {
-  const todayCairo = () => new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-
-  const money = (n) => Number(n).toLocaleString('en-US') + ' ج.م';
-
-  async function get(path) {
-    const t = localStorage.getItem('rv_admin_token') || '';
-    if (!t) return null;
-    const r = await fetch(path, { headers: { Authorization: 'Bearer ' + t } });
-    if (!r.ok) return null;
-    return r.json();
-  }
-
-  async function post(path) {
-    const t = localStorage.getItem('rv_admin_token') || '';
-    if (!t) return null;
-    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: '{}' });
-    return r.ok ? r.json() : null;
-  }
-
-  async function paintCollections() {
-    const list = document.getElementById('col-today-list');
-    if (!list) return;
-    const data = await get('/api/collections?date=' + todayCairo());
-    if (!data) return;
-    const rows = (data.collections || []).filter((c) => c.status !== 'done');
-    const cnt = document.getElementById('col-today-count');
-    const tot = document.getElementById('col-today-total');
-    if (cnt) cnt.textContent = String(rows.length);
-    const sum = rows.reduce((s2, c) => s2 + Number(c.amount || 0), 0);
-    if (tot) tot.textContent = sum ? 'الإجمالي ' + money(sum) : (rows.length ? 'مفيش مبالغ محددة' : '');
-    if (!rows.length) {
-      list.innerHTML = '<li class="empty">مفيش تحصيلات مجدولة النهاردة</li>';
+    const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    if (!r.user || !r.user.owner) {
+      $('#login-msg').textContent = 'الشاشة دي لصاحب البرنامج بس — لو انت مشرف افتح لوحة التشغيل.';
       return;
     }
-    list.innerHTML = rows.map((c) => `
-      <li>
-        <span class="v-time">${c.time || '—'}</span>
-        <div class="v-main">
-          <div class="v-name">${c.pharmacy_name} ${c.amount != null ? '<span class="tag ok">' + money(c.amount) + '</span>' : ''}</div>
-          <div class="v-note">${c.rep_name || ''}${c.note ? ' · ' + c.note : ''}</div>
-        </div>
-        <button class="btn mini" data-col-done="${c.id}" type="button">تم</button>
-      </li>`).join('');
-    list.querySelectorAll('[data-col-done]').forEach((b) => {
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        await post('/api/collections/' + b.dataset.colDone + '/done');
-        paintCollections();
-      });
-    });
+    token = r.token;
+    ME = r.user;
+    localStorage.setItem('rv_admin_token', token);
+    start();
+  } catch (e) {
+    $('#login-msg').textContent = e.message;
   }
+}
 
-  window.paintCollectionsCard = paintCollections;
-  setInterval(paintCollections, 15000);
-  setTimeout(paintCollections, 1500);
-  setTimeout(paintCollections, 4000);
+async function start() {
+  showDash();
+  await loadCompanies();
+  await loadOverview();
+  await loadUsers();
+  await loadPayments();
+  await loadSettings();
+}
+
+/* ------------------------------- نظرة عامة ------------------------------- */
+async function loadOverview() {
+  try {
+    const o = await api('/api/owner/overview');
+    $('#ov-rev-month').textContent = money(o.revenue_month) + ' ' + o.currency;
+    $('#ov-rev-month-sub').textContent = 'إجمالي محصّل: ' + money(o.revenue_total);
+    $('#ov-rev-total').textContent = money(o.revenue_total) + ' ' + o.currency;
+    $('#ov-active').textContent = o.companies_active;
+    $('#ov-active-sub').textContent = 'من ' + o.companies_total + ' شركة';
+    $('#ov-trial').textContent = o.companies_trial;
+    $('#ov-late').textContent = o.companies_late;
+    $('#ov-late-sub').textContent = 'متأخرات: ' + money(o.overdue_amount) + ' ج.م';
+    $('#ov-users').textContent = o.users_total;
+    $('#ov-users-sub').textContent = o.users_active + ' نشط';
+    const t = o.today || {};
+    $('#ov-today').textContent = (t.visits || 0) + ' / ' + (t.orders || 0);
+    $('#ov-today-sub').textContent = 'زيارات / طلبات' + (t.collections ? ' · تحصيل ' + t.collections : '');
+    renderChart(o.months || []);
+    renderWatch();
+    $('#updated').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { toast(e.message); }
+}
+
+function renderChart(months) {
+  const box = $('#rev-chart');
+  const max = Math.max(1, ...months.map((m) => Number(m.amount) || 0));
+  box.innerHTML = months.map((m) => {
+    const h = Math.round(((Number(m.amount) || 0) / max) * 100);
+    return '<div class="bar"><span>' + (m.amount ? money(m.amount) : '0') + '</span>' +
+      '<i style="height:' + Math.max(h, 2) + '%"></i><b>' + esc(m.label) + '</b></div>';
+  }).join('');
+}
+
+function renderWatch() {
+  const rows = COMPANIES.filter((c) => c.status === 'late' || c.status === 'trial' || (c.status !== 'stopped' && c.days_left <= 7));
+  const box = $('#ov-watch');
+  if (!rows.length) { box.innerHTML = '<div class="empty">مفيش حاجة محتاجة متابعة دلوقتي — كل الشركات تمام.</div>'; return; }
+  box.innerHTML = '<div class="table-wrap"><table class="admin-table"><thead><tr><th>الشركة</th><th>الحالة</th><th>باقي</th><th>السعر الشهري</th><th></th></tr></thead><tbody>' +
+    rows.map((c) => '<tr><td><b>' + esc(c.name) + '</b></td><td>' + statusChip(c.status) + '</td><td>' + (c.days_left || 0) + ' يوم</td><td class="mono2">' + money(c.price) + '</td><td><button class="btn ghost small" type="button" onclick="jumpPay(\'' + c.id + '\')">سجّل دفعة</button></td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
+const statusChip = (s) => ({
+  paid: '<span class="chipst paid">مدفوع</span>',
+  trial: '<span class="chipst trial">تجربة</span>',
+  late: '<span class="chipst late">متأخر</span>',
+  stopped: '<span class="chipst stopped">موقوف</span>',
+  due: '<span class="chipst due">متأخر</span>',
+}[s] || '<span class="chipst stopped">—</span>');
+
+/* -------------------------------- الشركات -------------------------------- */
+async function loadCompanies() {
+  const d = await api('/api/owner/companies');
+  COMPANIES = d.companies || [];
+  $('#co-count').textContent = COMPANIES.length;
+  $('#co-monthly').textContent = money(d.totals ? d.totals.monthly : 0) + ' ج.م';
+  const tb = $('#co-table tbody');
+  if (!COMPANIES.length) {
+    tb.innerHTML = '<tr><td colspan="9"><div class="empty">مفيش شركات لسه — ابدأ بـ «＋ شركة جديدة».</div></td></tr>';
+  } else {
+    tb.innerHTML = COMPANIES.map((c) => {
+      const lp = c.last_payment;
+      return '<tr>' +
+        '<td><b>' + esc(c.name) + '</b>' + (c.phone ? '<div class="small muted" dir="ltr">' + esc(c.phone) + '</div>' : '') + '</td>' +
+        '<td>' + esc(c.plan) + '</td>' +
+        '<td class="mono2">' + money(c.price) + '</td>' +
+        '<td>' + dstr(c.started_at) + '</td>' +
+        '<td>' + dstr(c.ends_at) + '</td>' +
+        '<td>' + statusChip(c.status) + '</td>' +
+        '<td class="mono2">' + (c.users || 0) + '</td>' +
+        '<td>' + (lp ? money(lp.amount) + '<div class="small muted">' + esc(monthAr(lp.period)) + ' · ' + (lp.status === 'paid' ? 'مدفوع' : 'متأخر') + '</div>' : '<span class="small muted">—</span>') + '</td>' +
+        '<td><div class="own-actions">' +
+          '<button class="btn ghost small" type="button" onclick="editCompany(\'' + c.id + '\')">تعديل</button>' +
+          '<button class="btn ghost small" type="button" onclick="jumpPay(\'' + c.id + '\')">دفعة</button>' +
+          '<button class="btn ghost small" type="button" onclick="toggleCompany(\'' + c.id + '\',' + (c.status === 'stopped') + ')">' + (c.status === 'stopped' ? 'تشغيل' : 'إيقاف') + '</button>' +
+        '</div></td></tr>';
+    }).join('');
+  }
+  fillCompanySelects();
+}
+
+function fillCompanySelects() {
+  const opts = COMPANIES.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+  $('#pay-company').innerHTML = opts || '<option value="">مفيش شركات</option>';
+}
+
+function openCoForm(c) {
+  $('#co-form-box').classList.remove('hidden');
+  $('#co-form-title').textContent = c ? 'تعديل شركة' : 'شركة جديدة';
+  $('#co-id').value = c ? c.id : '';
+  $('#co-name').value = c ? c.name : '';
+  $('#co-phone').value = c ? c.phone : '';
+  $('#co-plan').value = c ? c.plan : (OWN_SETTINGS.sub_price ? 'باقة شهرية' : 'باقة شهرية');
+  $('#co-price').value = c ? c.price : (OWN_SETTINGS.sub_price || '');
+  $('#co-start').value = c && c.started_at ? String(c.started_at).slice(0, 10) : '';
+  $('#co-end').value = c && c.ends_at ? String(c.ends_at).slice(0, 10) : '';
+}
+
+function editCompany(cid) {
+  const c = COMPANIES.find((x) => x.id === cid);
+  if (c) openCoForm(c);
+}
+
+async function saveCompany() {
+  const cid = $('#co-id').value;
+  const body = {
+    name: $('#co-name').value.trim(),
+    phone: $('#co-phone').value.trim(),
+    plan: $('#co-plan').value.trim() || 'باقة شهرية',
+    price: Number($('#co-price').value) || 0,
+    started_at: $('#co-start').value || undefined,
+    ends_at: $('#co-end').value || undefined,
+  };
+  if (!body.name) { toast('اكتب اسم الشركة'); return; }
+  try {
+    if (cid) await api('/api/owner/companies/' + cid, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/api/owner/companies', { method: 'POST', body: JSON.stringify(body) });
+    $('#co-form-box').classList.add('hidden');
+    toast(cid ? 'اتعدلت' : 'اتضافت');
+    await loadCompanies();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
+}
+
+async function toggleCompany(cid, activate) {
+  try {
+    await api('/api/owner/companies/' + cid, { method: 'PATCH', body: JSON.stringify({ active: !!activate }) });
+    toast(activate ? 'الشركة رجعت تشتغل' : 'الشركة اتوقفت');
+    await loadCompanies();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
+}
+
+/* ------------------------------- المستخدمون ------------------------------- */
+async function loadUsers() {
+  const d = await api('/api/owner/users');
+  const users = d.users || [];
+  $('#us-count').textContent = users.length;
+  const coOpts = (sel) => '<option value="">بدون شركة</option>' + COMPANIES.map((c) => '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+  const roleAr = (u) => (u.owner ? 'مالك' : u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مشرف' : 'مندوب');
+  $('#us-table tbody').innerHTML = users.map((u) => '<tr>' +
+    '<td><b>' + esc(u.name) + '</b></td>' +
+    '<td dir="ltr" class="small">' + esc(u.username) + '</td>' +
+    '<td>' + roleAr(u) + '</td>' +
+    '<td><select ' + (u.owner ? 'disabled' : '') + ' onchange="setUserCompany(\'' + u.id + '\', this.value)" style="padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:12.5px">' + coOpts(u.company_id || '') + '</select></td>' +
+    '<td>' + (u.active === false ? '<span class="chipst stopped">متوقف</span>' : '<span class="chipst paid">نشط</span>') + '</td>' +
+    '<td>' + (u.owner ? '<span class="small muted">—</span>' : '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>') + '</td>' +
+    '</tr>').join('') || '<tr><td colspan="6"><div class="empty">مفيش مستخدمين.</div></td></tr>';
+}
+
+async function setUserCompany(uid, cid) {
+  try {
+    await api('/api/owner/users/' + uid, { method: 'PATCH', body: JSON.stringify({ company_id: cid || null }) });
+    toast('اتربط بالشركة');
+    await loadCompanies();
+    await loadOverview();
+  } catch (e) { toast(e.message); await loadUsers(); }
+}
+
+async function toggleUser(uid, activate) {
+  try {
+    await api('/api/owner/users/' + uid, { method: 'PATCH', body: JSON.stringify({ active: !!activate }) });
+    toast(activate ? 'الحساب رجع يشتغل' : 'الحساب اتوقف');
+    await loadUsers();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
+}
+
+/* -------------------------------- المدفوعات ------------------------------- */
+async function loadPayments(period) {
+  const p = period === undefined ? ($('#pay-filter').value || '') : period;
+  const d = await api('/api/owner/payments' + (p ? '?period=' + encodeURIComponent(p) : ''));
+  PAY_CACHE = d;
+  $('#pay-total').textContent = money(d.totals.paid) + ' ج.م';
+  $('#pay-due').textContent = money(d.totals.due) + ' ج.م';
+  $('#pay-due-sub').textContent = 'من ' + (d.payments || []).filter((x) => x.status !== 'paid').length + ' دفعة';
+  $('#pay-month').textContent = money(d.totals.month) + ' ج.م';
+  $('#pay-month-sub').textContent = monthAr(d.this_month || '');
+  $('#pay-month-due').textContent = money(d.totals.month_due) + ' ج.م';
+
+  const periods = d.periods || [];
+  $('#pay-filter').innerHTML = '<option value="">كل الشهور</option>' + periods.map((k) => '<option value="' + k + '"' + (k === p ? ' selected' : '') + '>' + esc(monthAr(k)) + '</option>').join('');
+  $('#cover-period').innerHTML = periods.map((k) => '<option value="' + k + '"' + (k === (p || d.this_month) ? ' selected' : '') + '>' + esc(monthAr(k)) + '</option>').join('') || '<option value="">—</option>';
+
+  const rows = d.payments || [];
+  $('#pay-table tbody').innerHTML = rows.length ? rows.map((x) => '<tr>' +
+    '<td><b>' + esc(x.company_name) + '</b></td>' +
+    '<td class="mono2">' + money(x.amount) + '</td>' +
+    '<td>' + esc(monthAr(x.period)) + '</td>' +
+    '<td>' + (x.paid_at ? dstr(x.paid_at) : '—') + '</td>' +
+    '<td>' + esc(x.method || '—') + '</td>' +
+    '<td>' + statusChip(x.status) + '</td>' +
+    '<td class="small muted">' + esc(x.note || '') + '</td>' +
+    '<td><button class="btn ghost small" type="button" onclick="delPayment(\'' + x.id + '\')">حذف</button></td>' +
+    '</tr>').join('') : '<tr><td colspan="8"><div class="empty">مفيش دفعات مسجلة.</div></td></tr>';
+
+  renderCover(p || d.this_month);
+}
+
+function renderCover(period) {
+  const box = $('#cover-list');
+  if (!period) { box.innerHTML = '<div class="empty">مفيش شهور مسجلة لسه.</div>'; return; }
+  const pays = (PAY_CACHE.payments || []).filter((x) => x.period === period);
+  if (!COMPANIES.length) { box.innerHTML = '<div class="empty">مفيش شركات لسه.</div>'; return; }
+  box.innerHTML = COMPANIES.filter((c) => c.status !== 'stopped').map((c) => {
+    const mine = pays.filter((x) => x.company_id === c.id);
+    const paid = mine.filter((x) => x.status === 'paid');
+    const due = mine.filter((x) => x.status !== 'paid');
+    const state = paid.length ? '<span class="chipst paid">دفع ' + money(paid.reduce((s, x) => s + x.amount, 0)) + '</span>'
+      : due.length ? '<span class="chipst due">متأخر ' + money(due.reduce((s, x) => s + x.amount, 0)) + '</span>'
+      : c.status === 'trial' ? '<span class="chipst trial">تجربة</span>'
+      : c.status === 'late' ? '<span class="chipst late">متأخر</span>'
+      : '<span class="chipst stopped">مفيش دفعة</span>';
+    return '<div class="cover-item"><b>' + esc(c.name) + '</b>' + state + '</div>';
+  }).join('') || '<div class="empty">مفيش شركات شغالة.</div>';
+}
+
+function jumpPay(cid) {
+  goTab('payments');
+  $('#pay-form-box').classList.remove('hidden');
+  if (cid) $('#pay-company').value = cid;
+  const c = COMPANIES.find((x) => x.id === cid);
+  if (c) $('#pay-amount').value = c.price || '';
+  if (!$('#pay-period').value) $('#pay-period').value = (PAY_CACHE.this_month || '');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function savePayment() {
+  const body = {
+    company_id: $('#pay-company').value,
+    amount: Number($('#pay-amount').value) || 0,
+    period: $('#pay-period').value,
+    method: $('#pay-method').value,
+    status: $('#pay-status').value,
+    paid_at: $('#pay-date').value || undefined,
+    note: $('#pay-note').value.trim(),
+  };
+  if (!body.company_id) { toast('اختار الشركة'); return; }
+  if (!(body.amount > 0)) { toast('اكتب المبلغ'); return; }
+  try {
+    await api('/api/owner/payments', { method: 'POST', body: JSON.stringify(body) });
+    toast('الدفعة اتسجلت');
+    $('#pay-form-box').classList.add('hidden');
+    $('#pay-note').value = '';
+    await loadPayments();
+    await loadCompanies();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
+}
+
+async function delPayment(pid) {
+  if (!confirm('تحذف الدفعة دي؟')) return;
+  try {
+    await api('/api/owner/payments/' + pid, { method: 'DELETE' });
+    toast('اتحذفت');
+    await loadPayments();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
+}
+
+/* -------------------------------- الإعدادات ------------------------------- */
+async function loadSettings() {
+  const d = await api('/api/owner/settings');
+  OWN_SETTINGS = d.settings || {};
+  $('#st-price').value = OWN_SETTINGS.sub_price || '';
+  $('#st-trial').value = OWN_SETTINGS.trial_days || '';
+  $('#st-contact').value = OWN_SETTINGS.renew_contact || '';
+  $('#st-email').value = OWN_SETTINGS.email_notify === false ? '0' : '1';
+  const db = d.db || {};
+  $('#sys-info').innerHTML = 'قاعدة البيانات: <b>' + (db.mode === 'pg' ? 'Postgres' : db.mode === 'pglite' ? 'Postgres محلي' : 'ملف') + '</b> · الحالة: <b>' +
+    (db.status === 'online' ? 'متصل' : db.status === 'offline' ? 'انقطاع مؤقت' : '—') + '</b>';
+}
+
+async function saveSettings() {
+  try {
+    await api('/api/owner/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        sub_price: Number($('#st-price').value) || 0,
+        trial_days: Number($('#st-trial').value) || 14,
+        renew_contact: $('#st-contact').value.trim(),
+        email_notify: $('#st-email').value === '1',
+      }),
+    });
+    toast('الإعدادات اتحفظت');
+    await loadSettings();
+  } catch (e) { toast(e.message); }
+}
+
+async function backup(fmt) {
+  try {
+    const res = await fetch('/api/backup?format=' + fmt, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) throw new Error('النسخة الاحتياطية مش متاحة دلوقتي');
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'gawla-backup.' + (fmt === 'xlsx' ? 'xlsx' : fmt === 'json' ? 'json' : 'zip');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) { toast(e.message); }
+}
+
+/* --------------------------------- التابات -------------------------------- */
+function goTab(tab) {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
+  if (tab === 'overview') loadOverview();
+  if (tab === 'companies') loadCompanies();
+  if (tab === 'users') loadUsers();
+  if (tab === 'payments') loadPayments();
+  if (tab === 'settings') loadSettings();
+}
+
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => goTab(b.dataset.tab)));
+
+$('#login-btn').addEventListener('click', login);
+$('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+$('#logout-btn').addEventListener('click', () => {
+  token = null;
+  localStorage.removeItem('rv_admin_token');
+  showLogin();
+});
+$('#backup-btn').addEventListener('click', () => backup('xlsx'));
+$('#bk-xlsx').addEventListener('click', () => backup('xlsx'));
+$('#bk-json').addEventListener('click', () => backup('json'));
+$('#bk-zip').addEventListener('click', () => backup('zip'));
+$('#co-new').addEventListener('click', () => openCoForm(null));
+$('#co-cancel').addEventListener('click', () => $('#co-form-box').classList.add('hidden'));
+$('#co-save').addEventListener('click', saveCompany);
+$('#pay-toggle').addEventListener('click', () => {
+  $('#pay-form-box').classList.toggle('hidden');
+  if (!$('#pay-period').value) $('#pay-period').value = PAY_CACHE.this_month || '';
+});
+$('#pay-cancel').addEventListener('click', () => $('#pay-form-box').classList.add('hidden'));
+$('#pay-save').addEventListener('click', savePayment);
+$('#pay-filter').addEventListener('change', () => loadPayments());
+$('#cover-period').addEventListener('change', (e) => renderCover(e.target.value));
+$('#st-save').addEventListener('click', saveSettings);
+
+(async function boot() {
+  if (!token) { showLogin(); return; }
+  try {
+    const me = await api('/api/me');
+    if (!me.user || !me.user.owner) { showLogin(); return; }
+    ME = me.user;
+    await start();
+  } catch (e) { showLogin(); }
 })();
 </script>
 </body>
