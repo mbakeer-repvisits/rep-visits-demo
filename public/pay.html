@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دفع اشتراك جولة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e7c66'/%3E%3Cpath d='M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root{--g:#0e7c66;--gd:#0f2b25;--soft:#e7f2ef;--line:#e0e7e8;--muted:#5e7376;--ink:#0d2124}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;background:#f1f4f5;color:var(--ink);-webkit-text-size-adjust:100%}
+  .wrap{max-width:520px;margin:0 auto;padding:18px 14px 40px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .logo{width:44px;height:44px;border-radius:13px;background:var(--gd);display:grid;place-items:center;flex:0 0 auto}
+  .brand b{font-size:16px;font-weight:800}
+  .brand span{display:block;font-size:12px;color:var(--muted)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:12px}
+  .card h1{margin:0 0 4px;font-size:20px;font-weight:800;line-height:1.3}
+  .card .sub{font-size:13px;color:var(--muted);margin-bottom:14px}
+  .amount{background:linear-gradient(160deg,#155043,#0f2b25);color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:14px}
+  .amount .lbl{font-size:12.5px;color:#a9d8c8;font-weight:700}
+  .amount .val{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:4px}
+  .amount .per{font-size:12px;color:#8fc4b4;margin-top:4px}
+  .box{border:1px dashed #b9d9cf;background:#f7fbf9;border-radius:14px;padding:12px;margin-bottom:10px}
+  .box .lbl{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .box .val{font-size:17px;font-weight:800;letter-spacing:.4px;word-break:break-all;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+  .box.code .val{font-size:22px;letter-spacing:2px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--gd);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;margin-top:8px}
+  .btn.primary{background:var(--g);border-color:var(--g);color:#fff}
+  .btn:active{transform:translateY(1px)}
+  .steps{margin:0;padding:0;list-style:none;counter-reset:s}
+  .steps li{position:relative;padding:0 34px 12px 0;font-size:13.5px;line-height:1.7;counter-increment:s}
+  .steps li:before{content:counter(s);position:absolute;right:0;top:2px;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--g);font-weight:800;font-size:12px;display:grid;place-items:center}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.7}
+  .foot{text-align:center;font-size:11.5px;color:var(--muted);margin-top:16px}
+  .err{background:#ffe9ec;border:1px solid #f7c9cc;color:#b3261e;border-radius:14px;padding:16px;text-align:center;font-weight:700;font-size:14px}
+  .toast{position:fixed;inset-inline:0;bottom:20px;margin:auto;width:max-content;max-width:88vw;background:var(--gd);color:#fff;padding:10px 18px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+  .paid{background:#e7f2ef;border:1px solid #9fe0c9;color:#0a5f4e;border-radius:14px;padding:14px;text-align:center;font-weight:800;font-size:14px;margin-bottom:12px}
+  @media print{body{background:#fff}.btn{display:none}.card{border:0;padding:0}.amount{background:#fff;color:#000;border:1px solid #999}.amount .lbl,.amount .per{color:#333}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 19s-5-4.6-5-8.4A5 5 0 1 1 17 10.6C17 14.4 12 19 12 19z"/>
+      </svg>
+    </div>
+    <div><b>جولة</b><span>دفع اشتراك البرنامج</span></div>
+  </div>
+
+  <div id="loading" class="card"><div class="sub" style="margin:0">بنجهّز بيانات الدفع…</div></div>
+
+  <div id="error" class="card hidden" style="display:none">
+    <div class="err" id="err-text">لينك الدفع مش صحيح.</div>
+  </div>
+
+  <div id="content" style="display:none">
+    <div class="card">
+      <h1 id="co-name">—</h1>
+      <div class="sub" id="co-sub">دفع اشتراك جولة</div>
+      <div id="paid-box" class="paid" style="display:none">الاشتراك مدفوع — شكرًا لك ✅</div>
+      <div class="amount">
+        <div class="lbl">المبلغ المستحق</div>
+        <div class="val"><span id="amt">0</span> <span style="font-size:16px">ج.م</span></div>
+        <div class="per" id="period">—</div>
+      </div>
+
+      <a id="ip-link" class="btn primary" style="text-decoration:none;display:none" href="#" target="_blank" rel="noopener">ادفع بإنستاباي ←</a>
+
+      <div class="box">
+        <div class="lbl">عنوان إنستاباي</div>
+        <div class="val" id="ip-address">—</div>
+        <button class="btn" type="button" onclick="copyText('ip-address','اتنسخ عنوان إنستاباي')">انسخ العنوان</button>
+      </div>
+
+      <div class="box code">
+        <div class="lbl">الكود المرجعي (اكتبه في خانة الملاحظات في إنستاباي)</div>
+        <div class="val" id="ref-code">—</div>
+        <button class="btn primary" type="button" onclick="copyText('ref-code','اتنسخ الكود')">نسخ الكود</button>
+      </div>
+
+      <button class="btn" type="button" onclick="window.print()">اطبع الصفحة</button>
+    </div>
+
+    <div class="card">
+      <div class="sub" style="margin-bottom:10px;font-weight:800;color:#0f2b25">إزاي تدفع</div>
+      <ol class="steps">
+        <li>افتح تطبيق إنستاباي وحوّل المبلغ على العنوان اللي فوق.</li>
+        <li>اكتب الكود المرجعي <b id="ref-inline">—</b> في خانة الملاحظات.</li>
+        <li>ابعت صورة التحويل على واتساب <b id="wa">—</b>.</li>
+        <li>هنفعّل الاشتراك فور التأكيد.</li>
+      </ol>
+      <div class="note" style="margin-top:10px">الكود ده مخصوص لشركتك — بيسهّل علينا نعرف دفعتك على طول.</div>
+    </div>
+  </div>
+
+  <div class="foot">جولة — برنامج زيارات المندوبين</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('on'); }, 2400);
+}
+function copyText(id, msg) {
+  var el = document.getElementById(id);
+  var val = (el.textContent || '').trim();
+  if (!val || val === '—') return;
+  var done = function () { toast(msg); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(val).then(done, function () { legacyCopy(val, done); });
+  } else { legacyCopy(val, done); }
+}
+function legacyCopy(val, done) {
+  var ta = document.createElement('textarea');
+  ta.value = val; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { toast('انسخ الكود يدوي: ' + val); }
+  document.body.removeChild(ta);
+}
+function money(n) { return (Number(n) || 0).toLocaleString('en-US'); }
+function monthAr(key) {
+  var names = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  if (!key || key.length < 7) return '';
+  return (names[Number(key.slice(5, 7)) - 1] || '') + ' ' + key.slice(0, 4);
+}
+(function load() {
+  var token = (location.pathname.split('/pay/')[1] || '').split('/')[0];
+  if (!token) { showError('لينك الدفع مش صحيح.'); return; }
+  fetch('/api/pay/' + encodeURIComponent(token), { headers: { Accept: 'application/json' } })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+    .then(function (res) {
+      if (!res.ok) { showError(res.body && res.body.error ? res.body.error : 'لينك الدفع مش صحيح.'); return; }
+      render(res.body);
+    })
+    .catch(function () { showError('مش قادرين نجيب بيانات الدفع — جرّب تاني.'); });
+})();
+function showError(msg) {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('error').style.display = 'block';
+  document.getElementById('err-text').textContent = msg;
+}
+function render(d) {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('content').style.display = 'block';
+  document.getElementById('co-name').textContent = d.company || '—';
+  document.getElementById('co-sub').textContent = d.plan ? ('اشتراك ' + d.plan) : 'دفع اشتراك جولة';
+  document.getElementById('amt').textContent = money(d.amount);
+  var per = monthAr(d.period);
+  document.getElementById('period').textContent = per ? ('عن شهر ' + per) : '';
+  document.getElementById('ip-address').textContent = d.instapay || 'لسه مش متحدد — كلّمنا';
+  var lnk = document.getElementById('ip-link');
+  if (d.instapay_link) { lnk.href = d.instapay_link; lnk.style.display = 'flex'; }
+  document.getElementById('ref-code').textContent = d.ref_code || '—';
+  document.getElementById('ref-inline').textContent = d.ref_code || '—';
+  var wa = document.getElementById('wa');
+  wa.textContent = d.instapay && /^\+?\d{8,}$/.test(d.instapay.replace(/\s/g, '')) ? d.instapay : '+201206664280';
+  if (d.status === 'paid' || !d.amount) {
+    document.getElementById('paid-box').style.display = 'block';
+    document.getElementById('paid-box').textContent = d.amount ? 'الاشتراك مدفوع — شكرًا لك ✅' : 'مفيش مبلغ مستحق دلوقتي ✅';
+  }
+  document.title = 'دفع اشتراك ' + (d.company || 'جولة');
+}
+</script>
+</body>
+</html>
