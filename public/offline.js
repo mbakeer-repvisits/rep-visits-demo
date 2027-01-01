@@ -18,6 +18,8 @@ function writeJson(key, val) {
 function catalogCache() { return readJson(CATALOG_KEY, null); }
 
 async function refreshCatalogCache() {
+  // قبل الدخول مفيش توكن — الطلب هيرجع 401 ويعمل تسجيل خروج مش مطلوب
+  if (!state || !state.token) return false;
   try {
     const r = await api('/api/items/offline');
     if (!r || !r.items) return false;
