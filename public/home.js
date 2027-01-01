@@ -442,10 +442,13 @@
   function paintColList() {
     const box = q('#col-list');
     if (!box) return;
+    const sec = q('#col-sec');
     if (!colList.length) {
-      box.innerHTML = '<li class="empty" style="border:0">مفيش مواعيد تحصيل مسجلة</li>';
+      box.innerHTML = '';
+      if (sec) sec.classList.add('hidden');
       return;
     }
+    if (sec) sec.classList.remove('hidden');
     box.innerHTML = colList
       .slice()
       .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))
