@@ -87,6 +87,18 @@
 
   <div class="admin-wrap">
 
+    <!-- عندك النهاردة تحصيلات — بتيجي من مواعيد التحصيل اللي المندوبين سجلوها -->
+    <div class="card" id="col-today-card" style="margin-bottom:14px">
+      <div class="sec-head">
+        <h3 style="margin:0;font-size:15px;font-weight:800">
+          عندك النهاردة تحصيلات
+          <span id="col-today-count" class="pill">0</span>
+        </h3>
+        <span id="col-today-total" class="small muted">—</span>
+      </div>
+      <ul id="col-today-list" class="visit-list"></ul>
+    </div>
+
     <!-- ============================ اللوحة ============================ -->
     <div id="tab-home" class="tab-pane dash-dark">
       <div class="dash-top">
@@ -1344,6 +1356,69 @@ document.getElementById('admin-logout').addEventListener('click', function () {
 </script>
 <script>
 fetch('/api/brand',{cache:'no-store'}).then(r=>r.json()).then(b=>{if(b&&b.ar)document.title='لوحة المشرف — '+(b.ar||'');}).catch(()=>{});
+</script>
+<script>
+/* عندك النهاردة تحصيلات — قائمة مواعيد التحصيل لليوم لكل المندوبين */
+(function () {
+  const todayCairo = () => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+
+  const money = (n) => Number(n).toLocaleString('en-US') + ' ج.م';
+
+  async function get(path) {
+    const t = localStorage.getItem('rv_admin_token') || '';
+    if (!t) return null;
+    const r = await fetch(path, { headers: { Authorization: 'Bearer ' + t } });
+    if (!r.ok) return null;
+    return r.json();
+  }
+
+  async function post(path) {
+    const t = localStorage.getItem('rv_admin_token') || '';
+    if (!t) return null;
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: '{}' });
+    return r.ok ? r.json() : null;
+  }
+
+  async function paintCollections() {
+    const list = document.getElementById('col-today-list');
+    if (!list) return;
+    const data = await get('/api/collections?date=' + todayCairo());
+    if (!data) return;
+    const rows = (data.collections || []).filter((c) => c.status !== 'done');
+    const cnt = document.getElementById('col-today-count');
+    const tot = document.getElementById('col-today-total');
+    if (cnt) cnt.textContent = String(rows.length);
+    const sum = rows.reduce((s2, c) => s2 + Number(c.amount || 0), 0);
+    if (tot) tot.textContent = sum ? 'الإجمالي ' + money(sum) : (rows.length ? 'مفيش مبالغ محددة' : '');
+    if (!rows.length) {
+      list.innerHTML = '<li class="empty">مفيش تحصيلات مجدولة النهاردة</li>';
+      return;
+    }
+    list.innerHTML = rows.map((c) => `
+      <li>
+        <span class="v-time">${c.time || '—'}</span>
+        <div class="v-main">
+          <div class="v-name">${c.pharmacy_name} ${c.amount != null ? '<span class="tag ok">' + money(c.amount) + '</span>' : ''}</div>
+          <div class="v-note">${c.rep_name || ''}${c.note ? ' · ' + c.note : ''}</div>
+        </div>
+        <button class="btn mini" data-col-done="${c.id}" type="button">تم</button>
+      </li>`).join('');
+    list.querySelectorAll('[data-col-done]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        await post('/api/collections/' + b.dataset.colDone + '/done');
+        paintCollections();
+      });
+    });
+  }
+
+  window.paintCollectionsCard = paintCollections;
+  setInterval(paintCollections, 15000);
+  setTimeout(paintCollections, 1500);
+  setTimeout(paintCollections, 4000);
+})();
 </script>
 </body>
 </html>
