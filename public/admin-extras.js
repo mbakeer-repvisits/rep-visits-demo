@@ -551,7 +551,7 @@ document.addEventListener('click', async (e) => {
     if (!confirm('ريسِت باسورد المستخدم ده لـ 1234؟')) return;
     urs.disabled = true;
     try {
-      await api('/api/owner/users/' + urs.dataset.urs + '/reset-password', { method: 'POST', body: {} });
+      await api('/api/users/' + urs.dataset.urs, { method: 'PATCH', body: { password: '1234', must_change: true } });
       toast('الباسورد بقى 1234 — هيتطلب منه يغيّره أول دخول');
       await loadUsers();
     } catch (err) { toast(err.message); }
