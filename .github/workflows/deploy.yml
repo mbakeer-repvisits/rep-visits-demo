@@ -1,0 +1,27 @@
+name: deploy-render
+
+# الخدمة على Render متوصلة بـ"Public Git repository"، وRender مش بتشغّل
+# النشر التلقائي للحالة دي. عشان كده بنضرب الـDeploy Hook بتاع الخدمة
+# (متخزّن في RENDER_DEPLOY_HOOK) مع كل push على main.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: render-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "RENDER_DEPLOY_HOOK is not set"; exit 1; fi
+          code=$(curl -s -o /tmp/hook.out -w '%{http_code}' -X POST "$HOOK")
+          echo "hook responded $code"
+          cat /tmp/hook.out || true
+          [ "$code" = "200" ] || [ "$code" = "201" ] || exit 1
