@@ -1,4 +1,4 @@
-/* ============ لوحة المشرف: العملاء + الديلات + الساعات + المسار + العروض + الإعدادات ============ */
+/* ============ لوحة مسئول الشركة: العملاء + الديلات + الساعات + المسار + العروض + الإعدادات ============ */
 
 /* ------------------------- عملاء محتاجين زيارة ------------------------- */
 let staleTimer = null;
@@ -1111,7 +1111,7 @@ async function loadClients() {
   $('#cl-list').innerHTML = (r.customers || []).map((c) => `<li data-cl-open="${c.id}" style="cursor:pointer">
       <div class="v-main" style="flex:1">
         <div class="v-name">${esc(c.name)} <span class="tiny muted">(${esc(c.type_label)} · ${esc(c.class)})</span> <span class="tiny muted">›</span></div>
-        <div class="v-note">${c.contact_name ? 'المسئول: ' + esc(c.contact_name) : 'مفيش مسئول مسجل'}${c.phone ? ' · ' + esc(c.phone) : ' · مفيش تليفون'}</div>
+        <div class="v-note">${c.contact_name ? 'مسئول الشركة: ' + esc(c.contact_name) : 'مفيش مسئول مسجل'}${c.phone ? ' · ' + esc(c.phone) : ' · مفيش تليفون'}</div>
         <div class="v-note">${esc(c.area)} · ${esc(c.coded_by_branch || '—')} · ${c.visits_month}/${c.class_target} زيارة الشهر</div>
         <div class="v-note">${c.address ? esc(c.address) : 'مفيش عنوان — هيتجاب من الخريطة لما تفتح العميل'}</div>
       </div>
@@ -1258,7 +1258,7 @@ async function openClientFile(id) {
     <span class="area-chip ${c.overdue ? 'miss' : ''}">${c.visits_month}/${c.class_target} زيارة الشهر</span>
     <span class="area-chip">${c.status === 'approved' ? 'معتمد' : 'بانتظار الاعتماد'}</span>`;
   $('#cli-info').innerHTML = `
-    <div>المسئول: <b>${c.contact_name ? esc(c.contact_name) : '—'}</b>${c.phone ? ' · <b dir="ltr">' + esc(c.phone) + '</b>' : ''}</div>
+    <div>مسئول الشركة: <b>${c.contact_name ? esc(c.contact_name) : '—'}</b>${c.phone ? ' · <b dir="ltr">' + esc(c.phone) + '</b>' : ''}</div>
     <div>المنطقة: ${esc(c.area)} · الفرع: ${esc(c.coded_by_branch || '—')}</div>
     <div>العنوان: ${c.address ? esc(c.address) : 'مفيش عنوان مسجل'}</div>
     <div>كوّده: ${esc(c.coded_by_name || '—')}${c.registered_at ? ' · اتسجل في ' + esc(String(c.registered_at).slice(0, 10)) : ''}</div>

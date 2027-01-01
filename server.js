@@ -616,7 +616,7 @@ function tabPermsOf(u, db) {
   for (const k of TAB_KEYS) out[k] = saved[k] !== false;
   return out;
 }
-/** التاب المسئول عن المسار ده (null = مسار عام لكل المشرفين) */
+/** التاب مسئول الشركة عن المسار ده (null = مسار عام لكل المشرفين) */
 function tabKeyForPath(pathname) {
   const p = String(pathname || '');
   if (/^\/api\/(admin\/dashboard|admin\/summary|admin\/visits-map|track|admin\/workhours|admin\/lost-reasons)/.test(p)) return 'reports';
@@ -1998,7 +1998,7 @@ const BACKUP_LABELS = {
   class: 'التصنيف',
   type: 'النوع',
   phone: 'التليفون',
-  contact_name: 'اسم المسؤول',
+  contact_name: 'اسم مسئول الشركة',
   photo: 'الصورة',
   note: 'ملاحظة',
   reason: 'السبب',
@@ -2802,7 +2802,7 @@ const server = http.createServer(async (req, res) => {
 
     const lrM = /^\/api\/location-requests\/([\w]+)\/(approve|reject)$/.exec(p);
     if (lrM && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الموافقة على تعديل الموقع للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الموافقة على تعديل الموقع لمسئول الشركة بس' });
       const r = (db.location_requests || []).find((x) => x.id === lrM[1]);
       if (!r) return send(res, 404, { error: 'الطلب مش موجود' });
       if (r.status !== 'pending') return send(res, 409, { error: 'الطلب ده اتحسم قبل كده' });
@@ -2970,7 +2970,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/visits-map' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const q = new URL(req.url, 'http://x').searchParams;
       const fromS = q.get('from');
       const toS = q.get('to');
@@ -3021,7 +3021,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------------- داشبورد تفاعلية ------------------------- */
     if (p === '/api/admin/dashboard' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const range = String(q.get('range') || 'today');
       const days = range === 'month' ? 30 : range === 'week' ? 7 : 1;
       const since = Date.now() - days * 86400000;
@@ -3144,7 +3144,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/summary' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const reps = db.users.filter((u) => u.role === 'rep').map((u) => {
         const s = shiftOf(u.id);
         const visitsToday = db.visits.filter(
@@ -3191,7 +3191,7 @@ const server = http.createServer(async (req, res) => {
 
     const am = /^\/api\/admin\/pharmacies\/([\w]+)\/(approve|reject)$/.exec(p);
     if (am && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const ph = db.pharmacies.find((x) => x.id === am[1]);
       if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
       ph.status = am[2] === 'approve' ? 'approved' : 'rejected';
@@ -3201,9 +3201,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ------------------------------- الكتالوج ------------------------------ */
-    /* ------- مسح بيانات العملاء (العملاء + الزيارات + الطلبات) — للمشرفين ------- */
+    /* ------- مسح بيانات العملاء (العملاء + الزيارات + الطلبات) — لمسئول الشركة ------- */
     if (p === '/api/admin/purge-clients' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const before = {
         pharmacies: (db.pharmacies || []).length,
         visits: (db.visits || []).length,
@@ -3230,9 +3230,9 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    /* ------- مسح أصناف الكتالوج (كلها أو شركة معينة) — للمشرفين ------- */
+    /* ------- مسح أصناف الكتالوج (كلها أو شركة معينة) — لمسئول الشركة ------- */
     if (p === '/api/items/purge' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const b = await readBody(req);
       const term = normalize(String(b.supplier || ''));
       const before = (db.items || []).length;
@@ -3269,7 +3269,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/all' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       return send(res, 200, { items: withSupplier(db.items || []), count: (db.items || []).length });
     }
 
@@ -3281,7 +3281,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/template.csv' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const csv = '\uFEFF' + [
         'كود,اسم الصنف,الوحدة,السعر',
         'AUG625,أوجمنتين 625 مجم,علبة 14 قرص,210',
@@ -3296,7 +3296,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items/import' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'استيراد الكتالوج للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'استيراد الكتالوج لمسئول الشركة بس' });
       const b = await readBody(req, 20 * 1024 * 1024);
       let parsed;
       try {
@@ -3344,7 +3344,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/items' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة أصناف للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة أصناف لمسئول الشركة بس' });
       const b = await readBody(req);
       const name = String(b.name || '').trim();
       if (!name) return send(res, 400, { error: 'اسم الصنف مطلوب' });
@@ -3364,7 +3364,7 @@ const server = http.createServer(async (req, res) => {
 
     const im = /^\/api\/items\/([\w]+)$/.exec(p);
     if (im && req.method === 'DELETE') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const i = (db.items || []).findIndex((x) => x.id === im[1]);
       if (i < 0) return send(res, 404, { error: 'الصنف مش موجود' });
       db.items.splice(i, 1);
@@ -3589,7 +3589,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ----------------------------- تصدير الطلبات ---------------------------- */
     if (p === '/api/export/orders.xlsx' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير لمسئول الشركة بس' });
       const list = filterOrders(q, me);
       const buf = buildOrdersXlsx(list, q);
       const name = `طلبات-المندوبين-${dateKey()}.xlsx`;
@@ -3603,7 +3603,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/export/orders.zip' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير لمسئول الشركة بس' });
       const list = filterOrders(q, me);
       if (!list.length) return send(res, 400, { error: 'مفيش طلبات في الفلتر ده' });
       const buf = buildOrdersZip(list, q);
@@ -3674,7 +3674,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/stale' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const days = Number(q.get('days')) || settings().stale_days || 7;
       const branch = String(q.get('branch') || '').trim();
       const list = staleCustomers(days, {
@@ -3687,7 +3687,7 @@ const server = http.createServer(async (req, res) => {
 
     // ملف Excel بعملاء محتاجين زيارة (بالفرع والمندوب) — يفلتره في إكسل
     if (p === '/api/admin/stale.xlsx' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير لمسئول الشركة بس' });
       const days = Number(q.get('days')) || settings().stale_days || 7;
       const branch = String(q.get('branch') || '').trim();
       const list = staleCustomers(days, {
@@ -3715,7 +3715,7 @@ const server = http.createServer(async (req, res) => {
 
     // تنبيه داخلي للمندوبين بعملاء محتاجين زيارة
     if (p === '/api/admin/stale/notify' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الإشعارات للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الإشعارات لمسئول الشركة بس' });
       const b = await readBody(req);
       const days = Number(b.days) || settings().stale_days || 7;
       const branch = String(b.branch || '').trim();
@@ -3743,7 +3743,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------- تصنيف العملاء A/B/C + أهداف الزيارات ------------------- */
     if (p === '/api/admin/classes' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const branch = String(q.get('branch') || '').trim();
       const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
       const rows = db.pharmacies
@@ -3781,7 +3781,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/classes' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل التصنيف للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل التصنيف لمسئول الشركة بس' });
       const b = await readBody(req);
       // تعديل أهداف التصنيفات
       if (b.targets && typeof b.targets === 'object') {
@@ -3845,7 +3845,7 @@ const server = http.createServer(async (req, res) => {
     };
 
     if (p === '/api/admin/customers' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const list = customersList(q);
       const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
       return send(res, 200, {
@@ -3861,7 +3861,7 @@ const server = http.createServer(async (req, res) => {
     // ملف العميل: بياناته المسجلة + مكانه + آخر زياراته
     const custM = /^\/api\/admin\/customers\/([\w]+)$/.exec(p);
     if (custM && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const ph = db.pharmacies.find((x) => x.id === custM[1]);
       if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
       const codings = (db.codings || [])
@@ -3924,7 +3924,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/customers/info' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل بيانات العميل للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'تعديل بيانات العميل لمسئول الشركة بس' });
       const b = await readBody(req);
       const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
       if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
@@ -3953,7 +3953,7 @@ const server = http.createServer(async (req, res) => {
 
     // جلب عناوين العملاء اللي ليها مكان على الخريطة وملها عنوان
     if (p === '/api/admin/geocode/backfill' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'العملية دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'العملية دي لمسئول الشركة بس' });
       const targets = db.pharmacies.filter((x) => !String(x.address || '').trim() && x.lat != null && x.lng != null);
       let updated = 0;
       let failed = 0;
@@ -3972,9 +3972,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/customers.xlsx' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التصدير لمسئول الشركة بس' });
       const list = customersList(q);
-      const header = ['م', 'العميل', 'النوع', 'التصنيف', 'المسئول', 'التليفون', 'المنطقة', 'الفرع', 'العنوان', 'الحالة', 'زيارات الشهر', 'هدف الشهر', 'آخر زيارة', 'أيام من غير زيارة'];
+      const header = ['م', 'العميل', 'النوع', 'التصنيف', 'مسئول الشركة', 'التليفون', 'المنطقة', 'الفرع', 'العنوان', 'الحالة', 'زيارات الشهر', 'هدف الشهر', 'آخر زيارة', 'أيام من غير زيارة'];
       const rows = [header].concat(list.map((c, i) => ([
         String(i + 1), c.name, c.type_label, c.class, c.contact_name || '', c.phone || '',
         c.area, c.coded_by_branch || '—', c.address || '',
@@ -3995,7 +3995,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------- تقرير أسباب عدم الطلب ------------------- */
     if (p === '/api/admin/lost-reasons' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'التقرير ده للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'التقرير ده لمسئول الشركة بس' });
       const days = Number(q.get('days')) || 30;
       const branch = String(q.get('branch') || '').trim();
       const companyId = String(q.get('company') || '').trim();
@@ -4069,7 +4069,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/workhours' && req.method === 'GET') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
       const date = q.get('date') || dateKey();
       return send(res, 200, await workHoursFor(date));
     }
@@ -4233,7 +4233,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/admin/settings' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'الإعدادات للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'الإعدادات لمسئول الشركة بس' });
       const b = await readBody(req);
       const s2 = settings();
       if (b.track_interval_min != null) s2.track_interval_min = Math.max(1, Math.min(60, Math.round(Number(b.track_interval_min) || 2)));
@@ -4269,7 +4269,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/offers' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة العروض للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إضافة العروض لمسئول الشركة بس' });
       const b = await readBody(req);
       const title = String(b.title || '').trim();
       if (!title) return send(res, 400, { error: 'عنوان العرض مطلوب' });
@@ -5018,6 +5018,27 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { company: ownerCompanyRow(c) });
     }
 
+    /* --------------------------- مسح البيانات التجريبية --------------------------- */
+    if (p === '/api/owner/wipe-demo' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المسح لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      if (String(b.confirm || '') !== 'WIPE') return send(res, 400, { error: 'اكتب WIPE للتأكيد' });
+      const cleared = {};
+      const emptyArr = ['visits', 'orders', 'collections', 'claims', 'payments', 'deals', 'pharmacies',
+        'notifications', 'offers', 'offer_actions', 'codings', 'suggestions', 'announcements', 'location_requests'];
+      for (const k of emptyArr) {
+        cleared[k] = (db[k] || []).length;
+        db[k] = [];
+      }
+      cleared.shifts = Object.keys(db.shifts || {}).length;
+      db.shifts = {};
+      const before = (db.users || []).length;
+      db.users = (db.users || []).filter((u) => isOwner(u));
+      cleared.users = before - db.users.length;
+      saveDb();
+      return send(res, 200, { ok: true, cleared, users_left: db.users.length, companies_left: (db.companies || []).length });
+    }
+
     /* --------------------------- مسارات المطالبات --------------------------- */
     if (p === '/api/owner/claims' && req.method === 'GET') {
       if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
@@ -5594,7 +5615,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------------- إشعارات الفرع (إنشاء) ------------------------- */
     if (p === '/api/announcements' && req.method === 'POST') {
-      if (!isAdmin(me)) return send(res, 403, { error: 'إرسال الإشعارات للمشرفين بس' });
+      if (!isAdmin(me)) return send(res, 403, { error: 'إرسال الإشعارات لمسئول الشركة بس' });
       const b = await readBody(req);
       const text = String(b.text || '').trim();
       if (!text) return send(res, 400, { error: 'اكتب نص الإشعار' });

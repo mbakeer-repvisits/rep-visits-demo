@@ -27,7 +27,7 @@
         <path d="M4 19V7l8-4 8 4v12"/><path d="M9 19v-5h6v5"/>
       </svg>
     </div>
-    <h1>لوحة المشرف</h1>
+    <h1>لوحة مسئول الشركة</h1>
     <p class="sub">متابعة المندوبين والطلبات واعتماد العملاء</p>
     <div class="card login-card">
       <label class="field">اسم المستخدم
@@ -62,7 +62,7 @@
 <section id="dash" class="hidden">
   <header class="admin-head">
     <div>
-      <h1>لوحة المشرف</h1>
+      <h1>لوحة مسئول الشركة</h1>
       <div class="sub">آخر تحديث <span id="updated">—</span> · بتتحدث كل 10 ثواني</div>
     </div>
     <div class="head-actions">
@@ -606,7 +606,7 @@
             <option value="C">C</option>
           </select>
         </label>
-        <label class="field">اسم المسئول
+        <label class="field">اسم مسئول الشركة
           <input id="clm-contact" autocomplete="off">
         </label>
         <label class="field">التليفون
@@ -1376,13 +1376,13 @@ if ('serviceWorker' in navigator) {
 </script>
 <script>
 document.getElementById('admin-logout').addEventListener('click', function () {
-  if (!confirm('تسجيل الخروج من لوحة المشرف؟')) return;
+  if (!confirm('تسجيل الخروج من لوحة مسئول الشركة؟')) return;
   try { localStorage.removeItem('rv_admin_token'); } catch (e) {}
   location.reload();
 });
 </script>
 <script>
-fetch('/api/brand',{cache:'no-store'}).then(r=>r.json()).then(b=>{if(b&&b.ar)document.title='لوحة المشرف — '+(b.ar||'');}).catch(()=>{});
+fetch('/api/brand',{cache:'no-store'}).then(r=>r.json()).then(b=>{if(b&&b.ar)document.title='لوحة مسئول الشركة — '+(b.ar||'');}).catch(()=>{});
 </script>
 <script>
 /* عندك النهاردة تحصيلات — قائمة مواعيد التحصيل لليوم لكل المندوبين */

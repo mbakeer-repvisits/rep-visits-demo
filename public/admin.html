@@ -336,7 +336,7 @@
 
       <div class="own-sec">
         <h3>لوحة التشغيل</h3>
-        <div class="small muted" style="margin-bottom:8px">الطلبات والعملاء والتقارير والفريق والمحتوى اتنقلوا لشاشة منفصلة — للمشرفين اللي بيشغّلوا اليومي.</div>
+        <div class="small muted" style="margin-bottom:8px">الطلبات والعملاء والتقارير والفريق والمحتوى اتنقلوا لشاشة منفصلة — لمسئول الشركة اللي بيشغّلوا اليومي.</div>
         <a class="btn primary small" href="/ops.html">افتح لوحة التشغيل ←</a>
       </div>
     </div>
@@ -1010,7 +1010,7 @@ function openPerms(cid) {
   if (!c) return;
   PERM_CID = cid;
   const perms = c.tab_perms || {};
-  document.getElementById('perms-co').textContent = 'الشركة: ' + (c.name || '') + ' — التابات اللي مشرفها يشوفها';
+  document.getElementById('perms-co').textContent = 'الشركة: ' + (c.name || '') + ' — التابات اللي مسئولها يشوفها';
   document.getElementById('perms-list').innerHTML = Object.keys(TAB_LABELS).map((k) =>
     '<label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" data-perm="' + k + '"' + (perms[k] === false ? '' : ' checked') + '> ' + TAB_LABELS[k] + '</label>').join('');
   document.getElementById('perms-modal').style.display = 'flex';
