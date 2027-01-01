@@ -48,6 +48,7 @@
   .cover-list{display:flex;flex-wrap:wrap;gap:8px}
   .cover-item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12.5px;background:#fff}
   .table-wrap{overflow:auto}
+  .admin-table .btn{white-space:nowrap}
   .mono2{font-variant-numeric:tabular-nums;font-weight:700}
   .toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:#0f2b25;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:99}
   .toast.on{opacity:1}
@@ -170,7 +171,7 @@
 
         <div class="table-wrap"><table class="admin-table" id="co-table">
           <thead><tr>
-            <th>الشركة</th><th>الخطة</th><th>السعر الشهري</th><th>البداية</th><th>النهاية</th><th>الحالة</th><th>مستخدمين</th><th>آخر دفعة</th><th>إجراءات</th>
+            <th>الشركة</th><th>الخطة</th><th>السعر الشهري</th><th>البداية</th><th>النهاية</th><th>الحالة</th><th>مستخدمين</th><th>آخر دفعة</th><th>كود الدفع</th><th>إجراءات</th>
           </tr></thead>
           <tbody></tbody>
         </table></div>
@@ -181,11 +182,43 @@
     <div id="tab-users" class="tab-pane hidden">
       <div class="own-sec">
         <div class="head">
-          <h3 style="margin:0">حسابات المستخدمين <span class="pill" id="us-count">0</span></h3>
-          <span class="small muted">الدور والشركة بيتعدلوا من هنا — الحساب بيتوقف من غير ما يتشال</span>
+          <h3 style="margin:0">حسابات الشركات <span class="pill" id="us-count">0</span></h3>
+          <span class="small muted">اضغط «مستخدمين الشركة» تشوف حساباتها لوحدها</span>
         </div>
-        <div class="table-wrap"><table class="admin-table" id="us-table">
-          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        <div class="table-wrap"><table class="admin-table" id="co-users-table">
+          <thead><tr><th>الشركة</th><th>الحالة</th><th>الخطة</th><th>عدد المستخدمين</th><th>الحساب الرئيسي</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+
+      <div class="own-sec hidden" id="co-users-box">
+        <div class="head">
+          <h3 style="margin:0" id="co-users-title">مستخدمو الشركة</h3>
+          <button class="btn ghost small" type="button" onclick="closeCoUsers()">إغلاق</button>
+        </div>
+        <div class="table-wrap"><table class="admin-table" id="co-users-list">
+          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div style="border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#fbfdfc">
+          <div class="small" style="font-weight:800;margin-bottom:8px">إضافة مستخدم للشركة دي</div>
+          <div class="own-form">
+            <div><label>الاسم</label><input id="nu-name" placeholder="اسم المندوب"></div>
+            <div><label>اسم الدخول</label><input id="nu-username" dir="ltr" placeholder="username"></div>
+            <div><label>كلمة المرور</label><input id="nu-password" dir="ltr" placeholder="٤ حروف على الأقل"></div>
+            <div><label>الدور</label><select id="nu-role"><option value="rep">مندوب</option><option value="admin">مشرف</option></select></div>
+          </div>
+          <div class="own-actions" style="margin-top:10px"><button class="btn primary small" type="button" onclick="addCompanyUser()">إضافة المستخدم</button></div>
+        </div>
+      </div>
+
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">حسابات مش مربوطة بشركة <span class="pill" id="us-free-count">0</span></h3>
+          <span class="small muted">زي حساب المالك والحسابات اللي لسه مش مربوطة</span>
+        </div>
+        <div class="table-wrap"><table class="admin-table" id="us-free-table">
+          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>ربط بشركة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -198,6 +231,17 @@
         <div class="own-kpi bad"><div class="lbl">إجمالي متأخر</div><div class="val" id="pay-due">—</div><div class="sub2" id="pay-due-sub">—</div></div>
         <div class="own-kpi"><div class="lbl">إيراد الشهر ده</div><div class="val" id="pay-month">—</div><div class="sub2" id="pay-month-sub">—</div></div>
         <div class="own-kpi warn"><div class="lbl">متأخر الشهر ده</div><div class="val" id="pay-month-due">—</div><div class="sub2">لسه ما اتدفعش</div></div>
+      </div>
+
+      <div class="own-sec">
+        <div class="head">
+          <h3 style="margin:0">مدفوعات مستنية التأكيد <span class="pill" id="pend-count">0</span></h3>
+          <span class="small muted" id="pend-ip">—</span>
+        </div>
+        <div class="table-wrap"><table class="admin-table" id="pend-table">
+          <thead><tr><th>الشركة</th><th>المبلغ المستحق</th><th>الشهر</th><th>الكود المرجعي</th><th>فتح الصفحة</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
       </div>
 
       <div class="own-sec">
@@ -255,6 +299,8 @@
           <div><label>سعر الاشتراك الافتراضي (ج.م/شهر)</label><input id="st-price" type="number" min="0" step="50"></div>
           <div><label>مدة التجربة (أيام)</label><input id="st-trial" type="number" min="1" max="365" step="1"></div>
           <div><label>رقم الواتساب/الموبايل للمجددين</label><input id="st-contact" placeholder="+2012..."></div>
+          <div><label>عنوان إنستاباي</label><input id="st-instapay" dir="ltr" placeholder="name@instapay أو 0100..."></div>
+          <div><label>لينك «ادفع بإنستاباي»</label><input id="st-ipalink" dir="ltr" placeholder="https://ipn.eg/S/..."></div>
           <div><label>إشعارات الإيميل</label><select id="st-email"><option value="1">مفعّلة</option><option value="0">مقفولة</option></select></div>
         </div>
         <div class="own-actions" style="margin-top:10px">
@@ -424,7 +470,7 @@ async function loadCompanies() {
   $('#co-monthly').textContent = money(d.totals ? d.totals.monthly : 0) + ' ج.م';
   const tb = $('#co-table tbody');
   if (!COMPANIES.length) {
-    tb.innerHTML = '<tr><td colspan="9"><div class="empty">مفيش شركات لسه — ابدأ بـ «＋ شركة جديدة».</div></td></tr>';
+    tb.innerHTML = '<tr><td colspan="10"><div class="empty">مفيش شركات لسه — ابدأ بـ «＋ شركة جديدة».</div></td></tr>';
   } else {
     tb.innerHTML = COMPANIES.map((c) => {
       const lp = c.last_payment;
@@ -437,6 +483,11 @@ async function loadCompanies() {
         '<td>' + statusChip(c.status) + '</td>' +
         '<td class="mono2">' + (c.users || 0) + '</td>' +
         '<td>' + (lp ? money(lp.amount) + '<div class="small muted">' + esc(monthAr(lp.period)) + ' · ' + (lp.status === 'paid' ? 'مدفوع' : 'متأخر') + '</div>' : '<span class="small muted">—</span>') + '</td>' +
+        '<td>' + (c.ref_code
+          ? '<b dir="ltr" style="letter-spacing:1px">' + esc(c.ref_code) + '</b>' + (c.pay_views ? '<div class="small muted">فتح الصفحة ' + c.pay_views + ' مرة</div>' : '') +
+            '<div class="own-actions" style="margin-top:4px"><button class="btn ghost small" type="button" onclick="copyRef(\'' + c.ref_code + '\')">نسخ</button>' +
+            (c.pay_url ? '<a class="btn ghost small" href="' + c.pay_url + '" target="_blank" rel="noopener">صفحة الدفع</a>' : '') + '</div>'
+          : '<span class="small muted">—</span>') + '</td>' +
         '<td><div class="own-actions">' +
           '<button class="btn ghost small" type="button" onclick="editCompany(\'' + c.id + '\')">تعديل</button>' +
           '<button class="btn ghost small" type="button" onclick="jumpPay(\'' + c.id + '\')">دفعة</button>' +
@@ -500,29 +551,104 @@ async function toggleCompany(cid, activate) {
 }
 
 /* ------------------------------- المستخدمون ------------------------------- */
+let USERS = [];
+let OPEN_COMPANY = null;
+const roleAr = (u) => (u.owner ? 'مالك' : u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مشرف' : 'مندوب');
+const stateChip = (u) => (u.active === false ? '<span class="chipst stopped">متوقف</span>' : '<span class="chipst paid">نشط</span>');
+
 async function loadUsers() {
   const d = await api('/api/owner/users');
-  const users = d.users || [];
-  $('#us-count').textContent = users.length;
-  const coOpts = (sel) => '<option value="">بدون شركة</option>' + COMPANIES.map((c) => '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
-  const roleAr = (u) => (u.owner ? 'مالك' : u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مشرف' : 'مندوب');
-  $('#us-table tbody').innerHTML = users.map((u) => '<tr>' +
+  USERS = d.users || [];
+  const cos = COMPANIES.length ? COMPANIES : [];
+  $('#us-count').textContent = cos.length;
+
+  $('#co-users-table tbody').innerHTML = cos.length ? cos.map((c) => {
+    const list = USERS.filter((u) => u.company_id === c.id);
+    const main = list.find((u) => u.role !== 'rep') || list[0];
+    return '<tr>' +
+      '<td><b>' + esc(c.name) + '</b>' + (c.phone ? '<div class="small muted" dir="ltr">' + esc(c.phone) + '</div>' : '') + '</td>' +
+      '<td>' + statusChip(c.status) + '</td>' +
+      '<td>' + esc(c.plan) + '</td>' +
+      '<td class="mono2">' + list.length + '</td>' +
+      '<td>' + (main ? esc(main.name) + ' <span class="small muted">(' + roleAr(main) + ')</span>' : '<span class="small muted">—</span>') + '</td>' +
+      '<td><button class="btn ghost small" type="button" onclick="openCoUsers(\'' + c.id + '\')">مستخدمين الشركة</button></td>' +
+      '</tr>';
+  }).join('') : '<tr><td colspan="6"><div class="empty">مفيش شركات لسه.</div></td></tr>';
+
+  const free = USERS.filter((u) => !u.company_id);
+  $('#us-free-count').textContent = free.length;
+  const coOpts = (sel) => '<option value="">بدون شركة</option>' + cos.map((c) => '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+  $('#us-free-table tbody').innerHTML = free.length ? free.map((u) => '<tr>' +
     '<td><b>' + esc(u.name) + '</b></td>' +
     '<td dir="ltr" class="small">' + esc(u.username) + '</td>' +
     '<td>' + roleAr(u) + '</td>' +
-    '<td><select ' + (u.owner ? 'disabled' : '') + ' onchange="setUserCompany(\'' + u.id + '\', this.value)" style="padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:12.5px">' + coOpts(u.company_id || '') + '</select></td>' +
-    '<td>' + (u.active === false ? '<span class="chipst stopped">متوقف</span>' : '<span class="chipst paid">نشط</span>') + '</td>' +
+    '<td><select onchange="setUserCompany(\'' + u.id + '\', this.value)" style="padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:12.5px">' + coOpts('') + '</select></td>' +
+    '<td>' + stateChip(u) + '</td>' +
     '<td>' + (u.owner ? '<span class="small muted">—</span>' : '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>') + '</td>' +
-    '</tr>').join('') || '<tr><td colspan="6"><div class="empty">مفيش مستخدمين.</div></td></tr>';
+    '</tr>').join('') : '<tr><td colspan="6"><div class="empty">كل الحسابات مربوطة بشركات.</div></td></tr>';
+
+  if (OPEN_COMPANY) renderCoUsers(OPEN_COMPANY);
+}
+
+function openCoUsers(cid) {
+  OPEN_COMPANY = cid;
+  $('#co-users-box').classList.remove('hidden');
+  renderCoUsers(cid);
+  $('#co-users-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeCoUsers() {
+  OPEN_COMPANY = null;
+  $('#co-users-box').classList.add('hidden');
+}
+
+function renderCoUsers(cid) {
+  const c = COMPANIES.find((x) => x.id === cid);
+  const list = USERS.filter((u) => u.company_id === cid);
+  $('#co-users-title').textContent = 'مستخدمو ' + (c ? c.name : 'الشركة') + ' (' + list.length + ')';
+  $('#co-users-list tbody').innerHTML = list.length ? list.map((u) => '<tr>' +
+    '<td><b>' + esc(u.name) + '</b></td>' +
+    '<td dir="ltr" class="small">' + esc(u.username) + '</td>' +
+    '<td>' + roleAr(u) + '</td>' +
+    '<td>' + stateChip(u) + '</td>' +
+    '<td><div class="own-actions">' +
+      '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>' +
+      '<button class="btn ghost small" type="button" onclick="unlinkUser(\'' + u.id + '\')">فك الربط</button>' +
+    '</div></td></tr>').join('') : '<tr><td colspan="5"><div class="empty">الشركة دي ملهاش مستخدمين لسه — ضيف واحد من تحت.</div></td></tr>';
+}
+
+async function addCompanyUser() {
+  if (!OPEN_COMPANY) return;
+  const body = {
+    name: $('#nu-name').value.trim(),
+    username: $('#nu-username').value.trim(),
+    password: $('#nu-password').value.trim(),
+    role: $('#nu-role').value,
+    company_id: OPEN_COMPANY,
+  };
+  if (!body.name || !body.username || body.password.length < 4) { toast('الاسم واسم الدخول وكلمة مرور ٤ حروف على الأقل'); return; }
+  try {
+    await api('/api/owner/users', { method: 'POST', body: JSON.stringify(body) });
+    $('#nu-name').value = ''; $('#nu-username').value = ''; $('#nu-password').value = '';
+    toast('المستخدم اتضاف');
+    await loadUsers();
+    await loadCompanies();
+    await loadOverview();
+  } catch (e) { toast(e.message); }
 }
 
 async function setUserCompany(uid, cid) {
   try {
     await api('/api/owner/users/' + uid, { method: 'PATCH', body: JSON.stringify({ company_id: cid || null }) });
-    toast('اتربط بالشركة');
+    toast(cid ? 'اتربط بالشركة' : 'اتفك ربطه');
+    await loadUsers();
     await loadCompanies();
     await loadOverview();
   } catch (e) { toast(e.message); await loadUsers(); }
+}
+
+async function unlinkUser(uid) {
+  await setUserCompany(uid, '');
 }
 
 async function toggleUser(uid, activate) {
@@ -532,6 +658,52 @@ async function toggleUser(uid, activate) {
     await loadUsers();
     await loadOverview();
   } catch (e) { toast(e.message); }
+}
+
+/* ---------------------- مدفوعات مستنية التأكيد (إنستاباي) ---------------------- */
+let PENDING = [];
+async function loadPending() {
+  try {
+    const d = await api('/api/owner/pending');
+    PENDING = d.pending || [];
+    $('#pend-count').textContent = PENDING.length;
+    $('#pend-ip').textContent = d.instapay ? ('إنستاباي: ' + d.instapay) : 'عنوان إنستاباي مش متسجل — ضيفه من الإعدادات';
+    const tb = $('#pend-table tbody');
+    tb.innerHTML = PENDING.length ? PENDING.map((r) => '<tr>' +
+      '<td><b>' + esc(r.name) + '</b>' + (r.phone ? '<div class="small muted" dir="ltr">' + esc(r.phone) + '</div>' : '') + '</td>' +
+      '<td class="mono2">' + (r.amount ? money(r.amount) : '—') + '</td>' +
+      '<td>' + (r.period ? esc(monthAr(r.period)) : '—') + '</td>' +
+      '<td><b dir="ltr" style="letter-spacing:1px">' + esc(r.ref_code) + '</b></td>' +
+      '<td>' + (r.pay_views ? (r.pay_views + ' مرة') : '—') + '</td>' +
+      '<td><div class="own-actions">' +
+        '<button class="btn primary small" type="button" onclick="confirmPending(\'' + r.id + '\')">أكّد الدفع</button>' +
+        '<button class="btn ghost small" type="button" onclick="copyRef(\'' + r.ref_code + '\')">نسخ الكود</button>' +
+        (r.pay_url ? '<a class="btn ghost small" href="' + r.pay_url + '" target="_blank" rel="noopener">صفحة الدفع</a>' : '') +
+      '</div></td></tr>').join('') : '<tr><td colspan="6"><div class="empty">مفيش مدفوعات مستنية — كل الشركات تمام.</div></td></tr>';
+  } catch (e) { /* مش هنوقف الشاشة */ }
+}
+
+function copyRef(code) {
+  if (!code) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => toast('اتنسخ الكود'), () => toast('الكود: ' + code));
+  } else { toast('الكود: ' + code); }
+}
+
+function confirmPending(cid) {
+  const r = PENDING.find((x) => x.id === cid);
+  goTab('payments');
+  $('#pay-form-box').classList.remove('hidden');
+  if (r) {
+    $('#pay-company').value = r.id;
+    $('#pay-amount').value = r.amount || '';
+    $('#pay-period').value = r.period || (PAY_CACHE.this_month || '');
+    $('#pay-note').value = 'إنستاباي ' + (r.ref_code || '');
+  }
+  $('#pay-status').value = 'paid';
+  const d = new Date();
+  $('#pay-date').value = d.toISOString().slice(0, 10);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* -------------------------------- المدفوعات ------------------------------- */
@@ -563,6 +735,7 @@ async function loadPayments(period) {
     '</tr>').join('') : '<tr><td colspan="8"><div class="empty">مفيش دفعات مسجلة.</div></td></tr>';
 
   renderCover(p || d.this_month);
+  loadPending();
 }
 
 function renderCover(period) {
@@ -634,6 +807,8 @@ async function loadSettings() {
   $('#st-trial').value = OWN_SETTINGS.trial_days || '';
   $('#st-contact').value = OWN_SETTINGS.renew_contact || '';
   $('#st-email').value = OWN_SETTINGS.email_notify === false ? '0' : '1';
+  $('#st-instapay').value = OWN_SETTINGS.instapay_address || '';
+  $('#st-ipalink').value = OWN_SETTINGS.instapay_link || '';
   const db = d.db || {};
   $('#sys-info').innerHTML = 'قاعدة البيانات: <b>' + (db.mode === 'pg' ? 'Postgres' : db.mode === 'pglite' ? 'Postgres محلي' : 'ملف') + '</b> · الحالة: <b>' +
     (db.status === 'online' ? 'متصل' : db.status === 'offline' ? 'انقطاع مؤقت' : '—') + '</b>';
@@ -648,6 +823,8 @@ async function saveSettings() {
         trial_days: Number($('#st-trial').value) || 14,
         renew_contact: $('#st-contact').value.trim(),
         email_notify: $('#st-email').value === '1',
+        instapay_address: $('#st-instapay').value.trim(),
+        instapay_link: $('#st-ipalink').value.trim(),
       }),
     });
     toast('الإعدادات اتحفظت');
