@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/home.css">
 </head>
 <body>
   <!-- شاشة الافتتاح: الصورة بتتغير من /brand/splash-poster.png -->
@@ -78,82 +79,126 @@
 
 <!-- ============================== التطبيق ============================== -->
 <section id="app-screen" class="screen hidden">
-  <header class="topbar">
-    <div class="who">
-      <span class="hello">أهلاً، <b id="rep-name">—</b></span>
-      <span id="clock" class="small muted">—</span>
-      <span id="track-note" class="tiny muted">—</span>
+  <header class="rh-head">
+    <div class="rh-top">
+      <div class="rh-id">
+        <div class="rh-avatar"><span id="rh-initials">—</span></div>
+        <div class="rh-idtxt">
+          <span class="rh-hi">أهلاً،</span>
+          <b id="rep-name">—</b>
+          <span class="rh-date">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            <span id="rh-date">—</span>
+          </span>
+        </div>
+      </div>
+      <div class="rh-tools">
+        <button id="rh-bell" class="rh-icobtn" type="button" aria-label="الإشعارات" title="الإشعارات">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+          <span id="rh-bell-count" class="rh-bell-badge hidden"></span>
+        </button>
+        <a id="admin-link-btn" class="rh-icobtn hidden" href="/admin" aria-label="لوحة المشرف" title="لوحة المشرف">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 20V10"/></svg>
+        </a>
+        <button id="my-pw-btn" class="rh-icobtn" type="button" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="15" r="4"/><path d="M10.9 12.1 20 3"/><path d="M16.6 6.4 19 8.8"/>
+          </svg>
+        </button>
+        <button id="logout-btn" class="rh-icobtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+            <path d="M9 16l4-4-4-4"/><path d="M13 12H3"/>
+          </svg>
+        </button>
+      </div>
     </div>
-    <div class="top-actions">
-      <a id="admin-link-btn" class="btn ghost hidden" href="/admin">لوحة المشرف</a>
-      <span id="shift-status" class="btn shift off" aria-live="polite">
+    <div class="rh-status">
+      <span id="shift-status" class="rh-chip off" aria-live="polite">
         <span class="dot"></span><span id="shift-label">الشيفت متوقف</span>
       </span>
-      <button id="shift-end-btn" class="btn ghost hidden" type="button">إنهاء الشيفت</button>
-      <button id="my-pw-btn" class="icon-btn" type="button" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
-        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="8" cy="15" r="4"/><path d="M10.9 12.1 20 3"/><path d="M16.6 6.4 19 8.8"/>
-        </svg>
-      </button>
-      <button id="logout-btn" class="icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
-        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
-          <path d="M9 16l4-4-4-4"/><path d="M13 12H3"/>
-        </svg>
-      </button>
+      <span id="clock" class="rh-clock">—</span>
+      <button id="shift-end-btn" class="rh-endbtn hidden" type="button">إنهاء الشيفت</button>
+      <span id="track-note" class="hidden">—</span>
     </div>
   </header>
 
-  <div id="geo-note" class="geo-banner hidden">
-    <span>مش قادر أجيب موقعك — اسمح بالموقع عشان المسافات تتحسب من مكانك</span>
-    <button id="geo-fix" type="button">اسمح بالموقع</button>
-  </div>
-
-  <div class="map-wrap">
-    <div id="map"></div>
-    <button id="locate-btn" class="map-fab" aria-label="موقعي">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
-      </svg>
-    </button>
-  </div>
+  <div class="rh-stats">
+      <button class="rh-stat v" data-goto="visits" type="button"><b id="rh-visits">0</b><span>زيارات اليوم</span></button>
+      <button class="rh-stat l" data-goto="pharmacies" type="button"><b id="rh-left">0</b><span>المتبقي</span></button>
+      <button class="rh-stat s" data-goto="reports" type="button"><b id="rh-sales">0</b><span>المبيعات (ج.م)</span></button>
+    </div>
 
   <button id="big-back" class="big-back hidden" type="button">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
     رجوع
   </button>
 
-  <main class="content">
-    <div class="tile-grid">
-      <button class="tile" data-screen="visits">
-        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
-        <b>زيارات اليوم</b>
-        <span class="tile-count" id="tile-visits">0</span>
-      </button>
-      <button class="tile" data-screen="orders">
-        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h6M10 16h6"/></svg></span>
-        <b>طلبات اليوم</b>
-        <span class="tile-count" id="tile-orders">0</span>
-      </button>
-      <button class="tile" data-screen="notifs">
-        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></span>
-        <b>إشعارات الفرع</b>
-        <span class="tile-count" id="tile-notifs">0</span>
-      </button>
-      <button class="tile" data-screen="offers">
-        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5V5h7.5L21 15.5 15.5 21 3 12.5z"/><circle cx="7.5" cy="8.5" r="1.4"/></svg></span>
-        <b>أحدث العروض</b>
-        <span class="tile-count" id="tile-offers">0</span>
-      </button>
-      <button class="tile wide" data-screen="pharmacies">
-        <span class="tile-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-        <b>العملاء القريبون</b>
-        <span class="tile-count" id="tile-pharmacies">0</span>
+  <main class="content rh-content">
+    <div id="geo-note" class="geo-banner hidden">
+      <span>مش قادر أجيب موقعك — اسمح بالموقع عشان المسافات تتحسب من مكانك</span>
+      <button id="geo-fix" type="button">اسمح بالموقع</button>
+    </div>
+
+    <div class="rh-hero">
+      <button id="visit-btn" class="rh-hero-btn" type="button">
+        <span class="rh-hero-ico">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+        </span>
+        <b>تسجيل زيارة</b>
+        <span class="rh-hero-sub">اضغط للبدء الآن</span>
       </button>
     </div>
-    <div class="card pad" style="margin:10px 0 0;padding:9px 12px">
-      <div class="small muted" style="text-align:center">الشهر ده: <b id="st-month">0</b> زيارة · منها <b id="st-pos">0</b> بطلب</div>
+
+    <div class="rh-sec"><h2>الخدمات السريعة</h2><span>6 أدوات</span></div>
+    <div class="rh-grid">
+      <button class="rh-tile" data-act="customers" type="button">
+        <span class="rh-tile-ico ico-blue">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.4c2 .6 3.5 2.2 3.5 4.6"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>قائمة العملاء</b><span>عرض وتصفية الحسابات</span></span>
+      </button>
+      <button class="rh-tile" data-act="route" type="button">
+        <span class="rh-tile-ico ico-green">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>خط السير / الخريطة</b><span>تتبّع الزيارات القادمة</span></span>
+      </button>
+      <button class="rh-tile" data-act="order" type="button">
+        <span class="rh-tile-ico ico-amber">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h6M10 16h6"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>إنشاء طلب</b><span>تسجيل مبيعات جديدة</span></span>
+      </button>
+      <button class="rh-tile" data-act="collect" type="button">
+        <span class="rh-tile-ico ico-purple">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h11a3 3 0 0 1 3 3v5H7a3 3 0 0 1-3-3z"/><circle cx="13" cy="12" r="1.4"/><path d="M18 11h3v3h-3"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>تحصيل مالي</b><span>موعد تحصيل وتنبيه</span></span>
+      </button>
+      <button class="rh-tile" id="add-ph-btn" data-act="add" type="button">
+        <span class="rh-tile-ico ico-teal">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3 2.7-5 6-5 1 0 1.9.2 2.7.6"/><path d="M17 13v6M14 16h6"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>إضافة عميل جديد</b><span>تسجيل بيانات وموقع</span></span>
+      </button>
+      <button class="rh-tile" data-act="visits" type="button">
+        <span class="rh-tile-ico ico-red">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/></svg>
+        </span>
+        <span class="rh-tile-txt"><b>سجل الزيارات والتقارير</b><span>ملخص الأداء والإنجاز</span></span>
+      </button>
     </div>
+
+    <div class="rh-near" id="rh-near">
+      <div class="rh-near-ico">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </div>
+      <div class="rh-near-txt"><b>أقرب صيدلية</b><span>الكارت جاهز — البيانات بتتجهز</span></div>
+      <span class="rh-near-tag">قريبًا</span>
+    </div>
+
+    <div class="rh-month">الشهر ده: <b id="st-month">0</b> زيارة · منها <b id="st-pos">0</b> بطلب</div>
   </main>
 
   <!-- شاشة الزيارات -->
@@ -202,6 +247,61 @@
     <ul id="ph-list" class="ph-list"></ul>
   </div>
 
+  <!-- شاشة الخريطة / خط السير -->
+  <div id="screen-map" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>خط السير / الخريطة</h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <div class="map-wrap">
+      <div id="map"></div>
+      <button id="locate-btn" class="map-fab" aria-label="موقعي">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- شاشة التقارير -->
+  <div id="screen-reports" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>التقارير</h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <div class="rp-grid">
+      <div class="rp-card"><b id="r-visits">0</b><span>زيارات اليوم</span></div>
+      <div class="rp-card"><b id="r-orders">0</b><span>طلبات اليوم</span></div>
+      <div class="rp-card"><b id="r-sales">0</b><span>مبيعات اليوم (ج.م)</span></div>
+      <div class="rp-card"><b id="r-left">0</b><span>زيارات باقية الشهر</span></div>
+      <div class="rp-card"><b id="r-month">0</b><span>زيارات الشهر</span></div>
+      <div class="rp-card"><b id="r-pos">0</b><span>منها بطلب</span></div>
+    </div>
+    <div class="rp-title">مواعيد التحصيل</div>
+    <ul id="col-list" class="col-list"></ul>
+    <div class="rp-title">شاشات</div>
+    <div class="rp-links">
+      <button type="button" data-open-screen="visits">سجل الزيارات<span class="rp-arrow">‹</span></button>
+      <button type="button" data-open-screen="orders">طلبات اليوم<span class="rp-arrow">‹</span></button>
+      <button type="button" data-open-screen="notifs">إشعارات الفرع<span class="rp-arrow">‹</span></button>
+      <button type="button" data-open-screen="offers">أحدث العروض<span class="rp-arrow">‹</span></button>
+    </div>
+  </div>
+
+  <!-- شاشة الإعدادات -->
+  <div id="screen-settings" class="screen-panel hidden">
+    <div class="sp-head">
+      <h2>الإعدادات</h2>
+      <button class="close" data-screen-close>رجوع</button>
+    </div>
+    <div class="set-list">
+      <button type="button" data-click="my-pw-btn">تغيير كلمة المرور<span class="set-arrow">‹</span></button>
+      <button type="button" data-click="admin-link-btn" class="hidden" id="set-admin">لوحة المشرف<span class="set-arrow">‹</span></button>
+      <button type="button" data-click="logout-btn" class="danger">تسجيل الخروج<span class="set-arrow">‹</span></button>
+    </div>
+    <p class="set-foot">جولة — زيارات المندوبين<br>نسخة تجريبية</p>
+  </div>
+
   <div id="suggestion" class="suggestion hidden">
     <div class="sug-top">
       <div class="sug-icon">
@@ -220,18 +320,22 @@
     </div>
   </div>
 
-  <nav class="actionbar">
-    <button id="visit-btn" class="btn primary">
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
-      </svg>
-      تسجيل زيارة
+  <nav class="rh-nav">
+    <button type="button" data-nav="home" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/></svg>
+      الرئيسية
     </button>
-    <button id="add-ph-btn" class="btn ghost">
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <path d="M12 5v14M5 12h14"/>
-      </svg>
-      إضافة عميل
+    <button type="button" data-nav="customers">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.4c2 .6 3.5 2.2 3.5 4.6"/></svg>
+      العملاء
+    </button>
+    <button type="button" data-nav="reports">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V9M12 19V5M19 19v-7"/></svg>
+      التقارير
+    </button>
+    <button type="button" data-nav="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+      الإعدادات
     </button>
   </nav>
 </section>
@@ -244,11 +348,70 @@
       <button class="close" data-close="visit-modal">إغلاق</button>
     </div>
 
-    <label class="field">العميل
-      <input id="visit-pharmacy-name" autocomplete="off" placeholder="اكتب اسم العميل أو اختار من القايمة">
-      <div id="visit-ph-sug" class="ph-sug hidden" role="listbox"></div>
-      <input type="hidden" id="visit-pharmacy">
-    </label>
+    <div id="visit-step-pick" class="vstep hidden">
+      <p class="vstep-sub">اختار العميل اللي هتزوره، أو ضيف عميل جديد.</p>
+      <label class="field">العميل
+        <input id="visit-pharmacy-name" autocomplete="off" placeholder="اكتب اسم العميل أو اختار من القايمة">
+        <div id="visit-ph-sug" class="ph-sug hidden" role="listbox"></div>
+        <input type="hidden" id="visit-pharmacy">
+      </label>
+      <button id="visit-continue" class="btn primary block" type="button">متابعة</button>
+      <div class="vs-sep">أو</div>
+      <button id="visit-newcust-btn" class="vs-newcust" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        عميل جديد (اسم + صورة اليافطة)
+      </button>
+      <div class="vs-near-head">أقرب العملاء</div>
+      <ul id="visit-near-list" class="vs-near-list"></ul>
+    </div>
+
+    <div id="visit-step-newcust" class="vstep hidden">
+      <p class="vstep-sub">عميل جديد: اكتب الاسم بإيدك، وصوّر يافطة المحل — الصورة مطلوبة.</p>
+      <label class="field">اسم العميل
+        <input id="nc-name" autocomplete="off" placeholder="مثال: صيدلية النور">
+      </label>
+      <div class="photo-row">
+        <input id="nc-photo" type="file" accept="image/*" capture="environment" hidden>
+        <button id="nc-photo-btn" class="photo-btn" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
+          </svg>
+          <span>صوّر اليافطة</span>
+          <span class="req">مطلوب</span>
+        </button>
+        <img id="nc-photo-preview" class="photo-preview hidden" alt="صورة اليافطة">
+      </div>
+      <div id="nc-err" class="warn hidden"></div>
+      <button id="nc-continue" class="btn primary block" type="button">متابعة</button>
+      <button id="nc-back" class="btn ghost block" style="margin-top:8px" type="button">رجوع</button>
+    </div>
+
+    <div id="visit-step-act" class="vstep hidden">
+      <div class="vs-chosen">العميل: <b id="act-customer">—</b><button id="act-change" type="button">تغيير</button></div>
+      <button id="visit-act-visit" class="vs-act" type="button">
+        <span class="vs-act-ico ico-green">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+        </span>
+        <span class="vs-act-txt"><b>زيارة</b><span>تتسجل زيارة وخلاص</span></span>
+        <span class="vs-act-arrow">‹</span>
+      </button>
+      <button id="visit-act-collect" class="vs-act" type="button">
+        <span class="vs-act-ico ico-purple">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h11a3 3 0 0 1 3 3v5H7a3 3 0 0 1-3-3z"/><circle cx="13" cy="12" r="1.4"/><path d="M18 11h3v3h-3"/></svg>
+        </span>
+        <span class="vs-act-txt"><b>تحصيل</b><span>ملاحظات + ميعاد تحصيل وتنبيه قبله</span></span>
+        <span class="vs-act-arrow">‹</span>
+      </button>
+      <button id="visit-act-order" class="vs-act" type="button">
+        <span class="vs-act-ico ico-amber">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h6M10 16h6"/></svg>
+        </span>
+        <span class="vs-act-txt"><b>طلبية</b><span>تفتح شاشة الطلبية</span></span>
+        <span class="vs-act-arrow">‹</span>
+      </button>
+    </div>
+
+    <div id="visit-step-form" class="vstep hidden">
     <div id="visit-ph-warn" class="warn hidden"></div>
     <div id="visit-code-box" class="code-box hidden">
       <span id="visit-code-text">العميل مش مسجل من قبل</span>
@@ -290,6 +453,7 @@
 
     <button id="visit-save" class="btn ghost block">زيارة فقط</button>
     <button id="visit-save-order" class="btn primary block" style="margin-top:8px">زيارة + عمل طلبية</button>
+    </div>
   </div>
 </div>
 
@@ -464,6 +628,44 @@
   </div>
 </div>
 
+<!-- ========================== مودال التحصيل المالي ========================== -->
+<div id="collect-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تحصيل مالي</h3>
+      <button class="close" data-close="collect-modal">إغلاق</button>
+    </div>
+    <label class="field">العميل
+      <select id="col-cust"></select>
+    </label>
+    <label class="field">ملاحظات
+      <textarea id="col-note" rows="2" placeholder="مثال: وعد يدفع نص المبلغ بكرة"></textarea>
+    </label>
+    <div class="col-quick">
+      <button type="button" data-d="today">النهاردة</button>
+      <button type="button" data-d="tomorrow" class="on">بكرة</button>
+      <button type="button" data-d="after">بعد بكرة</button>
+    </div>
+    <label class="field">تاريخ التحصيل
+      <input id="col-date" type="date">
+    </label>
+    <label class="field">الساعة
+      <input id="col-time" type="time">
+    </label>
+    <label class="field">المبلغ (اختياري)
+      <input id="col-amount" inputmode="decimal" placeholder="مثال: 1500">
+    </label>
+    <div class="col-note">
+      <span>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+      </span>
+      <span>هنفكّرك قبل الميعاد بـ٣ ساعات — التنبيه بيظهر جوه التطبيق أول ما تفتحه.</span>
+    </div>
+    <div id="col-err" class="warn hidden"></div>
+    <button id="col-save" class="btn primary block" type="button">حفظ موعد التحصيل</button>
+  </div>
+</div>
+
 <!-- ============================ مودال الديل ============================ -->
 <div id="deal-modal" class="modal hidden">
   <div class="sheet">
@@ -609,6 +811,7 @@
 <script src="/orders.js"></script>
 <script src="/extras.js"></script>
 <script src="/offline.js"></script>
+<script src="/home.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
