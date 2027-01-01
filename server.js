@@ -768,6 +768,7 @@ function migrate() {
     console.warn('[auth] تحذير: مفيش حساب مالك (' + OWNER_USERNAME + ') في القاعدة — صلاحيات المالك مش هتشتغل لحد ما الحساب يترجع.');
   }
   db.notifications = db.notifications || [];
+  db.collections = db.collections || [];
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
@@ -3720,6 +3721,51 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ---------------------------- إشعارات المندوب ---------------------------- */
+    /* ---------------------- مواعيد التحصيل المالي ---------------------- */
+    if (p === '/api/collections' && req.method === 'GET') {
+      const day = q.get('date') || '';
+      const rows = (db.collections || [])
+        .filter((c) => (isAdmin(me) ? true : c.rep_id === me.id))
+        .filter((c) => (day ? dateKey(new Date(c.due_at)) === day : true))
+        .sort((a, b2) => new Date(a.due_at) - new Date(b2.due_at))
+        .map((c) => ({ ...c, date: dateKey(new Date(c.due_at)), time: timeLabel(c.due_at) }));
+      return send(res, 200, { collections: rows, today: dateKey() });
+    }
+
+    if (p === '/api/collections' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ph = b.pharmacy_id ? db.pharmacies.find((x) => x.id === b.pharmacy_id) : null;
+      const name = String(b.pharmacy_name || (ph && ph.name) || '').trim();
+      if (!name) return send(res, 400, { error: 'اختار العميل' });
+      const due = b.due_at ? new Date(b.due_at) : null;
+      if (!due || isNaN(due.getTime())) return send(res, 400, { error: 'حدد تاريخ ووقت التحصيل' });
+      const rawAmount = b.amount === '' || b.amount == null ? null : Number(b.amount);
+      const c = {
+        id: id('col'),
+        rep_id: me.id, rep_name: me.name, branch: me.area || '',
+        pharmacy_id: ph ? ph.id : null, pharmacy_name: name,
+        note: String(b.note || '').trim().slice(0, 300),
+        amount: rawAmount != null && Number.isFinite(rawAmount) ? rawAmount : null,
+        due_at: due.toISOString(),
+        remind_at: new Date(due.getTime() - 3 * 3600 * 1000).toISOString(),
+        status: 'open', created_at: now(),
+      };
+      db.collections = db.collections || [];
+      db.collections.push(c);
+      saveDb();
+      return send(res, 200, { collection: c });
+    }
+
+    const colDone = /^\/api\/collections\/([\w]+)\/done$/.exec(p);
+    if (colDone && req.method === 'POST') {
+      const c = (db.collections || []).find((x) => x.id === colDone[1] && (isAdmin(me) || x.rep_id === me.id));
+      if (!c) return send(res, 404, { error: 'الموعد مش موجود' });
+      c.status = 'done';
+      c.done_at = now();
+      saveDb();
+      return send(res, 200, { collection: c });
+    }
+
     if (p === '/api/notifications' && req.method === 'GET') {
       const list = (db.notifications || [])
         .filter((n) => (isAdmin(me) ? true : n.rep_id === me.id))
