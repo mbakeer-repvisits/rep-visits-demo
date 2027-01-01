@@ -717,3 +717,15 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
   width:132px;direction:ltr;padding:6px 8px;border-radius:8px;
   border:1px solid var(--line);font-family:inherit;font-size:12px;background:#fff;
 }
+
+/* ================== مسار الزيارة البسيط: زرار تأكيد واحد ================== */
+#visit-step-form.visit-simple .photo-row,
+#visit-step-form.visit-simple #visit-save-order,
+#visit-step-form.visit-simple label.field:has(#visit-note),
+#visit-step-form.visit-simple label.field:has(#visit-reason){display:none}
+#visit-step-form.visit-simple #visit-save{
+  background:var(--primary);color:#fff;border:0;font-size:17px;font-weight:800;
+  padding:17px 16px;border-radius:16px;margin-top:6px;
+  box-shadow:0 8px 20px rgba(14,124,102,.28);
+}
+#visit-step-form.visit-simple #visit-code-box{margin-bottom:10px}
