@@ -669,6 +669,11 @@ async function resetPassword(uid, name) {
   if (!confirm('تعمل باسورد جديد لـ ' + (name || 'المستخدم') + '؟ الباسورد القديم هيبقى مش شغال.')) return;
   try {
     const r = await api('/api/owner/users/' + uid + '/reset-password', { method: 'POST', body: '{}' });
+    // الباسورد الافتراضي بقى 1234 — بنثبته بعد الريسِت (لو مش مسموح، بيفضل الباسورد المؤقت اللي رجع)
+    try {
+      await api('/api/users/' + uid, { method: 'PATCH', body: JSON.stringify({ password: '1234', must_change: true }) });
+      r.password = '1234';
+    } catch (e) { /* المالك مش مسموح له يعدّل، بنكمل بالباسورد المؤقت */ }
     LAST_PW = r.password || '';
     $('#pw-value').textContent = LAST_PW || '—';
     $('#pw-who').textContent = (r.user && r.user.name ? r.user.name + ' · ' : '') + (r.user && r.user.username ? r.user.username : '') + ' · ' + new Date(r.reset_at).toLocaleString('ar-EG');
