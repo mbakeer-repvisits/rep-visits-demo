@@ -537,10 +537,10 @@ function subTenantOf(u) {
 }
 function tenantEnd(t) {
   if (!t) return null;
-  const plan = t.plan_until ? new Date(t.plan_until).getTime() : 0;
-  const trial = t.trial_ends_at ? new Date(t.trial_ends_at).getTime() : 0;
-  const m = Math.max(plan || 0, trial || 0);
-  return m ? new Date(m).toISOString() : null;
+  // الاشتراك المدفوع هو الأساس: لو فيه plan_until يبقى هو آخر يوم، والتجربة بتسبق الدفع بس
+  if (t.plan_until) return t.plan_until;
+  if (t.trial_ends_at) return t.trial_ends_at;
+  return null;
 }
 function tenantStatus(t) {
   const end = tenantEnd(t);
@@ -4029,6 +4029,335 @@ const server = http.createServer(async (req, res) => {
       if (b.clear_plan === true) t.plan_until = null;
       saveDb();
       return send(res, 200, { ok: true, account: ownerAccountRow(t, b.type) });
+    }
+
+    /* ==================== لوحة صاحب البرنامج: شركات / مدفوعات / إحصائيات ==================== */
+    function ownerPayments() {
+      db.payments = Array.isArray(db.payments) ? db.payments : [];
+      return db.payments;
+    }
+    function sumAmounts(list) { return list.reduce((s, x) => s + (Number(x.amount) || 0), 0); }
+    function payMonthOf(x) {
+      if (x && /^\d{4}-\d{2}$/.test(String(x.period || ''))) return String(x.period);
+      const iso = x && (x.paid_at || x.created_at);
+      try { return dateKey(new Date(iso)).slice(0, 7); } catch (e) { return ''; }
+    }
+    function companyReps(cid) {
+      return (db.users || []).filter((u) => u.company_id === cid && u.role === 'rep' && u.active !== false);
+    }
+    function companyPrice(c) {
+      const b = c.billing || {};
+      const fixed = Number(c.price_monthly) || 0;
+      if (fixed > 0) return fixed;
+      if (b.mode === 'package') return Number(b.package) || 0;
+      return Math.round((Number(b.per_rep) || 0) * Math.max(companyReps(c.id).length, 1));
+    }
+    function companyPlanLabel(c) {
+      if (c.plan) return String(c.plan);
+      const b = c.billing || {};
+      return b.mode === 'package' ? 'باقة شهرية' : 'بالمندوب';
+    }
+    function companyPayState(c) {
+      if (c.active === false) return 'stopped';
+      const nowMs = Date.now();
+      const planMs = c.plan_until ? new Date(c.plan_until).getTime() : 0;
+      const trialMs = c.trial_ends_at ? new Date(c.trial_ends_at).getTime() : 0;
+      const due = ownerPayments().some((x) => x.company_id === c.id && x.status !== 'paid');
+      if (planMs) return planMs > nowMs ? 'paid' : 'late';
+      if (due) return 'late';
+      if (trialMs) return trialMs > nowMs ? 'trial' : 'late';
+      return 'late';
+    }
+    function lastPaymentOf(cid) {
+      const list = ownerPayments()
+        .filter((x) => x.company_id === cid)
+        .sort((a, b) => String(a.paid_at || a.created_at).localeCompare(String(b.paid_at || b.created_at)));
+      return list.length ? list[list.length - 1] : null;
+    }
+    function ownerCompanyRow(c) {
+      const lp = lastPaymentOf(c.id);
+      return {
+        id: c.id, name: c.name || '', phone: c.phone || '',
+        plan: companyPlanLabel(c), price: companyPrice(c),
+        started_at: c.started_at || c.created_at || null,
+        ends_at: tenantEnd(c), status: companyPayState(c),
+        days_left: daysLeft(c), users: companyReps(c.id).length,
+        active: c.active !== false,
+        last_payment: lp
+          ? { amount: Number(lp.amount) || 0, period: payMonthOf(lp), paid_at: lp.paid_at || lp.created_at || null, status: lp.status === 'paid' ? 'paid' : 'due' }
+          : null,
+      };
+    }
+    const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    function monthLabelOf(key) { const m = Number(String(key).slice(5, 7)); return MONTH_AR[m - 1] || String(key); }
+    function lastSixMonths() {
+      const out = [];
+      const base = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+        out.push(dateKey(d).slice(0, 7));
+      }
+      return out;
+    }
+    function monthLastDayIso(period) {
+      const y = Number(period.slice(0, 4));
+      const m = Number(period.slice(5, 7));
+      const day = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      return endOfDayCairo(period + '-' + String(day).padStart(2, '0'));
+    }
+
+    if (p === '/api/owner/overview' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      const today = dateKey(new Date());
+      const thisMonth = today.slice(0, 7);
+      const pays = ownerPayments();
+      const paid = pays.filter((x) => x.status === 'paid');
+      const due = pays.filter((x) => x.status !== 'paid');
+      const rows = (db.companies || []).map(ownerCompanyRow);
+      const lateRows = rows.filter((r) => r.status === 'late');
+      const overdueAmount = lateRows.reduce((s, r) => {
+        const mine = due.filter((x) => x.company_id === r.id);
+        return s + (mine.length ? sumAmounts(mine) : r.price);
+      }, 0);
+      const months = lastSixMonths().map((k) => ({
+        key: k, label: monthLabelOf(k),
+        amount: sumAmounts(paid.filter((x) => payMonthOf(x) === k)),
+      }));
+      return send(res, 200, {
+        currency: 'ج.م',
+        revenue_month: sumAmounts(paid.filter((x) => payMonthOf(x) === thisMonth)),
+        revenue_total: sumAmounts(paid),
+        companies_total: rows.length,
+        companies_active: rows.filter((r) => r.status === 'paid').length,
+        companies_trial: rows.filter((r) => r.status === 'trial').length,
+        companies_late: lateRows.length,
+        overdue_amount: overdueAmount,
+        users_total: (db.users || []).length,
+        users_active: (db.users || []).filter((u) => u.active !== false).length,
+        today: {
+          visits: (db.visits || []).filter((v) => dateKey(new Date(v.created_at)) === today).length,
+          orders: (db.orders || []).filter((o) => dateKey(new Date(o.created_at)) === today).length,
+          collections: (db.collections || []).filter((c) => dateKey(new Date(c.created_at)) === today).length,
+        },
+        months,
+      });
+    }
+
+    if (p === '/api/owner/companies' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      const rows = (db.companies || []).map(ownerCompanyRow);
+      return send(res, 200, {
+        companies: rows,
+        totals: { monthly: rows.filter((r) => r.status !== 'stopped').reduce((s, r) => s + r.price, 0) },
+      });
+    }
+
+    if (p === '/api/owner/companies' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'إضافة شركة لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      if (!name) return send(res, 400, { error: 'اكتب اسم الشركة' });
+      if ((db.companies || []).some((c) => String(c.name || '').trim() === name)) return send(res, 400, { error: 'الشركة موجودة بالفعل' });
+      const price = Math.max(0, Math.round((Number(b.price) || 0) * 100) / 100);
+      const startedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(b.started_at || '')) ? endOfDayCairo(String(b.started_at)) : now();
+      const c = {
+        id: id('co'), name, phone: normPhone(b.phone) || '',
+        plan: String(b.plan || 'باقة شهرية').slice(0, 40),
+        price_monthly: price,
+        billing: { mode: 'package', per_rep: 0, package: price },
+        started_at: startedAt,
+        created_at: now(),
+      };
+      const days = Math.round(Number(b.days) || 0);
+      if (days > 0) c.plan_until = plusDays(now(), days);
+      ensureTrial(c, c.created_at);
+      if (b.trial === false) { c.trial_started_at = null; c.trial_ends_at = null; }
+      db.companies = db.companies || [];
+      db.companies.push(c);
+      saveDb();
+      return send(res, 200, { company: ownerCompanyRow(c) });
+    }
+
+    const ocM = /^\/api\/owner\/companies\/([\w]+)$/.exec(p);
+    if (ocM && req.method === 'PATCH') {
+      if (!isOwner(me)) return send(res, 403, { error: 'تعديل الشركة لصاحب البرنامج بس' });
+      const c = (db.companies || []).find((x) => x.id === ocM[1]);
+      if (!c) return send(res, 404, { error: 'الشركة مش موجودة' });
+      const b = await readBody(req);
+      if (b.name != null) {
+        const nm = String(b.name).trim();
+        if (!nm) return send(res, 400, { error: 'اسم الشركة مينفعش يبقى فاضي' });
+        if ((db.companies || []).some((x) => x.id !== c.id && String(x.name || '').trim() === nm)) return send(res, 400, { error: 'فيه شركة بنفس الاسم' });
+        c.name = nm;
+      }
+      if (b.phone != null) c.phone = normPhone(b.phone) || '';
+      if (b.plan != null) c.plan = String(b.plan).slice(0, 40);
+      if (b.price != null) {
+        const pr = Math.max(0, Math.round((Number(b.price) || 0) * 100) / 100);
+        c.price_monthly = pr;
+        c.billing = { mode: 'package', per_rep: 0, package: pr };
+      }
+      if (b.started_at != null && /^\d{4}-\d{2}-\d{2}$/.test(String(b.started_at))) c.started_at = endOfDayCairo(String(b.started_at));
+      if (b.ends_at != null && /^\d{4}-\d{2}-\d{2}$/.test(String(b.ends_at))) c.plan_until = endOfDayCairo(String(b.ends_at));
+      if (b.active === true || b.active === false) c.active = b.active;
+      saveDb();
+      return send(res, 200, { company: ownerCompanyRow(c) });
+    }
+
+    if (p === '/api/owner/users' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      const coName = (cid) => ((db.companies || []).find((c) => c.id === cid) || {}).name || '';
+      return send(res, 200, {
+        users: (db.users || []).map((u) => ({
+          id: u.id, name: u.name || '', username: u.username || '', role: u.role || 'rep',
+          owner: isOwner(u), company_id: u.company_id || null, company_name: coName(u.company_id),
+          active: u.active !== false, phone: u.phone || '',
+        })),
+        companies: (db.companies || []).map((c) => ({ id: c.id, name: c.name || '' })),
+      });
+    }
+
+    const ouM = /^\/api\/owner\/users\/([\w]+)$/.exec(p);
+    if (ouM && req.method === 'PATCH') {
+      if (!isOwner(me)) return send(res, 403, { error: 'تعديل المستخدمين لصاحب البرنامج بس' });
+      const u = (db.users || []).find((x) => x.id === ouM[1]);
+      if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      const b = await readBody(req);
+      if (isOwner(u) && u.id === me.id && b.active === false) return send(res, 400, { error: 'مش ممكن توقف حسابك انت' });
+      if (b.active === true || b.active === false) u.active = b.active;
+      if (b.company_id !== undefined) {
+        const cid = b.company_id ? String(b.company_id) : null;
+        if (cid && !(db.companies || []).some((c) => c.id === cid)) return send(res, 404, { error: 'الشركة مش موجودة' });
+        u.company_id = cid;
+      }
+      saveDb();
+      return send(res, 200, { user: { id: u.id, active: u.active !== false, company_id: u.company_id || null } });
+    }
+
+    if (p === '/api/owner/payments' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي لصاحب البرنامج بس' });
+      const period = String(q.get('period') || '');
+      const all = ownerPayments();
+      let list = all.slice();
+      if (period) list = list.filter((x) => payMonthOf(x) === period);
+      list.sort((a, b) => String(b.paid_at || b.created_at).localeCompare(String(a.paid_at || a.created_at)));
+      const nameOf = (cid) => ((db.companies || []).find((c) => c.id === cid) || {}).name || '—';
+      const thisMonth = dateKey(new Date()).slice(0, 7);
+      return send(res, 200, {
+        payments: list.map((x) => ({
+          id: x.id, company_id: x.company_id, company_name: nameOf(x.company_id),
+          amount: Number(x.amount) || 0, period: payMonthOf(x),
+          paid_at: x.paid_at || null, method: x.method || '', status: x.status === 'paid' ? 'paid' : 'due',
+          note: x.note || '',
+        })),
+        totals: {
+          paid: sumAmounts(all.filter((x) => x.status === 'paid')),
+          due: sumAmounts(all.filter((x) => x.status !== 'paid')),
+          month: sumAmounts(all.filter((x) => x.status === 'paid' && payMonthOf(x) === thisMonth)),
+          month_due: sumAmounts(all.filter((x) => x.status !== 'paid' && payMonthOf(x) === thisMonth)),
+        },
+        periods: [...new Set(all.map((x) => payMonthOf(x)).filter(Boolean))].sort().reverse(),
+        this_month: thisMonth,
+      });
+    }
+
+    if (p === '/api/owner/payments' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'تسجيل الدفعات لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      const c = (db.companies || []).find((x) => x.id === String(b.company_id || ''));
+      if (!c) return send(res, 400, { error: 'اختار الشركة' });
+      const amount = Math.round((Number(b.amount) || 0) * 100) / 100;
+      if (!(amount > 0)) return send(res, 400, { error: 'اكتب مبلغ صحيح' });
+      const period = /^\d{4}-\d{2}$/.test(String(b.period || '')) ? String(b.period) : dateKey(new Date()).slice(0, 7);
+      const isDue = b.status === 'due';
+      const rec = {
+        id: id('pay'), company_id: c.id, amount, period,
+        method: String(b.method || 'كاش').slice(0, 30),
+        status: isDue ? 'due' : 'paid',
+        note: String(b.note || '').slice(0, 200),
+        paid_at: isDue ? null : (b.paid_at ? new Date(b.paid_at).toISOString() : now()),
+        created_at: now(), created_by: me.username,
+      };
+      ownerPayments().push(rec);
+      if (!isDue) {
+        const endIso = monthLastDayIso(period);
+        if (!c.plan_until || new Date(c.plan_until).getTime() < new Date(endIso).getTime()) c.plan_until = endIso;
+        if (c.active === false) c.active = true;
+      }
+      saveDb();
+      return send(res, 200, { payment: rec, company: ownerCompanyRow(c) });
+    }
+
+    const payM = /^\/api\/owner\/payments\/([\w]+)$/.exec(p);
+    if (payM && req.method === 'DELETE') {
+      if (!isOwner(me)) return send(res, 403, { error: 'حذف الدفعات لصاحب البرنامج بس' });
+      const rec = ownerPayments().find((x) => x.id === payM[1]);
+      if (!rec) return send(res, 404, { error: 'الدفعة مش موجودة' });
+      db.payments = ownerPayments().filter((x) => x.id !== rec.id);
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/owner/settings' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الإعدادات دي لصاحب البرنامج بس' });
+      const s2 = settings();
+      return send(res, 200, {
+        settings: {
+          sub_price: Number(s2.sub_price) > 0 ? Number(s2.sub_price) : 250,
+          trial_days: trialDays(),
+          renew_contact: s2.renew_contact || s2.trial_contact || '',
+          email_notify: s2.email_notify !== false,
+        },
+        db: { mode: STORE.MODE, status: dbStatus },
+      });
+    }
+
+    if (p === '/api/owner/settings' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الإعدادات دي لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      const s2 = settings();
+      if (b.sub_price != null) s2.sub_price = Math.max(0, Math.round(Number(b.sub_price) || 0));
+      if (b.trial_days != null) s2.trial_days = Math.max(1, Math.min(365, Math.round(Number(b.trial_days) || 14)));
+      if (b.renew_contact != null) {
+        s2.renew_contact = normPhone(b.renew_contact) || '';
+        if (s2.renew_contact) s2.trial_contact = s2.renew_contact;
+      }
+      if (b.email_notify != null) s2.email_notify = !!b.email_notify;
+      db.settings = s2;
+      saveDb();
+      return send(res, 200, { settings: { sub_price: s2.sub_price, trial_days: trialDays(), renew_contact: s2.renew_contact || '', email_notify: s2.email_notify !== false } });
+    }
+
+    // بيانات عيّنة (بتشتغل مرة واحدة بس لو مفيش شركات ولا دفعات)
+    if (p === '/api/owner/seed-demo' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'ده لصاحب البرنامج بس' });
+      if ((db.companies || []).length || ownerPayments().length) return send(res, 200, { ok: true, skipped: true });
+      db.companies = db.companies || [];
+      const mk = (name, phone, plan, price, startedAt, planUntil, trial) => {
+        const c = { id: id('co'), name, phone, plan, price_monthly: price, billing: { mode: 'package', per_rep: 0, package: price }, started_at: endOfDayCairo(startedAt), created_at: now() };
+        if (planUntil) c.plan_until = endOfDayCairo(planUntil);
+        if (trial) { c.trial_started_at = endOfDayCairo(startedAt); c.trial_ends_at = plusDays(c.trial_started_at, trialDays()); }
+        db.companies.push(c);
+        return c;
+      };
+      const nil = mk('شركة النيل للأدوية', '01001234567', 'باقة شهرية', 4500, '2026-08-01', '2027-01-31', false);
+      const delta = mk('شركة الدلتا للتوزيع', '01112345678', 'باقة شهرية', 2400, '2026-10-15', '2026-11-30', false);
+      const sharq = mk('شركة الشرق للتجارة', '01223456789', 'باقة شهرية', 1800, '2026-12-20', null, true);
+      const addPay = (cid, amount, period, method, status, paidAt) => {
+        ownerPayments().push({ id: id('pay'), company_id: cid, amount, period, method, status, paid_at: status === 'paid' ? endOfDayCairo(paidAt || (period + '-05')) : null, created_at: now(), created_by: me.username, note: 'عيّنة' });
+      };
+      ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'].forEach((pm, i) => addPay(nil.id, 4500, pm, i % 2 ? 'تحويل بنكي' : 'كاش', 'paid'));
+      addPay(delta.id, 2400, '2026-10', 'كاش', 'paid', '2026-10-20');
+      addPay(delta.id, 2400, '2026-11', 'فودافون كاش', 'paid', '2026-11-18');
+      addPay(delta.id, 2400, '2026-12', 'كاش', 'due');
+      const link = (username, cid) => {
+        const u = (db.users || []).find((x) => x.username === username);
+        if (u) u.company_id = cid;
+      };
+      link('ahmed', nil.id);
+      link('eslam', delta.id);
+      saveDb();
+      return send(res, 200, { ok: true, companies: db.companies.map((c) => ({ id: c.id, name: c.name })), payments: ownerPayments().length, sharq: sharq.id });
     }
 
     /* ------------------------------ المستخدمين ------------------------------ */
