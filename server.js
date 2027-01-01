@@ -54,14 +54,17 @@ function brandManifest(b) {
 const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const GEOFENCE_M = 100; // نصف قطر الدايرة بالمتر
+const GEOFENCE_M = 50; // دايرة العميل الافتراضية بالمتر (بتتغير من إعدادات الشركة)
 
 // التجربة المجانية: كل حساب جديد بياخد TRIAL_DAYS يوم من تاريخ إنشاء الحساب، وبعدها السيرفر بيقفل
 const TRIAL_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_SETTINGS = {
-  company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7,
+  company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7, shift_auto_close_hour: 23,
+  geofence_m: 50, // دايرة العميل بالمتر (افتراضي 50)
+  arrival_repeat_hours: 4, // أقل مدة بين إشعار وصول وإشعار تاني لنفس العميل
+  arrival_overlay: false, // عرض شاشة الوصول فوق التطبيقات (محتاج إذن ومقفول افتراضيًا)
   class_targets: { A: 4, B: 2, C: 1 }, // زيارات العميل في الشهر لكل تصنيف
   trial_days: TRIAL_DAYS, trial_contact: '+201206664280', // رقم التجديد اللي بيظهر في شاشة القفل
 };
@@ -779,7 +782,7 @@ function seedSuppliers() {
 }
 
 /** إضافة الحقول الجديدة لقاعدة بيانات قديمة */
-function migrate() {
+async function migrate() {
   for (const p of db.pharmacies || []) {
     if (!p.area) {
       const i = Number(String(p.id).replace(/\D/g, '')) || 0;
@@ -832,7 +835,8 @@ function migrate() {
 
   // مسار تجريبي لليوم عشان صفحة «مسار اليوم» تبان فيها بيانات
   const today = dateKey();
-  if (!fs.existsSync(trackFile(today))) {
+  const seededDays = await TRACK.days(1);
+  if (!seededDays.includes(today)) {
     const route = [
       [30.7912, 31.0006], [30.7908, 31.0012], [30.7903, 31.0021], [30.7898, 31.0029],
       [30.7893, 31.0034], [30.7888, 31.0026], [30.7882, 31.0014], [30.7878, 30.9995],
@@ -841,9 +845,11 @@ function migrate() {
     ];
     const start = new Date();
     start.setHours(9, 5, 0, 0);
+    // نقط كل دقيقتين زي التتبع الحقيقي، وفي فراغ 12 دقيقة في النص
+    // عشان «الفاصل» يبان في الخريطة إنه مش خط مستقيم
     const points = route.map(([lat, lng], i) => ({
       rep_id: 'u_rep1', lat, lng,
-      ts: new Date(start.getTime() + i * 8 * 60000).toISOString(),
+      ts: new Date(start.getTime() + (i < 8 ? i * 2 : (i - 8) * 2 + 8 + 12) * 60000).toISOString(),
       accuracy: 12 + (i % 4) * 3,
       area: areaAt({ lat, lng }),
     }));
@@ -855,11 +861,11 @@ function migrate() {
     for (let i = 0; i < route2.length; i++) {
       points.push({
         rep_id: 'u_rep2', lat: route2[i][0], lng: route2[i][1],
-        ts: new Date(start2.getTime() + i * 9 * 60000).toISOString(),
+        ts: new Date(start2.getTime() + i * 2 * 60000).toISOString(),
         accuracy: 15, area: areaAt({ lat: route2[i][0], lng: route2[i][1] }),
       });
     }
-    saveTrack(today, { date: today, points });
+    await TRACK.add(points.map((pt, i) => ({ ...pt, id: 'tp_seed_' + pt.rep_id + '_' + today + '_' + i, date: today })));
   }
 }
 
@@ -978,7 +984,7 @@ function evaluateGeofence(repId, pos, allowCreate = true) {
     const d = distanceM(pos, p);
     if (d < best) { best = d; nearest = p; }
   }
-  if (!nearest || best > GEOFENCE_M) return { nearest, distance_m: best === Infinity ? null : best, suggestion: null };
+  if (!nearest || best > geofenceM()) return { nearest, distance_m: best === Infinity ? null : best, suggestion: null };
   if (!allowCreate) return { nearest, distance_m: best, suggestion: null };
 
   const open = db.suggestions.find(
@@ -1004,16 +1010,8 @@ function evaluateGeofence(repId, pos, allowCreate = true) {
 }
 
 function addVisit(repId, { pharmacy, lat, lng, photo, note, source, no_order_reason, no_order_note }) {
-  // الشيفت بيبدأ لوحده أول زيارة في اليوم
-  const sh = shiftOf(repId);
-  if (!sh.active) {
-    const lastStart = sh.started_at ? new Date(sh.started_at) : null;
-    const today = new Date();
-    const sameDay = lastStart && lastStart.toDateString() === today.toDateString();
-    sh.active = true;
-    sh.started_at = sameDay ? sh.started_at : now();
-    db.shifts[repId] = sh;
-  }
+  // الشيفت مش بيفتح لوحده خلاص — المندوب بيبدأه بنفسه من التطبيق
+  // (عشان المشوار من البيت لأول عميل يتسجل في المسار)
   const v = {
     id: id('v'),
     rep_id: repId,
@@ -1156,19 +1154,32 @@ function filterOrders(params, me) {
 }
 
 /* --------------------------- المسار اليومي --------------------------- */
+/* النقط بقت في جدول track_points في Postgres (lib/store.js) عشان تعيش بعد
+   أي deploy. الملفات data/tracks فضلت كاحتياطي للتشغيل المحلي من غير قاعدة. */
 const TRACK_DIR = path.join(DATA_DIR, 'tracks');
 fs.mkdirSync(TRACK_DIR, { recursive: true });
+
+/* فلتر المسار: النقط الضعيفة والقفزات المستحيلة بتتشال قبل الرسم والحساب */
+const TRACK_FILTER = { max_accuracy_m: 50, max_speed_kmh: 150, gap_min: 5 };
+const TRACK_STOP_RADIUS_M = 150; // أقرب من كده من العميل = المندوب واقف عنده
+const TRACK_KEEP_DAYS = 120; // بعد كده النقط القديمة بتتشال
 
 function settings() {
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
   return db.settings;
 }
 
+/** دايرة العميل بالمتر — قابلة للضبط من إعدادات الشركة (30 لـ1000) */
+function geofenceM() {
+  const v = Number(settings().geofence_m);
+  return isFinite(v) && v >= 20 && v <= 1000 ? Math.round(v) : GEOFENCE_M;
+}
+
 function trackFile(date) {
   return path.join(TRACK_DIR, date + '.json');
 }
 
-function loadTrack(date) {
+function loadTrackFile(date) {
   try {
     return JSON.parse(fs.readFileSync(trackFile(date), 'utf8'));
   } catch (e) {
@@ -1176,23 +1187,70 @@ function loadTrack(date) {
   }
 }
 
-function saveTrack(date, data) {
+function saveTrackFile(date, data) {
   const tmp = trackFile(date) + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(data));
   fs.renameSync(tmp, trackFile(date));
 }
 
-function trackDates() {
-  try {
-    return fs.readdirSync(TRACK_DIR)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
-      .map((f) => f.slice(0, 10))
-      .sort()
-      .reverse();
-  } catch (e) {
-    return [];
-  }
-}
+/** مخزن المسار: Postgres لو متاح، وإلا ملفات data/tracks (تشغيل محلي) */
+const TRACK = {
+  async add(points) {
+    const list = (points || [])
+      .filter((p) => p && isFinite(Number(p.lat)) && isFinite(Number(p.lng)))
+      .map((p) => ({
+        ...p,
+        lat: Number(p.lat),
+        lng: Number(p.lng),
+        id: p.id || ('tp_' + crypto.randomBytes(6).toString('hex')),
+        date: p.date || dateKey(new Date(p.ts)),
+      }));
+    if (!list.length) return 0;
+    if (STORE.MODE !== 'file') return (await STORE.addTrackPoints(list)).length;
+
+    const byDate = new Map();
+    for (const p of list) {
+      if (!byDate.has(p.date)) byDate.set(p.date, []);
+      byDate.get(p.date).push(p);
+    }
+    let added = 0;
+    for (const [date, rows] of byDate) {
+      const data = loadTrackFile(date);
+      data.points = data.points || [];
+      const seen = new Set(data.points.map((x) => x.id || (x.rep_id + '@' + x.ts)));
+      for (const p of rows) {
+        const key = p.id || (p.rep_id + '@' + p.ts);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        data.points.push(p);
+        added++;
+      }
+      data.points.sort((a, b) => new Date(a.ts) - new Date(b.ts));
+      saveTrackFile(date, data);
+    }
+    return added;
+  },
+
+  async day(date) {
+    if (STORE.MODE !== 'file') return STORE.trackPointsFor(date);
+    const data = loadTrackFile(date);
+    return (data.points || []).slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  },
+
+  async days(limit) {
+    if (STORE.MODE !== 'file') return STORE.trackDatesList(limit || 60);
+    try {
+      return fs.readdirSync(TRACK_DIR)
+        .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
+        .map((f) => f.slice(0, 10))
+        .sort()
+        .reverse()
+        .slice(0, limit || 60);
+    } catch (e) {
+      return [];
+    }
+  },
+};
 
 /** منطقة النقطة: أقرب صيدلية معتمدة في حدود 400 متر */
 function areaAt(pos) {
@@ -1206,24 +1264,256 @@ function areaAt(pos) {
   return best.area || 'غير محددة';
 }
 
+/** ترتيب + تنضيف: نشيل النقط اللي دقتها وحشة والقفزات المستحيلة */
+function cleanTrack(points) {
+  const sorted = (points || []).slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const kept = [];
+  const dropped = { accuracy: 0, jump: 0, duplicate: 0 };
+  let last = null;
+  for (const raw of sorted) {
+    const p = { ...raw, lat: Number(raw.lat), lng: Number(raw.lng) };
+    if (!isFinite(p.lat) || !isFinite(p.lng)) { dropped.duplicate++; continue; }
+    if (p.accuracy != null && Number(p.accuracy) > TRACK_FILTER.max_accuracy_m) { dropped.accuracy++; continue; }
+    if (last) {
+      const dtMin = (new Date(p.ts) - new Date(last.ts)) / 60000;
+      if (dtMin <= 0) { dropped.duplicate++; continue; }
+      const km = distanceM(last, p) / 1000;
+      if (km / (dtMin / 60) > TRACK_FILTER.max_speed_kmh) { dropped.jump++; continue; }
+    }
+    kept.push(p);
+    last = p;
+  }
+  return { kept, dropped };
+}
+
+/** قطع متصلة: أي فراغ أكبر من 5 دقايق بيبقى فاصل — مفيش خط بيتوصل */
+function splitTrack(points) {
+  const segments = [];
+  const breaks = [];
+  let cur = [];
+  for (const p of points) {
+    if (cur.length) {
+      const gapMin = (new Date(p.ts) - new Date(cur[cur.length - 1].ts)) / 60000;
+      if (gapMin > TRACK_FILTER.gap_min) {
+        const a = cur[cur.length - 1];
+        breaks.push({
+          after: a.ts, before: p.ts, minutes: Math.round(gapMin),
+          after_lat: a.lat, after_lng: a.lng, before_lat: p.lat, before_lng: p.lng,
+        });
+        segments.push(cur);
+        cur = [];
+      }
+    }
+    cur.push(p);
+  }
+  if (cur.length) segments.push(cur);
+  return { segments, breaks };
+}
+
+function segmentDistanceKm(points) {
+  let m = 0;
+  for (let i = 1; i < points.length; i++) m += distanceM(points[i - 1], points[i]);
+  return m / 1000;
+}
+
+/** إحصائيات المسار: المسافة بتتحسب على النقط الموصولة بس */
 function trackStats(points) {
-  if (!points.length) return { points: 0, distance_km: 0, start: null, end: null, start_label: null, end_label: null };
-  const sorted = points.slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const { segments, breaks } = splitTrack(points);
   let dist = 0;
-  for (let i = 1; i < sorted.length; i++) dist += distanceM(sorted[i - 1], sorted[i]);
+  for (const s of segments) dist += segmentDistanceKm(s);
+  const first = points[0];
+  const last = points[points.length - 1];
   return {
-    points: sorted.length,
-    distance_km: Math.round((dist / 1000) * 10) / 10,
-    start: sorted[0].ts,
-    end: sorted[sorted.length - 1].ts,
-    start_label: timeLabel(sorted[0].ts),
-    end_label: timeLabel(sorted[sorted.length - 1].ts),
+    points: points.length,
+    distance_km: Math.round(dist * 10) / 10,
+    start: first ? first.ts : null,
+    end: last ? last.ts : null,
+    start_label: first ? timeLabel(first.ts) : null,
+    end_label: last ? timeLabel(last.ts) : null,
+    segments: segments.length,
+    breaks: breaks.length,
+    break_minutes: breaks.reduce((a, b) => a + b.minutes, 0),
   };
 }
 
+/** وقت كل مشوار: من توقف لتوقف (زيارة → زيارة)، وأول مشوار من بداية الشيفت */
+function tripsFor(repId, date, points) {
+  const shift = shiftOf(repId);
+  const visits = db.visits
+    .filter((v) => v.rep_id === repId && dateKey(new Date(v.created_at)) === date)
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+  const stops = visits.map((v) => {
+    const ph = db.pharmacies.find((p) => p.id === v.pharmacy_id);
+    return {
+      label: v.pharmacy_name || (ph && ph.name) || 'عميل',
+      lat: v.lat != null ? v.lat : (ph ? ph.lat : null),
+      lng: v.lng != null ? v.lng : (ph ? ph.lng : null),
+      at: v.created_at,
+      visit_id: v.id,
+    };
+  }).filter((s) => s.lat != null && s.lng != null);
+
+  // وقت الوصول: أول نقطة قرب العميل قبل الزيارة (حد أقصى ساعتين قبلها)
+  // وقت الخروج: آخر نقطة جوه النطاق قبل ما المندوب يطلع منه فعلاً
+  const BEFORE_MS = 2 * 3600 * 1000;
+  const AFTER_MS = 30 * 60000;
+  const LEAVE_MS = 3 * 3600 * 1000;
+  let prevExitMs = 0;
+  for (const s of stops) {
+    const t = new Date(s.at).getTime();
+    const from = Math.max(prevExitMs, t - BEFORE_MS);
+    const near = points.filter((p) => {
+      const ts = new Date(p.ts).getTime();
+      return ts >= from && ts <= t + AFTER_MS && distanceM(p, s) <= TRACK_STOP_RADIUS_M;
+    });
+    s.arrival = near.length ? near[0].ts : s.at;
+    s.from_track = near.length > 0;
+
+    let exit = s.arrival;
+    const startMs = new Date(s.arrival).getTime();
+    for (const p of points) {
+      const ts = new Date(p.ts).getTime();
+      if (ts < startMs) continue;
+      if (ts > startMs + LEAVE_MS) break;
+      const d = distanceM(p, s);
+      if (d <= TRACK_STOP_RADIUS_M) exit = p.ts;
+      else if (d > TRACK_STOP_RADIUS_M + 60) break; // خرج من النطاق خلاص
+    }
+    s.exit = exit;
+    prevExitMs = new Date(exit).getTime();
+  }
+
+  const legs = [];
+  const pushLeg = (fromLabel, departIso, toLabel, arriveIso) => {
+    if (!departIso || !arriveIso) return;
+    const dep = new Date(departIso).getTime();
+    const arr = new Date(arriveIso).getTime();
+    if (!isFinite(dep) || !isFinite(arr) || arr < dep) return;
+    const between = points.filter((p) => {
+      const t = new Date(p.ts).getTime();
+      return t >= dep && t <= arr;
+    });
+    const { segments } = splitTrack(between);
+    let dist = 0;
+    for (const s of segments) dist += segmentDistanceKm(s);
+    const minutes = Math.round((arr - dep) / 60000);
+    legs.push({
+      rep_id: repId,
+      from: fromLabel,
+      to: toLabel,
+      depart_at: departIso,
+      arrive_at: arriveIso,
+      depart_time: timeLabel(departIso),
+      arrive_time: timeLabel(arriveIso),
+      duration_min: minutes,
+      duration_label: minutes >= 60 ? `${Math.floor(minutes / 60)}س ${minutes % 60}د` : `${minutes}د`,
+      distance_km: Math.round(dist * 100) / 100,
+      points: between.length,
+      has_gap: segments.length > 1, // في فراغ جوه المشوار — المسافة على النقط الموصولة
+      from_track: between.length > 0,
+    });
+  };
+
+  if (stops.length) {
+    if (shift && shift.started_at) pushLeg('بداية الشيفت', shift.started_at, stops[0].label, stops[0].arrival);
+    for (let i = 1; i < stops.length; i++) {
+      pushLeg(stops[i - 1].label, stops[i - 1].exit, stops[i].label, stops[i].arrival);
+    }
+    const last = stops[stops.length - 1];
+    if (shift && shift.ended_at) pushLeg(last.label, last.exit, 'نهاية الشيفت', shift.ended_at);
+  }
+
+  const totalMin = legs.reduce((a, l) => a + l.duration_min, 0);
+  return {
+    stops: stops.map((s) => ({
+      label: s.label,
+      visit_id: s.visit_id,
+      lat: s.lat,
+      lng: s.lng,
+      arrival: s.arrival,
+      exit: s.exit,
+      arrival_time: timeLabel(s.arrival),
+      exit_time: timeLabel(s.exit),
+      from_track: s.from_track,
+    })),
+    legs,
+    total_minutes: totalMin,
+    total_label: totalMin >= 60 ? `${Math.floor(totalMin / 60)}س ${totalMin % 60}د` : `${totalMin}د`,
+    total_distance_km: Math.round(legs.reduce((a, l) => a + l.distance_km, 0) * 10) / 10,
+  };
+}
+
+/** تنضيف نقاط المسار الأقدم من TRACK_KEEP_DAYS (في القاعدة بس) */
+let lastPurgeDay = null;
+function purgeOldTracks() {
+  if (STORE.MODE === 'file') return;
+  const today = dateKey();
+  if (lastPurgeDay === today) return;
+  lastPurgeDay = today;
+  const cutoff = dateKey(new Date(Date.now() - TRACK_KEEP_DAYS * 86400000));
+  STORE.purgeTrackPoints(cutoff)
+    .then((n) => { if (n) console.log('[track] اتشال ' + n + ' نقطة مسار أقدم من ' + cutoff); })
+    .catch(() => {});
+}
+
+/* ------------------------- الشيفت: بداية ونهاية ------------------------- */
+/** الساعة اللي بعدها الشيفت المنسي بيتقفل لوحده (بتوقيت القاهرة) */
+function shiftAutoCloseHour() {
+  const h = Number(settings().shift_auto_close_hour);
+  return isFinite(h) && h >= 0 && h <= 23 ? h : 23;
+}
+
+/** ISO لوقت محلي بتوقيت القاهرة في يوم معين */
+function localIso(dateStr, h, mi, s = 0) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  let off = 0;
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'longOffset' }).format(probe);
+    const mm = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+    if (mm) off = (mm[1] === '-' ? -1 : 1) * (Number(mm[2]) * 60 + Number(mm[3])) * 60000;
+  } catch (e) { off = 0; }
+  return new Date(Date.UTC(y, m - 1, d, h, mi, s) - off).toISOString();
+}
+
+/** إقفال تلقائي: أي شيفت مفتوح عدّى يومه، أو عدّت ساعة الإقفال */
+function closeStaleShifts() {
+  const today = dateKey();
+  let hourNow = 0;
+  try {
+    hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(new Date()));
+  } catch (e) { hourNow = new Date().getHours(); }
+  const autoHour = shiftAutoCloseHour();
+  const nowIso = now();
+  let closed = 0;
+
+  for (const [repId, s] of Object.entries(db.shifts || {})) {
+    if (!s || !s.active || !s.started_at) continue;
+    const startDay = dateKey(new Date(s.started_at));
+    let closeAt = null;
+    if (startDay < today) closeAt = localIso(startDay, autoHour, 59, 59);
+    else if (hourNow >= autoHour) closeAt = localIso(today, autoHour, 59, 59);
+    if (!closeAt) continue;
+    if (new Date(closeAt).getTime() > new Date(nowIso).getTime()) closeAt = nowIso;
+    s.active = false;
+    s.ended_at = closeAt;
+    s.auto_closed = true;
+    s.auto_closed_at = nowIso;
+    s.auto_close_reason = 'end_of_day';
+    db.shifts[repId] = s;
+    closed++;
+  }
+  if (closed) {
+    saveDb();
+    console.log('[shift] اتقفل تلقائي ' + closed + ' شيفت (ساعة الإقفال ' + autoHour + ')');
+  }
+  return closed;
+}
+
 /** ساعات العمل اليومية لكل مندوب ولكل منطقة */
-function workHoursFor(date) {
-  const track = loadTrack(date);
+async function workHoursFor(date) {
+  const track = { points: await TRACK.day(date) };
   const reps = db.users.filter((u) => u.role === 'rep');
   const rows = reps.map((rep) => {
     const pts = track.points.filter((p) => p.rep_id === rep.id).sort((a, b) => new Date(a.ts) - new Date(b.ts));
@@ -2238,7 +2528,7 @@ const server = http.createServer(async (req, res) => {
           days_since: cs.days_since,
         };
       });
-      return send(res, 200, { pharmacies: list, geofence_m: GEOFENCE_M });
+      return send(res, 200, { pharmacies: list, geofence_m: geofenceM() });
     }
 
     if (p === '/api/pharmacies' && req.method === 'POST') {
@@ -2305,19 +2595,19 @@ const server = http.createServer(async (req, res) => {
       if (!ph && b.lat && b.lng) {
         // لو مفيش صيدلية مختارة، خد أقرب صيدلية معتمدة جوه 100 متر
         const ev = evaluateGeofence(me.id, { lat, lng }, false);
-        if (ev.nearest && ev.distance_m <= GEOFENCE_M) ph = ev.nearest;
+        if (ev.nearest && ev.distance_m <= geofenceM()) ph = ev.nearest;
       }
       // التكويد بقى اقتراح/تنبيه مش شرط: الزيارة بتتسجل حتى لو العميل مش متكوّد.
       const needsCoding = !!(ph && !isCodedFor(ph.id, me.id));
       // شرط الموقع: الزيارة متتسجلش من بره نطاق العميل
       if (ph) {
         const dist = distanceM({ lat, lng }, ph);
-        if (dist > GEOFENCE_M) {
+        if (dist > geofenceM()) {
           return send(res, 409, {
-            error: 'انت بعيد عن العميل ' + dist + ' متر — مينفعش تسجل زيارة من بره النطاق (' + GEOFENCE_M + ' متر)',
+            error: 'انت بعيد عن العميل ' + dist + ' متر — مينفعش تسجل زيارة من بره النطاق (' + geofenceM() + ' متر)',
             code: 'out_of_range',
             distance_m: dist,
-            geofence_m: GEOFENCE_M,
+            geofence_m: geofenceM(),
             pharmacy: { id: ph.id, name: ph.name, lat: ph.lat, lng: ph.lng },
           });
         }
@@ -2452,16 +2742,49 @@ const server = http.createServer(async (req, res) => {
 
     /* -------------------------------- الشيفت ------------------------------- */
     if (p === '/api/shift/start' && req.method === 'POST') {
+      // بدء شيفت صريح من التطبيق — قبل كده الشيفت كان بيفتح لوحده بأول زيارة
+      // والمشوار من البيت لأول عميل كان بيضيع.
       const s = shiftOf(me.id);
-      s.active = true; s.started_at = now();
-      db.shifts[me.id] = s; saveDb();
-      return send(res, 200, { shift: s });
+      const today = dateKey();
+      const alreadyToday = !!(s.active && s.started_at && dateKey(new Date(s.started_at)) === today);
+      if (!alreadyToday) {
+        s.active = true;
+        s.started_at = now();
+        s.ended_at = null;
+        s.auto_closed = false;
+        s.auto_closed_at = null;
+        s.started_from = 'app';
+        db.shifts[me.id] = s;
+        saveDb();
+      }
+      return send(res, 200, {
+        shift: s,
+        already: alreadyToday,
+        interval_min: settings().track_interval_min,
+        auto_close_hour: shiftAutoCloseHour(),
+      });
     }
     if (p === '/api/shift/stop' && req.method === 'POST') {
       const s = shiftOf(me.id);
-      s.active = false; s.ended_at = now();
+      s.active = false; s.ended_at = now(); s.stopped_from = 'app';
       db.shifts[me.id] = s; saveDb();
-      return send(res, 200, { shift: s });
+      return send(res, 200, {
+        shift: s,
+        interval_min: settings().track_interval_min,
+        auto_close_hour: shiftAutoCloseHour(),
+      });
+    }
+    if (p === '/api/shift/state' && req.method === 'GET') {
+      const s = shiftOf(me.id);
+      const today = dateKey();
+      const pointsToday = (await TRACK.day(today)).filter((x) => x.rep_id === me.id).length;
+      return send(res, 200, {
+        shift: s,
+        interval_min: settings().track_interval_min,
+        auto_close_hour: shiftAutoCloseHour(),
+        points_today: pointsToday,
+        today,
+      });
     }
 
     /* -------------------------- تحديث الموقع (ping) ------------------------- */
@@ -2480,7 +2803,52 @@ const server = http.createServer(async (req, res) => {
         shift: s,
         nearest: ev.nearest ? { id: ev.nearest.id, name: ev.nearest.name, distance_m: ev.distance_m } : null,
         suggestion: ev.suggestion,
-        geofence_m: GEOFENCE_M,
+        geofence_m: geofenceM(),
+      });
+    }
+
+    /* --------------------- وصول المندوب لعميل (للإشعار) --------------------- */
+    // الخدمة في الـAPK بتنده ده مع قراءات الموقع، وبتقرر لوحدها لو هتنبّه
+    // المندوب. قراءة بس: مابيعملش مرشح ولا زيارة.
+    if (p === '/api/arrivals' && req.method === 'GET') {
+      const lat = parseFloat(q.get('lat'));
+      const lng = parseFloat(q.get('lng'));
+      if (!isFinite(lat) || !isFinite(lng)) return send(res, 400, { error: 'إحداثيات غير صالحة' });
+      const radius = geofenceM();
+      const today = dateKey();
+      const sh = shiftOf(me.id);
+      const near = db.pharmacies
+        .filter((ph) => ph.status === 'approved' && ph.lat != null && ph.lng != null)
+        .map((ph) => {
+          const visitsToday = db.visits.filter(
+            (v) => v.rep_id === me.id && v.pharmacy_id === ph.id && dateKey(new Date(v.created_at)) === today
+          );
+          const lastVisit = db.visits
+            .filter((v) => v.rep_id === me.id && v.pharmacy_id === ph.id)
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+          return {
+            id: ph.id,
+            name: ph.name,
+            area: ph.area || '',
+            lat: ph.lat,
+            lng: ph.lng,
+            distance_m: distanceM({ lat, lng }, ph),
+            coded: isCodedFor(ph.id, me.id),
+            visited_today: visitsToday.length > 0,
+            visits_today: visitsToday.length,
+            last_visit_at: lastVisit ? lastVisit.created_at : null,
+          };
+        })
+        .filter((ph) => ph.distance_m <= radius)
+        .sort((a, b) => a.distance_m - b.distance_m)
+        .slice(0, 3);
+      return send(res, 200, {
+        geofence_m: radius,
+        shift_active: !!sh.active,
+        repeat_hours: Number(settings().arrival_repeat_hours) || 4,
+        overlay: settings().arrival_overlay === true,
+        server_time: now(),
+        near,
       });
     }
 
@@ -2726,7 +3094,7 @@ const server = http.createServer(async (req, res) => {
           .map(publicVisit),
         pending: db.pharmacies.filter((x) => x.status === 'pending'),
         pharmacies: db.pharmacies,
-        geofence_m: GEOFENCE_M,
+        geofence_m: geofenceM(),
       });
     }
 
@@ -3612,40 +3980,165 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/workhours' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const date = q.get('date') || dateKey();
-      return send(res, 200, workHoursFor(date));
+      return send(res, 200, await workHoursFor(date));
     }
 
     if (p === '/api/track' && req.method === 'POST') {
+      // بيقبل نقطة واحدة أو دفعة نقاط (الخدمة على الموبايل بتبعت اللي اتخزن
+      // وهي أوفلاين بالـtimestamp الأصلي). النقطة المكررة بتتجاهل بهدوء.
       const b = await readBody(req);
-      const lat = parseFloat(b.lat);
-      const lng = parseFloat(b.lng);
-      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'إحداثيات غير صالحة' });
-      const ts = b.ts ? new Date(b.ts).toISOString() : now();
-      const date = dateKey(new Date(ts));
-      const data = loadTrack(date);
-      data.points.push({
-        rep_id: me.id, lat, lng, ts,
-        accuracy: b.accuracy != null ? Math.round(b.accuracy) : null,
-        area: areaAt({ lat, lng }),
+      const list = Array.isArray(b.points) ? b.points : [b];
+      if (list.length > 500) return send(res, 413, { error: 'أقصى عدد نقاط في الطلب 500' });
+      const oldest = Date.now() - TRACK_KEEP_DAYS * 86400000;
+      const out = [];
+      for (const raw of list) {
+        const lat = parseFloat(raw.lat);
+        const lng = parseFloat(raw.lng);
+        if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+        const t = raw.ts ? new Date(raw.ts) : new Date();
+        const ts = isNaN(t.getTime()) ? now() : t.toISOString();
+        if (new Date(ts).getTime() < oldest) continue; // نقط قديمة قوي بتترفض
+        out.push({
+          id: raw.id || raw.point_id ? String(raw.id || raw.point_id).slice(0, 64) : undefined,
+          rep_id: me.id,
+          date: dateKey(new Date(ts)),
+          ts,
+          lat,
+          lng,
+          accuracy: raw.accuracy != null && isFinite(Number(raw.accuracy)) ? Math.round(Number(raw.accuracy)) : null,
+          area: areaAt({ lat, lng }),
+          source: raw.source === 'native' ? 'native' : 'web',
+          received_at: now(),
+        });
+      }
+      const added = await TRACK.add(out);
+      // آخر إشارة للمندوب (بتظهر في لوحة المشرف)
+      const sh = shiftOf(me.id);
+      // آخر إشارة: بناخد أخر نقطة معقولة (دقة ≤ 50 متر) — مش قفزة غلط
+      const latest = out
+        .filter((x) => x.accuracy == null || x.accuracy <= TRACK_FILTER.max_accuracy_m)
+        .sort((a, b2) => new Date(b2.ts) - new Date(a.ts))[0];
+      if (latest && (!sh.last_seen || new Date(latest.ts) > new Date(sh.last_seen))) {
+        sh.last_lat = latest.lat;
+        sh.last_lng = latest.lng;
+        sh.last_seen = latest.ts;
+        sh.last_accuracy = latest.accuracy;
+        db.shifts[me.id] = sh;
+        saveDb();
+      }
+      const today = dateKey();
+      const todayPoints = (await TRACK.day(today)).filter((x) => x.rep_id === me.id).length;
+      return send(res, 200, {
+        ok: true,
+        date: today,
+        sent: out.length,
+        accepted: added,
+        duplicates: out.length - added,
+        points: todayPoints,
+        interval_min: settings().track_interval_min,
+        filters: TRACK_FILTER,
+        shift: sh,
       });
-      saveTrack(date, data);
-      return send(res, 200, { ok: true, date, points: data.points.filter((x) => x.rep_id === me.id).length, interval_min: settings().track_interval_min });
     }
 
     if (p === '/api/track/day' && req.method === 'GET') {
       const date = q.get('date') || dateKey();
-      const data = loadTrack(date);
       const repId = q.get('rep_id') || '';
-      const points = data.points.filter((x) => (isAdmin(me) ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
-      return send(res, 200, { date, points, stats: trackStats(points), interval_min: settings().track_interval_min });
+      const all = await TRACK.day(date);
+      const mine = all.filter((x) => (isAdmin(me) ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
+      const repIds = Array.from(new Set(mine.map((x) => x.rep_id)));
+
+      const byRep = repIds.map((rid) => {
+        const rep = db.users.find((u) => u.id === rid) || { name: rid };
+        const { kept, dropped } = cleanTrack(mine.filter((x) => x.rep_id === rid));
+        const { segments, breaks } = splitTrack(kept);
+        const trips = tripsFor(rid, date, kept);
+        return {
+          rep_id: rid,
+          rep_name: rep.name || rid,
+          points: kept,
+          dropped,
+          stats: trackStats(kept),
+          segments: segments.map((s) => ({
+            rep_id: rid,
+            rep_name: rep.name || rid,
+            points: s.map((x) => [x.lat, x.lng]),
+            start: s[0].ts,
+            end: s[s.length - 1].ts,
+            start_label: timeLabel(s[0].ts),
+            end_label: timeLabel(s[s.length - 1].ts),
+            distance_km: Math.round(segmentDistanceKm(s) * 10) / 10,
+          })),
+          breaks: breaks.map((b) => ({
+            ...b,
+            rep_id: rid,
+            rep_name: rep.name || rid,
+            after_label: timeLabel(b.after),
+            before_label: timeLabel(b.before),
+          })),
+          trips: { ...trips, rep_name: rep.name || rid },
+        };
+      });
+
+      const points = byRep.flatMap((r) => r.points).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+      const segments = byRep.flatMap((r) => r.segments);
+      const breaks = byRep.flatMap((r) => r.breaks);
+      const legs = byRep.flatMap((r) => r.trips.legs.map((l) => ({ ...l, rep_name: r.trips.rep_name })));
+      const totalMin = legs.reduce((a, l) => a + l.duration_min, 0);
+      const dropped = byRep.reduce((acc, r) => ({
+        accuracy: acc.accuracy + r.dropped.accuracy,
+        jump: acc.jump + r.dropped.jump,
+        duplicate: acc.duplicate + r.dropped.duplicate,
+      }), { accuracy: 0, jump: 0, duplicate: 0 });
+      const first = points[0];
+      const last = points[points.length - 1];
+
+      return send(res, 200, {
+        date,
+        rep_id: repId || 'all',
+        interval_min: settings().track_interval_min,
+        filters: TRACK_FILTER,
+        points, // النقط بعد التنضيف (للتوافق)
+        raw_points: mine.length,
+        segments, // كل قطعة خط لوحدها — الفراغ مش بيتوصل
+        breaks,
+        by_rep: byRep,
+        trips: legs,
+        trips_total_minutes: totalMin,
+        trips_total_label: totalMin >= 60 ? `${Math.floor(totalMin / 60)}س ${totalMin % 60}د` : `${totalMin}د`,
+        trips_total_distance_km: Math.round(legs.reduce((a, l) => a + l.distance_km, 0) * 10) / 10,
+        stats: {
+          points: points.length,
+          raw_points: mine.length,
+          distance_km: Math.round(byRep.reduce((a, r) => a + r.stats.distance_km, 0) * 10) / 10,
+          start: first ? first.ts : null,
+          end: last ? last.ts : null,
+          start_label: first ? timeLabel(first.ts) : null,
+          end_label: last ? timeLabel(last.ts) : null,
+          segments: segments.length,
+          breaks: breaks.length,
+          break_minutes: breaks.reduce((a, b) => a + b.minutes, 0),
+          dropped,
+          reps: byRep.length,
+        },
+      });
     }
 
     if (p === '/api/track/days' && req.method === 'GET') {
-      return send(res, 200, { days: trackDates(), today: dateKey() });
+      return send(res, 200, { days: await TRACK.days(60), today: dateKey() });
     }
 
     if (p === '/api/settings' && req.method === 'GET') {
-      return send(res, 200, { settings: settings() });
+      const st = settings();
+      return send(res, 200, {
+        settings: st,
+        track: {
+          interval_min: st.track_interval_min,
+          filters: TRACK_FILTER,
+          stop_radius_m: TRACK_STOP_RADIUS_M,
+        },
+        shift: { auto_close_hour: shiftAutoCloseHour() },
+      });
     }
 
     if (p === '/api/admin/settings' && req.method === 'POST') {
@@ -3654,6 +4147,10 @@ const server = http.createServer(async (req, res) => {
       const s2 = settings();
       if (b.track_interval_min != null) s2.track_interval_min = Math.max(1, Math.min(60, Math.round(Number(b.track_interval_min) || 2)));
       if (b.stale_days != null) s2.stale_days = Math.max(1, Math.min(90, Math.round(Number(b.stale_days) || 7)));
+      if (b.shift_auto_close_hour != null) s2.shift_auto_close_hour = Math.max(0, Math.min(23, Math.round(Number(b.shift_auto_close_hour) || 0)));
+      if (b.geofence_m != null) s2.geofence_m = Math.max(20, Math.min(1000, Math.round(Number(b.geofence_m) || 50)));
+      if (b.arrival_repeat_hours != null) s2.arrival_repeat_hours = Math.max(1, Math.min(24, Math.round(Number(b.arrival_repeat_hours) || 4)));
+      if (b.arrival_overlay != null) s2.arrival_overlay = !!b.arrival_overlay;
       if (b.company) s2.company = String(b.company).slice(0, 80);
       db.settings = s2;
       saveDb();
@@ -4290,6 +4787,30 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // إعادة تعيين كلمة مرور مستخدم — للمالك بس، والباسورد الجديد بيظهر مرة واحدة
+    const rpM = /^\/api\/owner\/users\/([\w]+)\/reset-password$/.exec(p);
+    if (rpM && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'إعادة التعيين لصاحب البرنامج بس' });
+      const u = (db.users || []).find((x) => x.id === rpM[1]);
+      if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
+      if (isOwner(u)) return send(res, 400, { error: 'باسورد المالك بيتغير من «كلمة مروري»' });
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let pw = '';
+      const bytes = crypto.randomBytes(8);
+      for (let i = 0; i < 8; i++) pw += chars[bytes[i] % chars.length];
+      u.password = pw;
+      u.must_change_password = true;
+      u.password_reset_at = now();
+      u.password_reset_by = me.username;
+      u.password_reset_by_name = me.name || me.username;
+      saveDb();
+      return send(res, 200, {
+        ok: true, password: pw,
+        user: { id: u.id, name: u.name || '', username: u.username || '' },
+        reset_at: u.password_reset_at,
+      });
+    }
+
     if (p === '/api/owner/users' && req.method === 'POST') {
       if (!isOwner(me)) return send(res, 403, { error: 'إضافة مستخدمين لصاحب البرنامج بس' });
       const b = await readBody(req);
@@ -4437,6 +4958,7 @@ const server = http.createServer(async (req, res) => {
           email_notify: s2.email_notify !== false,
           instapay_address: s2.instapay_address || '',
           instapay_link: s2.instapay_link || '',
+          geofence_m: Number(s2.geofence_m) >= 30 ? Number(s2.geofence_m) : GEOFENCE_M,
         },
         db: { mode: STORE.MODE, status: dbStatus },
       });
@@ -4455,9 +4977,10 @@ const server = http.createServer(async (req, res) => {
       if (b.email_notify != null) s2.email_notify = !!b.email_notify;
       if (b.instapay_address != null) s2.instapay_address = String(b.instapay_address).trim().slice(0, 80);
       if (b.instapay_link != null) s2.instapay_link = String(b.instapay_link).trim().slice(0, 300);
+      if (b.geofence_m != null) s2.geofence_m = Math.max(30, Math.min(1000, Math.round(Number(b.geofence_m) || 50)));
       db.settings = s2;
       saveDb();
-      return send(res, 200, { settings: { sub_price: s2.sub_price, trial_days: trialDays(), renew_contact: s2.renew_contact || '', email_notify: s2.email_notify !== false, instapay_address: s2.instapay_address || '', instapay_link: s2.instapay_link || '' } });
+      return send(res, 200, { settings: { sub_price: s2.sub_price, trial_days: trialDays(), renew_contact: s2.renew_contact || '', email_notify: s2.email_notify !== false, instapay_address: s2.instapay_address || '', instapay_link: s2.instapay_link || '', geofence_m: Number(s2.geofence_m) >= 30 ? Number(s2.geofence_m) : GEOFENCE_M } });
     }
 
     // بيانات عيّنة (بتشتغل مرة واحدة بس لو مفيش شركات ولا دفعات)
@@ -4787,8 +5310,15 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-initStore().then(() => {
-  migrate();
+initStore().then(async () => {
+  await migrate();
+  closeStaleShifts();
+  purgeOldTracks();
+  // فحص دوري: أي شيفت منسي بيتقفل آخر اليوم، وتنضيف نقاط المسار القديمة
+  setInterval(() => {
+    try { closeStaleShifts(); } catch (e) { /* تجاهل */ }
+    try { purgeOldTracks(); } catch (e) { /* تجاهل */ }
+  }, 5 * 60 * 1000).unref?.();
   server.listen(PORT, () => {
     console.log(`زيارات المندوبين demo شغال على http://localhost:${PORT} | التخزين: ${STORE.MODE}`);
   });
