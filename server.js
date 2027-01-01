@@ -1439,6 +1439,344 @@ function buildOrdersZip(list, params) {
   return zip(files);
 }
 
+/* --------------------------- النسخة الاحتياطية --------------------------- */
+/* تصدير كامل للبيانات من غير أي تعديل فيها:
+   GET /api/backup              → ملف Excel بعدة شيتات (بيتفتح في Excel على طول)
+   GET /api/backup?format=zip   → ZIP: نفس الإكسل + db.json كامل + الصور (لو حجمها معقول) + اقرأني
+   GET /api/backup?format=json  → JSON خام زي ملف القاعدة بالظبط
+   محمي بتسجيل دخول المشرف: Authorization: Bearer <token> أو ?token=<token>. */
+
+const APP_VERSION = (() => {
+  try { return require('./package.json').version || ''; } catch (e) { return ''; }
+})();
+
+const BACKUP_LABELS = {
+  id: 'المعرّف',
+  name: 'الاسم',
+  username: 'اسم المستخدم',
+  password: 'كلمة المرور',
+  role: 'الدور',
+  area: 'المنطقة',
+  branches: 'الفروع',
+  branch: 'الفرع',
+  active: 'مفعّل',
+  owner: 'مالك',
+  must_change_password: 'مطلوب تغيير كلمة المرور',
+  created_at: 'تاريخ الإنشاء',
+  updated_at: 'آخر تحديث',
+  decided_at: 'تاريخ القرار',
+  decided_by: 'اتقرر بواسطة',
+  created_by: 'أضافه',
+  lat: 'خط العرض',
+  lng: 'خط الطول',
+  address: 'العنوان',
+  status: 'الحالة',
+  class: 'التصنيف',
+  type: 'النوع',
+  phone: 'التليفون',
+  contact_name: 'اسم المسؤول',
+  photo: 'الصورة',
+  note: 'ملاحظة',
+  reason: 'السبب',
+  rep_id: 'كود المندوب',
+  rep_name: 'المندوب',
+  pharmacy_id: 'كود العميل',
+  pharmacy_name: 'العميل',
+  visit_id: 'الزيارة',
+  order_id: 'الطلب',
+  item_id: 'كود الصنف',
+  code: 'الكود',
+  unit: 'الوحدة',
+  price: 'السعر',
+  qty: 'الكمية',
+  items: 'الأصناف (JSON)',
+  seq: 'رقم الطلب',
+  sent_at: 'وقت الإرسال',
+  source: 'المصدر',
+  distance_m: 'المسافة (م)',
+  result: 'النتيجة',
+  title: 'العنوان',
+  body: 'النص',
+  supplier_id: 'كود الشركة',
+  supplier: 'الشركة',
+  aliases: 'أسماء بديلة',
+  offer_id: 'كود العرض',
+  kind: 'النوع',
+  ref_id: 'المرجع',
+  covered: 'مغطّى',
+  custom: 'نص حر',
+  fulfil: 'حالة التنفيذ',
+  needs_review: 'محتاج مراجعة',
+  custom_price: 'سعر مخصص',
+  seen_at: 'وقت المشاهدة',
+  read_at: 'وقت القراءة',
+  value: 'القيمة',
+  key: 'المفتاح',
+  data: 'البيانات (JSON)',
+};
+
+const BACKUP_COLLECTIONS = [
+  { key: 'pharmacies', sheet: 'العملاء', title: 'العملاء (صيدليات / عيادات / موزعين)' },
+  { key: 'visits', sheet: 'الزيارات', title: 'الزيارات' },
+  { key: 'orders', sheet: 'الطلبات', title: 'الطلبات' },
+  { key: 'deals', sheet: 'الديلات', title: 'الديلات' },
+  { key: 'users', sheet: 'المستخدمون', title: 'المستخدمون' },
+  { key: 'items', sheet: 'الأصناف', title: 'كتالوج الأصناف' },
+  { key: 'suppliers', sheet: 'الشركات', title: 'الشركات والموردين' },
+  { key: 'companies', sheet: 'ربط الشركات', title: 'ربط العملاء بالشركات' },
+  { key: 'offers', sheet: 'العروض', title: 'العروض' },
+  { key: 'offer_actions', sheet: 'إجراءات العروض', title: 'إجراءات العروض' },
+  { key: 'notifications', sheet: 'التنبيهات', title: 'التنبيهات' },
+  { key: 'announcements', sheet: 'الإعلانات', title: 'إعلانات الفرع' },
+  { key: 'codings', sheet: 'التكويد', title: 'تكويد العملاء' },
+  { key: 'aliases', sheet: 'المرادفات', title: 'مرادفات الأصناف' },
+  { key: 'suggestions', sheet: 'اقتراحات العملاء', title: 'العملاء المقترحين' },
+  { key: 'location_requests', sheet: 'طلبات المواقع', title: 'طلبات تعديل مواقع العملاء' },
+  { key: 'shifts', sheet: 'الشيفتات', title: 'الشيفتات' },
+  { key: 'geocache', sheet: 'ذاكرة العناوين', title: 'ذاكرة العناوين (كاش)' },
+];
+
+/** تواريخ النسخة بتوقيت القاهرة */
+function backupStamp() {
+  const d = new Date();
+  const fmt = (opts) => new Intl.DateTimeFormat('en-CA', Object.assign({ timeZone: TZ }, opts)).format(d);
+  const date = fmt({ year: 'numeric', month: '2-digit', day: '2-digit' });
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+  return { date, hm, iso: d.toISOString(), full: date + ' ' + hm };
+}
+
+/** أي قيمة → خلية نصية مقروءة */
+function backupCell(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return v;
+}
+
+/** مجموعة من القاعدة → مصفوفة صفوف (كائنات id->قيمة بتتحول لمصفوفة) */
+function backupRowsOf(key) {
+  const raw = db[key];
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    return Object.keys(raw).map((k) => {
+      const v = raw[k];
+      return v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({ id: k }, v) : { id: k, value: backupCell(v) };
+    });
+  }
+  return [];
+}
+
+/** نضيف اسم المندوب/العميل لو مش موجود، عشان الشيت يتقرأ من غير أكواد */
+function backupEnrich(key, rows) {
+  if (key === 'visits' || key === 'orders' || key === 'deals' || key === 'offer_actions' || key === 'codings') {
+    const repName = new Map((db.users || []).map((u) => [u.id, u.name]));
+    return rows.map((r) => (r && r.rep_id && !r.rep_name ? Object.assign({}, r, { rep_name: repName.get(r.rep_id) || '' }) : r));
+  }
+  if (key === 'pharmacies') {
+    const userName = new Map((db.users || []).map((u) => [u.id, u.name]));
+    return rows.map((r) => (r && r.created_by && userName.has(r.created_by) ? Object.assign({}, r, { created_by: userName.get(r.created_by) }) : r));
+  }
+  return rows;
+}
+
+/** شيت من صفوف كائنات: الأعمدة = كل المفاتيح اللي ظهرت في أي صف */
+function backupSheet(name, title, subtitle, rows) {
+  const keys = [];
+  const seen = new Set();
+  for (const r of rows) {
+    for (const k of Object.keys(r || {})) {
+      if (!seen.has(k)) { seen.add(k); keys.push(k); }
+    }
+  }
+  if (!keys.length) keys.push('id');
+  const columns = keys.map((k) => ({
+    title: BACKUP_LABELS[k] || k,
+    type: 'text',
+    width: Math.min(42, Math.max(11, String(BACKUP_LABELS[k] || k).length + 6)),
+  }));
+  const body = rows.map((r) => keys.map((k) => backupCell(r[k])));
+  return { name, title, subtitle, columns, rows: body };
+}
+
+/** أصناف الطلبات مفلطحة في شيت لوحدها */
+function backupOrderLineRows() {
+  const rows = [];
+  (db.orders || []).forEach((o) => {
+    (o.items || []).forEach((l) => {
+      rows.push({
+        seq: o.seq || '',
+        order_id: o.id,
+        date: dateKey(new Date(o.created_at)),
+        rep_name: o.rep_name || '',
+        pharmacy_name: o.pharmacy_name || '',
+        code: l.code || '',
+        name: l.name || '',
+        unit: l.unit || '',
+        qty: l.qty,
+        price: l.price,
+        line_total: l.price != null && l.qty != null ? Math.round(Number(l.price) * Number(l.qty) * 100) / 100 : '',
+        custom: !!l.custom,
+        covered: !!l.covered,
+        status: STATUS_LABEL[o.status] || o.status,
+      });
+    });
+  });
+  return rows;
+}
+
+/** عدد الصور المربوطة بالزيارات والعملاء */
+function backupPhotoNames() {
+  const names = new Set();
+  const add = (p) => {
+    if (typeof p === 'string' && p.startsWith('/data/photos/')) names.add(path.basename(p));
+  };
+  (db.visits || []).forEach((v) => add(v.photo));
+  (db.pharmacies || []).forEach((p) => add(p.photo));
+  (db.orders || []).forEach((o) => add(o.photo));
+  return Array.from(names);
+}
+
+/** كل الداتا كملف Excel بعدة شيتات */
+function buildBackupXlsx() {
+  const st = backupStamp();
+  const photoNames = backupPhotoNames();
+  const sheets = [];
+
+  // شيت الملخص
+  const counts = BACKUP_COLLECTIONS.map((c) => [c.title, backupRowsOf(c.key).length]);
+  const ordersTotal = (db.orders || []).reduce((s, o) => s + (orderTotals(o).total || 0), 0);
+  const summaryRows = [
+    ['التاريخ', st.full + ' (بتوقيت القاهرة)'],
+    ['التطبيق', 'جولة — زيارات المندوبين'],
+    ['نسخة التطبيق', APP_VERSION || '—'],
+    ['مكان التخزين', STORE.MODE === 'file' ? 'ملف محلي' : 'قاعدة بيانات (Postgres)'],
+    ['عدد المستخدمين', (db.users || []).length],
+    ['عدد العملاء', (db.pharmacies || []).length],
+    ['عدد الزيارات', (db.visits || []).length],
+    ['عدد الطلبات', (db.orders || []).length],
+    ['إجمالي قيمة الطلبات', money(ordersTotal) + ' ج.م'],
+    ['عدد أصناف الكتالوج', (db.items || []).length],
+    ['عدد الصور', photoNames.length],
+    ['ملاحظة', 'الصور نفسها مش جوه ملف الإكسل — بتتحط في نسخة الـZIP. الملف ده فيه كلمات مرور المستخدمين، خليه في مكان آمن.'],
+  ];
+  counts.forEach((c) => summaryRows.push([c[0], c[1]]));
+  sheets.push({
+    name: 'ملخص',
+    title: 'نسخة احتياطية — جولة',
+    subtitle: st.full + ' • ' + (APP_VERSION ? 'نسخة ' + APP_VERSION + ' • ' : '') + 'كل الجداول اللي بعد كده',
+    columns: [
+      { title: 'البند', type: 'text', width: 30 },
+      { title: 'القيمة', type: 'text', width: 46 },
+    ],
+    rows: summaryRows,
+  });
+
+  // الإعدادات
+  const settingsRows = Object.keys(db.settings || {}).map((k) => ({
+    key: k,
+    value: backupCell(db.settings[k]),
+  }));
+  sheets.push(backupSheet('الإعدادات', 'إعدادات الشركة', st.full, settingsRows));
+
+  // باقي الجداول
+  for (const c of BACKUP_COLLECTIONS) {
+    const rows = backupEnrich(c.key, backupRowsOf(c.key));
+    sheets.push(backupSheet(c.sheet, c.title, st.full + ' • ' + rows.length + ' صف', rows));
+  }
+
+  // أصناف الطلبات
+  const lines = backupOrderLineRows();
+  sheets.push(backupSheet('أصناف الطلبات', 'أصناف الطلبات (بند في كل سطر)', st.full + ' • ' + lines.length + ' بند', lines));
+
+  return buildXlsx(sheets);
+}
+
+/** الداتا كـJSON زي ملف القاعدة بالظبط */
+function backupJsonPayload() {
+  const st = backupStamp();
+  return {
+    app: 'rep-visits-demo',
+    version: APP_VERSION,
+    exported_at: st.iso,
+    exported_at_cairo: st.full,
+    storage: STORE.MODE,
+    counts: BACKUP_COLLECTIONS.reduce((acc, c) => {
+      acc[c.key] = backupRowsOf(c.key).length;
+      return acc;
+    }, {}),
+    photos: backupPhotoNames(),
+    data: db,
+  };
+}
+
+/** الصور كملفات للـZIP — بنوقف عند حد الحجم عشان السيرفر ما يتخنقش */
+async function backupPhotoFiles(maxBytes) {
+  const out = [];
+  let total = 0;
+  let skipped = 0;
+  for (const name of backupPhotoNames()) {
+    let buf = null;
+    if (STORE.MODE !== 'file') {
+      const pid = photoMap.get(name) || (name.startsWith('db_') ? name : null);
+      if (pid) {
+        try {
+          const ph = await STORE.getPhoto(pid);
+          if (ph && ph.bytes) buf = ph.bytes;
+        } catch (e) { /* نكمل للملف المحلي */ }
+      }
+    }
+    if (!buf) {
+      try { buf = fs.readFileSync(path.join(PHOTO_DIR, name)); } catch (e) { buf = null; }
+    }
+    if (!buf) { skipped++; continue; }
+    if (total + buf.length > maxBytes) { skipped++; continue; }
+    total += buf.length;
+    out.push({ name: 'صور/' + name, data: buf });
+  }
+  return { files: out, total, skipped };
+}
+
+/** ZIP فيه الإكسل + JSON + الصور + اقرأني */
+async function buildBackupZip() {
+  const st = backupStamp();
+  const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+  const photos = await backupPhotoFiles(MAX_PHOTO_BYTES);
+  const files = [];
+  files.push({ name: `بيانات-جولة-${st.date}.xlsx`, data: buildBackupXlsx() });
+  files.push({ name: 'db.json', data: JSON.stringify(backupJsonPayload(), null, 1) });
+  const readme = [
+    'نسخة احتياطية — جولة (زيارات المندوبين)',
+    'التاريخ: ' + st.full + ' (بتوقيت القاهرة)',
+    'نسخة التطبيق: ' + (APP_VERSION || '—'),
+    '',
+    'المحتوى:',
+    `- بيانات-جولة-${st.date}.xlsx : كل البيانات في شيتات تقدر تفتحها في Excel.`,
+    '- db.json : نسخة كاملة من قاعدة البيانات زي ما هي (للاسترجاع).',
+    photos.files.length
+      ? `- صور/ : ${photos.files.length} صورة من الزيارات والعملاء (${Math.round(photos.total / 1024)} كيلوبايت).`
+      : '- صور/: مفيش صور في النسخة دي (مفيش صور مرفوعة، أو حجمها أكبر من الحد).',
+    photos.skipped ? `- صور مش اتحطت: ${photos.skipped} (حجمها كبير أو مش موجودة على السيرفر).` : '',
+    '',
+    'الاسترجاع: db.json فيه نفس شكل قاعدة البيانات. لو التخزين ملف محلي، حطّه مكان data/db.json. لو Postgres، كل مفتاح جوه data هو جدول.',
+    'تحذير: الملف فيه كلمات مرور المستخدمين ومفتاح توقيع الجلسات — خليه في مكان آمن ومتنشرش.',
+    '',
+  ].filter(Boolean).join('\n');
+  files.push({ name: 'اقرأني.txt', data: readme });
+  photos.files.forEach((f) => files.push(f));
+  return { data: zip(files), photos: photos.files.length, photoBytes: photos.total, skipped: photos.skipped };
+}
+
+/** التوكن ممكن ييجي في الهيدر أو في ?token= عشان السحب الآلي يبقى سهل */
+function userFromBackupReq(req, q) {
+  const direct = userFromReq(req);
+  if (direct) return direct;
+  const t = String(q.get('token') || q.get('key') || '').trim();
+  if (!t) return null;
+  const payload = AUTH.verify(authSecret(), t);
+  return payload ? db.users.find((u) => u.id === payload.u) || null : null;
+}
+
+
 /* ---------------------------------- HTTP ---------------------------------- */
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -1535,7 +1873,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/health' && req.method === 'GET') {
       const ok = dbStatus === 'online' || STORE.MODE === 'file';
       return send(res, ok ? 200 : 503, {
-        storage: STORE.MODE, status: dbStatus,
+        storage: STORE.MODE, status: dbStatus, version: APP_VERSION,
         counts: { users: (db.users || []).length, items: (db.items || []).length, orders: (db.orders || []).length },
       });
     }
@@ -1549,6 +1887,45 @@ const server = http.createServer(async (req, res) => {
         expires_in: AUTH.TTL_DAYS * 86400,
         user: { id: who.id, name: who.name, role: who.role, area: who.area || '' },
       });
+    }
+
+    /* ---------------------------- نسخة احتياطية ---------------------------- */
+    if (p === '/api/backup' && req.method === 'GET') {
+      const who = userFromBackupReq(req, q);
+      if (!who) return send(res, 401, { error: 'محتاج تسجيل دخول المشرف' });
+      if (!isAdmin(who)) return send(res, 403, { error: 'النسخة الاحتياطية للمشرف بس' });
+      const fmt = String(q.get('format') || 'xlsx').toLowerCase();
+      const st = backupStamp();
+      const dl = (name) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+      if (fmt === 'json') {
+        const body = Buffer.from(JSON.stringify(backupJsonPayload(), null, 1), 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': dl('backup-' + st.date + '.json'),
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store',
+        });
+        return res.end(body);
+      }
+      if (fmt === 'zip') {
+        const out = await buildBackupZip();
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': dl('نسخة-جولة-' + st.date + '.zip'),
+          'Content-Length': out.data.length,
+          'Cache-Control': 'no-store',
+          'X-Backup-Photos': String(out.photos),
+        });
+        return res.end(out.data);
+      }
+      const xl = buildBackupXlsx();
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': dl('نسخة-جولة-' + st.date + '.xlsx'),
+        'Content-Length': xl.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(xl);
     }
 
     const me = userFromReq(req);
