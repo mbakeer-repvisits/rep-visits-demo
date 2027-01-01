@@ -1006,7 +1006,7 @@ async function refresh() {
 
 /* ------------------------- داشبورد تفاعلية ------------------------- */
 let dashRange = 'today';
-const DASH_COLORS = ['#0e7c66', '#4fbf9e', '#f5a623', '#e2674a', '#a78bfa', '#7fd6b8'];
+const DASH_COLORS = ['#0e7c66', '#4fbf9e', '#f5a623', '#e2674a', '#7fd6b8', '#7fd6b8'];
 
 function dashCard(label, value, hint, tab, accent) {
   return `<div class="kpi" data-dash-go="${tab || ''}">
@@ -1074,7 +1074,7 @@ async function loadDashboard() {
     dashCard('طلبات مرسلة', k.orders, 'قيمتها ' + money(k.value) + ' ج.م', 'orders'),
     dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'كله بطلب', 'reports', '#f5a623'),
     dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'افتكرهم المندوبين', 'reports', '#e2674a'),
-    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء»', 'clients', '#a78bfa'),
+    dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء»', 'clients', '#7fd6b8'),
     dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا: ' + k.active_reps, 'team', '#4fbf9e'),
   ].join('');
   $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
