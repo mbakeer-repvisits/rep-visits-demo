@@ -275,43 +275,218 @@ async function flushDeals(visitId, pharmacyId) {
 }
 
 /* --------------------------- تسجيل المسار --------------------------- */
-async function trackTick() {
-  if (!state.shift || !state.shift.active) return;
-  const nowMs = Date.now();
-  const due = extras.trackIntervalMin * 60000;
-  if (nowMs - extras.lastTrackAt < due - 5000) return;
-  const pos = await ensurePosition(false).catch(() => null);
-  if (!pos) return;
+/* التتبع الحقيقي بقى في خدمة نيتف جوه الـAPK (TrackService) عشان يفضل شغال
+   والتطبيق في الخلفية أو الشاشة مقفولة. الصفحة هنا بتدير الشيفت، بتوصل
+   التوكن للنيتف، وبتوري للمندوب الحالة الحقيقية بدل ما تدّعي إن المسار شغال.
+   لو اتفتحت من متصفح عادي (من غير APK) بيفضل التتبع بالـJS زي الأول. */
+
+const track = {
+  native: !!(window.AndroidApp && typeof window.AndroidApp.setShift === 'function'),
+  intervalMin: 2,
+  count: 0,
+  status: null,
+  lastShiftFlag: null,
+  timer: null,
+  warned: false,
+  pollTimer: null,
+};
+
+function trackBadge(text) {
+  const el = $('#track-note');
+  if (!el) return;
+  el.classList.toggle('hidden', !text);
+  el.textContent = text || '';
+}
+
+function nativeStatus() {
+  if (!track.native) return null;
+  try { return JSON.parse(window.AndroidApp.locationStatus() || '{}'); } catch (e) { return null; }
+}
+
+/** «كل دقيقتين» مش «كل 2 دقيقة» */
+function everyLabel(n) {
+  if (n === 1) return 'كل دقيقة';
+  if (n === 2) return 'كل دقيقتين';
+  return `كل ${n} دقيقة`;
+}
+
+/** الشارة بتقول الحقيقة: بيشتغل؟ واقف؟ ولا الإذن مرفوض؟ */
+function paintTrackNote() {
+  const on = !!(state.shift && state.shift.active);
+  if (!on) { trackBadge('التتبع واقف — ابدأ الشيفت'); return; }
+  const st = track.native ? (track.status || nativeStatus()) : null;
+  if (track.native && st) {
+    if (!st.fine) { trackBadge('مفيش إذن موقع — المسار مش بيتسجل'); return; }
+    if (!st.background) { trackBadge('المسار بيتسجل بس وانت فاتح التطبيق — فعّل «الموقع دايمًا»'); return; }
+    const q = st.queued ? ` · ${st.queued} نقطة مستنية الإرسال` : '';
+    trackBadge(`بيتسجل مسارك ${everyLabel(track.intervalMin)}${q} · ${track.count} نقطة النهاردة`);
+    return;
+  }
+  trackBadge(`بيتسجل مسارك ${everyLabel(track.intervalMin)} · ${track.count} نقطة النهاردة`);
+}
+
+/** تنبيه واضح لو إذن «الموقع دايمًا» مرفوض — المسار هيبقى ناقص */
+function showPermBanner(show) {
+  let el = document.getElementById('bg-perm-banner');
+  if (!show) { if (el) el.classList.add('hidden'); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'bg-perm-banner';
+    el.className = 'geo-banner';
+    el.style.margin = '8px 0';
+    el.innerHTML = '<span>عشان المسار يتسجل والتطبيق في الخلفية، لازم إذن الموقع يبقى «السماح دائمًا».</span>'
+      + '<button type="button" id="bg-perm-btn">اسمح</button>';
+    const host = document.querySelector('.rh-content') || document.body;
+    host.insertBefore(el, host.firstChild);
+    const btn = el.querySelector('#bg-perm-btn');
+    if (btn) btn.addEventListener('click', () => {
+      try { window.AndroidApp.requestBackgroundLocation(); } catch (e) { /* تجاهل */ }
+    });
+  }
+  el.classList.remove('hidden');
+}
+
+/** مزامنة النيتف: التوكن + حالة الشيفت + الـinterval */
+function syncNative() {
+  const on = !!(state.shift && state.shift.active);
+  if (!track.native) {
+    if (on) startTrackLoop(); else stopTrackLoop();
+    paintTrackNote();
+    return;
+  }
   try {
-    const r = await api('/api/track', { method: 'POST', body: { lat: pos.lat, lng: pos.lng, accuracy: state.accuracy, ts: new Date().toISOString() } });
-    extras.lastTrackAt = nowMs;
-    extras.trackCount = r.points || extras.trackCount + 1;
-    const badge = $('#track-note');
-    if (badge) badge.textContent = `بيتسجل مسارك كل ${r.interval_min} دقيقة · ${extras.trackCount} نقطة النهاردة`;
+    if (state.token) window.AndroidApp.setAuth(state.token, location.origin);
+    window.AndroidApp.setShift(on, track.intervalMin);
+  } catch (e) { /* تجاهل */ }
+  track.status = nativeStatus();
+  if (on && track.status && track.status.background === false) showPermBanner(true);
+  else showPermBanner(false);
+  paintTrackNote();
+}
+
+/** زرار «بدء الشيفت» — الشيفت مش بيفتح لوحده بأول زيارة خلاص */
+function ensureShiftStartBtn() {
+  let btn = document.getElementById('shift-start-btn');
+  if (btn) return btn;
+  const end = document.getElementById('shift-end-btn');
+  if (!end || !end.parentNode) return null;
+  btn = document.createElement('button');
+  btn.id = 'shift-start-btn';
+  btn.type = 'button';
+  btn.className = 'rh-endbtn';
+  btn.style.background = 'rgba(255,255,255,.92)';
+  btn.style.color = '#0A3F49';
+  btn.textContent = 'بدء الشيفت';
+  btn.addEventListener('click', onStartShiftClick);
+  end.parentNode.insertBefore(btn, end);
+  return btn;
+}
+
+function paintShiftButtons() {
+  const on = !!(state.shift && state.shift.active);
+  const start = ensureShiftStartBtn();
+  if (start) start.classList.toggle('hidden', on);
+  const end = document.getElementById('shift-end-btn');
+  if (end) end.classList.toggle('hidden', !on);
+}
+
+async function onStartShiftClick() {
+  const btn = document.getElementById('shift-start-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/shift/start', { method: 'POST' });
+    state.shift = r.shift;
+    track.intervalMin = r.interval_min || track.intervalMin;
+    track.lastShiftFlag = true;
+    paintShift();
+    syncNative();
+    toast('الشيفت بدأ — المسار بيتسجل');
+    await refreshTrackCount();
+  } catch (e) {
+    toast(e.message || 'الشيفت مابدأش — جرب تاني');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/** نقطة ربط للواجهة: أي كود بيغيّر حالة الشيفت ينادي window.paintTrackUI() */
+window.paintTrackUI = function () {
+  paintShiftButtons();
+  paintTrackNote();
+};
+
+/** بنلفّ paintShift بتاع app.js عشان أزرار الشيفت والشارة يفضلوا مظبوطين */
+const _paintShift = paintShift;
+paintShift = function () {
+  _paintShift();
+  const on = !!(state.shift && state.shift.active);
+  paintShiftButtons();
+  if (track.lastShiftFlag !== on) { track.lastShiftFlag = on; syncNative(); }
+  paintTrackNote();
+};
+
+async function refreshTrackCount() {
+  try {
+    const r = await api('/api/shift/state');
+    if (r.shift) state.shift = r.shift;
+    if (r.interval_min) track.intervalMin = r.interval_min;
+    if (typeof r.points_today === 'number') track.count = r.points_today;
+    track.status = nativeStatus();
+    paintTrackNote();
+    paintShiftButtons();
   } catch (e) { /* تجاهل */ }
 }
 
+/* ---------- تتبع بالـJS (للمتصفح العادي بس — من غير APK) ---------- */
+async function trackTick() {
+  if (!state.shift || !state.shift.active) return;
+  if (track.native) return; // النيتف هو اللي بيسجل — مفيش تسجيل مزدوج
+  const nowMs = Date.now();
+  const due = track.intervalMin * 60000;
+  if (nowMs - track.lastTickAt < due - 5000) return;
+  const pos = await ensurePosition(false).catch(() => null);
+  if (!pos) return;
+  try {
+    const r = await api('/api/track', {
+      method: 'POST',
+      body: { lat: pos.lat, lng: pos.lng, accuracy: state.accuracy, ts: new Date().toISOString(), source: 'web' },
+    });
+    track.lastTickAt = nowMs;
+    track.count = r.points || track.count + 1;
+    paintTrackNote();
+  } catch (e) { /* النقطة هتتبعت في الدورة اللي بعدها */ }
+}
+
 function startTrackLoop() {
-  if (extras.trackTimer) return;
-  extras.trackTimer = setInterval(trackTick, 20000);
+  if (track.timer) return;
+  track.timer = setInterval(trackTick, 20000);
   trackTick();
+}
+
+function stopTrackLoop() {
+  if (track.timer) { clearInterval(track.timer); track.timer = null; }
 }
 
 async function initTrackSettings() {
   try {
     const r = await api('/api/settings');
-    extras.trackIntervalMin = r.settings.track_interval_min || 2;
-    const badge = $('#track-note');
-    if (badge) badge.textContent = `بيتسجل مسارك كل ${extras.trackIntervalMin} دقيقة وقت الشيفت`;
+    track.intervalMin = (r.track && r.track.interval_min) || r.settings.track_interval_min || 2;
   } catch (e) { /* تجاهل */ }
+  paintTrackNote();
 }
 
 /* تشغيل عند الدخول */
-const _enterApp = enterApp;
+const _enterAppTrack = enterApp;
 enterApp = async function () {
-  await _enterApp();
+  await _enterAppTrack();
   await Promise.all([loadOffers(), initTrackSettings()]);
-  startTrackLoop();
+  track.status = nativeStatus();
+  syncNative();
+  refreshTrackCount();
+  if (track.pollTimer) clearInterval(track.pollTimer);
+  track.pollTimer = setInterval(() => {
+    if (state.shift && state.shift.active) refreshTrackCount();
+  }, 60000);
 };
 
 resetDeals();
