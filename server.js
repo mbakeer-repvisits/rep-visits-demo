@@ -4721,9 +4721,9 @@ const server = http.createServer(async (req, res) => {
     /* --------------------------- المطالبات (تحصيلات) --------------------------- */
     const CLAIM_AGING = [
       { key: 'not_due', label: 'لسه ما استحقتش' },
-      { key: 'b0_30', label: '٠–٣٠ يوم' },
-      { key: 'b31_60', label: '٣١–٦٠ يوم' },
-      { key: 'b61_90', label: '٦١–٩٠ يوم' },
+      { key: 'b0_30', label: 'من ١ إلى ٣٠ يوم' },
+      { key: 'b31_60', label: 'من ٣١ إلى ٦٠ يوم' },
+      { key: 'b61_90', label: 'من ٦١ إلى ٩٠ يوم' },
       { key: 'b90', label: 'أكتر من ٩٠ يوم' },
     ];
     const CLAIM_STATUS_AR = {

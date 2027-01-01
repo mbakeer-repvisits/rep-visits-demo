@@ -41,7 +41,9 @@
   #clm-screen .detail ul{margin:6px 0 0;padding-inline-start:16px}
   #clm-screen .clm-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
   #clm-screen .clm-form .full{grid-column:1/-1}
-  #clm-screen .acts{display:flex;gap:6px;flex-wrap:wrap}
+  #clm-screen .acts{display:flex;gap:6px;flex-wrap:nowrap;white-space:nowrap}
+  #clm-screen .table-wrap{overflow-x:auto}
+  #clm-screen table{min-width:940px}
   #clm-screen .empty{padding:22px;text-align:center;color:#7b8a83}
   #clm-modal{position:fixed;inset:0;background:rgba(10,30,24,.45);z-index:70;display:none;align-items:center;justify-content:center;padding:16px}
   #clm-modal.on{display:flex}
