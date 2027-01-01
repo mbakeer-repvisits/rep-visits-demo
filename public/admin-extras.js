@@ -1313,7 +1313,7 @@ async function saveMyPw(btn) {
 let subsCache = [];
 
 const subDate = (iso) => (iso
-  ? new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+  ? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
   : '—');
 
 function subStatusChip(a) {
@@ -1398,7 +1398,14 @@ document.addEventListener('click', async (e) => {
   }
   const endBtn = e.target.closest && e.target.closest('[data-sub-end]');
   if (endBtn) {
-    if (!confirm('تقفل التجربة على الحساب ده حالًا؟')) return;
+    // تأكيد على مرحلتين بدل نافذة confirm (بتقف الطلب)
+    if (endBtn.dataset.armed !== '1') {
+      endBtn.dataset.armed = '1';
+      endBtn.textContent = 'متأكد؟';
+      setTimeout(() => { if (endBtn.dataset.armed === '1') { endBtn.dataset.armed = ''; endBtn.textContent = 'إنهاء'; } }, 5000);
+      return;
+    }
+    endBtn.dataset.armed = '';
     endBtn.disabled = true;
     try {
       await api('/api/owner/trial-end', { method: 'POST', body: { type: endBtn.dataset.subType, id: endBtn.dataset.subId } });
