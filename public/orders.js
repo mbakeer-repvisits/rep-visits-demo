@@ -1040,13 +1040,19 @@ async function ensureOrderCustomer() {
   if (errBox) errBox.classList.add('hidden');
   const nm = ($('#ord-nc-name').value || '').trim();
   if (!nm) fail('اكتب اسم العميل');
+  const contact = (($('#ord-nc-contact') || {}).value || '').trim();
+  const phone = ((($('#ord-nc-phone') || {}).value || '').replace(/[^0-9+]/g, ''));
+  if (!contact) fail('اكتب اسم المسئول');
+  if (!phone) fail('اكتب رقم التليفون');
+  if (phone.length < 8 || phone.length > 15) fail('رقم التليفون مش صح');
   if (!ordNewPhoto) fail('صوّر يافطة المحل — الصورة مطلوبة');
   const pos = await new Promise((res) => {
     if (!navigator.geolocation) return res(null);
     navigator.geolocation.getCurrentPosition((p) => res(p.coords), () => res(null), { timeout: 9000, maximumAge: 60000 });
   });
   if (!pos) fail('فعّل الـGPS عشان نسجل مكان العميل الجديد');
-  const r = await api('/api/pharmacies', { method: 'POST', body: { name: nm, photo: ordNewPhoto, lat: pos.latitude, lng: pos.longitude } });
+  const ncType = (($('#ord-nc-type') || {}).value || 'pharmacy');
+  const r = await api('/api/pharmacies', { method: 'POST', body: { name: nm, photo: ordNewPhoto, lat: pos.latitude, lng: pos.longitude, contact_name: contact, phone, type: ncType } });
   const ph = r && r.pharmacy;
   if (!ph) throw new Error('معرفتش أسجل العميل');
   if (typeof state !== 'undefined' && Array.isArray(state.pharmacies)) state.pharmacies.push(ph);

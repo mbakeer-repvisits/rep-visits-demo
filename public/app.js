@@ -659,6 +659,42 @@ async function openVisitModal(preselectId) {
   if (typeof syncCodingGate === 'function') syncCodingGate();
 }
 
+/* ------------------- تعديل بيانات العميل من شاشة الزيارة ------------------- */
+let editClientId = null;
+function openClientEdit() {
+  const ph = selectedPharmacy();
+  if (!ph) { toast('اختار العميل الأول'); return; }
+  editClientId = ph.id;
+  $('#cle-name').value = ph.name || '';
+  $('#cle-contact').value = ph.contact_name || '';
+  $('#cle-phone').value = ph.phone || '';
+  $('#cle-address').value = ph.address || '';
+  $('#cle-type').value = ph.type || 'pharmacy';
+  $('#cl-edit-modal').classList.remove('hidden');
+}
+async function saveClientEdit() {
+  if (!editClientId) return;
+  const body = {
+    name: $('#cle-name').value.trim(),
+    contact_name: $('#cle-contact').value.trim(),
+    phone: $('#cle-phone').value.trim(),
+    address: $('#cle-address').value.trim(),
+    type: $('#cle-type').value,
+  };
+  if (!body.name) { toast('اسم العميل مطلوب'); return; }
+  if (!body.contact_name) { toast('اسم المسئول مطلوب'); return; }
+  if (!body.phone) { toast('رقم التليفون مطلوب'); return; }
+  try {
+    const r = await api('/api/clients/' + editClientId, { method: 'PATCH', body: JSON.stringify(body) });
+    const ph = state.pharmacies.find((p) => p.id === editClientId);
+    if (ph) Object.assign(ph, r.client);
+    $('#cl-edit-modal').classList.add('hidden');
+    toast('بيانات العميل اتحدثت ✓');
+    await loadPharmacies();
+    renderPharmacies();
+  } catch (e) { toast(e.message); }
+}
+
 $('#visit-btn').addEventListener('click', () => openVisitModal());
 $('#visit-photo-btn').addEventListener('click', () => $('#visit-photo').click());
 $('#visit-photo').addEventListener('change', (e) => readPhoto(e.target.files[0], '#visit-photo-preview', (d) => (state.visitPhoto = d)));
@@ -856,7 +892,9 @@ $('#add-save').addEventListener('click', async () => {
   const name = $('#add-name').value.trim();
   if (!name) return toast('اكتب اسم العميل');
   const phone = ($('#add-phone').value || '').replace(/[^0-9+]/g, '');
-  if (phone && (phone.length < 8 || phone.length > 15)) return toast('رقم التليفون مش صح');
+  if (!($('#add-contact').value || '').trim()) return toast('اكتب اسم المسئول');
+  if (!phone) return toast('اكتب رقم التليفون');
+  if (phone.length < 8 || phone.length > 15) return toast('رقم التليفون مش صح');
   const ll = state.addMarker.getLatLng();
   const btn = $('#add-save');
   btn.disabled = true;
@@ -906,3 +944,8 @@ function escapeHtml(s) {
 }
 
 boot();
+
+const _ecBtn = document.getElementById('visit-edit-client');
+if (_ecBtn) _ecBtn.addEventListener('click', openClientEdit);
+const _ecSave = document.getElementById('cle-save');
+if (_ecSave) _ecSave.addEventListener('click', saveClientEdit);

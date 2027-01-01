@@ -428,6 +428,8 @@
       <button id="visit-code-btn" type="button" class="btn primary small">اعمل تكويد</button>
     </div>
 
+    <button id="visit-edit-client" type="button" class="btn ghost small" style="margin:6px 0 2px">✎ تعديل بيانات العميل</button>
+
     <div class="photo-row">
       <input id="visit-photo" type="file" accept="image/*" capture="environment" hidden>
       <button id="visit-photo-btn" class="photo-btn">
@@ -582,6 +584,21 @@
     <div id="ord-newcust" class="hidden">
       <label class="field">اسم العميل الجديد
         <input id="ord-nc-name" autocomplete="off" placeholder="مثال: صيدلية النور">
+      </label>
+      <label class="field">اسم المسئول <span class="req">مطلوب</span>
+        <input id="ord-nc-contact" autocomplete="off" placeholder="اسم المسئول عن المكان">
+      </label>
+      <label class="field">رقم التليفون <span class="req">مطلوب</span>
+        <input id="ord-nc-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="01...">
+      </label>
+      <label class="field">نوع العميل
+        <select id="ord-nc-type">
+          <option value="pharmacy">صيدلية</option>
+          <option value="hospital">مستشفى</option>
+          <option value="clinic">عيادة</option>
+          <option value="store">مخزن</option>
+          <option value="hyper">هايبر</option>
+        </select>
       </label>
       <div class="photo-row">
         <input id="ord-nc-photo" type="file" accept="image/*" capture="environment" hidden>
@@ -879,5 +896,28 @@ if ('serviceWorker' in navigator) {
   el.addEventListener('click', hide);
 })();
 </script>
+<div id="cl-edit-modal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تعديل بيانات العميل</h3>
+      <button class="close" data-close="cl-edit-modal">إغلاق</button>
+    </div>
+    <label class="field">اسم العميل<input id="cle-name" type="text"></label>
+    <label class="field">اسم المسئول<input id="cle-contact" type="text"></label>
+    <label class="field">رقم التليفون<input id="cle-phone" type="tel" inputmode="tel"></label>
+    <label class="field">العنوان<input id="cle-address" type="text"></label>
+    <label class="field">نوع العميل
+      <select id="cle-type">
+        <option value="pharmacy">صيدلية</option>
+        <option value="hospital">مستشفى</option>
+        <option value="clinic">عيادة</option>
+        <option value="store">مخزن</option>
+        <option value="hyper">هايبر</option>
+        <option value="distributor">موزع</option>
+      </select>
+    </label>
+    <button id="cle-save" class="btn primary block" type="button">حفظ البيانات</button>
+  </div>
+</div>
 </body>
 </html>

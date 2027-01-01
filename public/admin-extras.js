@@ -712,6 +712,14 @@ window.addEventListener('load', () => {
       clearInterval(wait);
       loadStale(false);
       api('/api/me').then((me) => {
+        // مسمّى العميل حسب نوع الشركة (صيدليات/مستشفيات/عيادات/مخازن/هايبرات)
+        const terms = (me.user && me.user.client_terms) || {};
+        if (terms.plural) {
+          const tabBtn = document.querySelector('[data-tab="clients"]');
+          if (tabBtn) tabBtn.textContent = terms.plural;
+          const titles = document.querySelectorAll('#tab-clients .section-title');
+          titles.forEach((el) => { if (el.textContent.indexOf('عملاء') > -1) el.textContent = 'قاعدة ' + terms.plural + ' للشركة'; });
+        }
         const owner = !!(me.user && me.user.owner);
         const btn = $('#tab-btn-subs');
         if (btn) btn.style.display = owner ? '' : 'none';
