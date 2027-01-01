@@ -230,6 +230,9 @@ $('#pw-save').addEventListener('click', async () => {
     state.user.must_change_password = false;
     $('#pw-modal').classList.add('hidden');
     toast('اتغيّرت ✓');
+    if (state.pendingAdminRedirect || state.user.role === 'admin' || state.user.role === 'super') {
+      setTimeout(() => { window.location.href = '/ops.html'; }, 600);
+    }
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
 });
@@ -237,7 +240,15 @@ $('#pw-save').addEventListener('click', async () => {
 async function enterApp() {
   if (state.user && (state.user.role === 'admin' || state.user.role === 'super')) {
     // حساب المشرف ليه لوحة خاصة — منعملش له شاشة مندوب
-    window.location.href = '/admin';
+    // أول دخول بعد ريسِت: لازم يغيّر الباسورد قبل ما يروح للوحة
+    if (state.user.must_change_password) {
+      $('#login-screen').classList.add('hidden');
+      $('#app-screen').classList.remove('hidden');
+      maybeAskPassword();
+      state.pendingAdminRedirect = true;
+      return;
+    }
+    window.location.href = '/ops.html';
     return;
   }
   $('#login-screen').classList.add('hidden');
