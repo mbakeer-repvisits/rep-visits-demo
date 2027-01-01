@@ -545,8 +545,10 @@ table.admin-table th:last-child,table.admin-table td:last-child{width:120px;text
 .big-back:active{transform:scale(.99)}
 body.has-big-back .content{padding-bottom:110px}
 /* المودالات: مساحة كافية تحت عشان آخر زرار (حفظ/مراجعة) يبقى فوق شريط الرجوع بمسافة واضحة */
-body.has-big-back .sheet{padding-bottom:calc(124px + env(safe-area-inset-bottom))}
-body.has-big-back .sheet > *:last-child{margin-bottom:8px}
+body.has-big-back .sheet{padding-bottom:calc(164px + env(safe-area-inset-bottom))}
+body.has-big-back .sheet > *:last-child{margin-bottom:14px}
+body.has-big-back .sheet .ord-actions,
+body.has-big-back .sheet .vs-foot{padding-bottom:6px}
 body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
 
 /* --- أصناف شركة: بتيجي لما يكتب/يقول اسم شركة --- */
@@ -645,38 +647,38 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
 /* ==================== داشبورد غامق (زي المرجع) ==================== */
 .dash-dark{background:#0f2b25;border-radius:18px;padding:12px;color:#e8f5f0}
 .dash-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:linear-gradient(90deg,#14453a,#10382f);border:1px solid #1e5a4b;border-radius:14px;padding:10px 14px;margin-bottom:10px}
-.dash-title{font-size:14.5px;font-weight:800;letter-spacing:.6px;color:#a9bcff}
-.dash-live{font-size:10.5px;color:#9aa5cc}
+.dash-title{font-size:14.5px;font-weight:800;letter-spacing:.6px;color:#bfe8da}
+.dash-live{font-size:10.5px;color:#9ec4b6}
 .dash-dark .dash-seg{background:#123a31;border:1px solid #1e5a4b;border-radius:10px;padding:3px}
 .dash-dark .dash-seg button{color:#a9d8c8;font-size:11.5px;padding:5px 12px}
 .dash-dark .dash-seg button.active{background:var(--ok,#0e7c66);color:#fff}
 .dash-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
-.kpi{background:linear-gradient(160deg,#2b3159,#10382f);border:1px solid #1e5a4b;border-radius:14px;padding:12px 14px;cursor:pointer;transition:.15s}
+.kpi{background:linear-gradient(160deg,#155043,#0f2b25);border:1px solid #1e5a4b;border-radius:14px;padding:12px 14px;cursor:pointer;transition:.15s}
 .kpi:hover{border-color:var(--ok,#0e7c66);transform:translateY(-1px)}
 .kpi b{display:block;font-size:25px;font-weight:800;color:#fff;line-height:1.2}
-.kpi span{font-size:11px;color:#9aa5cc;display:block;margin-top:2px}
-.kpi i{font-size:10px;color:#7f8bb8;font-style:normal;display:block;margin-top:3px}
+.kpi span{font-size:11px;color:#a9d8c8;display:block;margin-top:2px}
+.kpi i{font-size:10px;color:#86a99d;font-style:normal;display:block;margin-top:3px}
 .dash-main{display:grid;grid-template-columns:1.05fr 1fr;gap:10px}
 .dash-left{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dash-right{display:grid;grid-template-rows:auto auto;gap:10px}
-.panel{background:#212543;border:1px solid #343a63;border-radius:14px;padding:11px 12px;min-height:120px}
-.panel h4{margin:0 0 8px;font-size:11.5px;font-weight:700;color:#a9b4dc}
+.panel{background:#12332b;border:1px solid #1e5a4b;border-radius:14px;padding:11px 12px;min-height:120px}
+.panel h4{margin:0 0 8px;font-size:11.5px;font-weight:700;color:#a9d8c8}
 .dash-list{list-style:none;margin:0;padding:0}
-.dash-list li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #2c3157;cursor:pointer}
+.dash-list li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1e5a4b;cursor:pointer}
 .dash-list li:last-child{border-bottom:0}
 .dash-list .v-name{color:#e8f5f0;font-size:12.5px;font-weight:700}
 .dash-list .v-note{color:#86a99d;font-size:11px}
 .dash-dark .tag{background:#1a4d40;color:#cfeee2;border-color:#236152}
 .dash-dark .dash-go{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:#17453a;color:#9ed3c2;font-size:15px;flex:0 0 auto}
-.dash-map{height:170px;border-radius:10px;overflow:hidden;background:#1b1f3b}
+.dash-map{height:170px;border-radius:10px;overflow:hidden;background:#0b2b23}
 .dash-table th{background:#14453a;color:#cfeee2}
-.dash-table td{color:#dfe4f7;border-color:#2c3157}
+.dash-table td{color:#dfeee9;border-color:#1e5a4b}
 .dash-dark .empty{color:#86a99d}
 .hbar{display:flex;align-items:center;gap:8px;margin:6px 0}
-.hbar span{font-size:10.5px;color:#9aa5cc;min-width:52px;text-align:left;direction:rtl}
-.hbar .track{flex:1;height:9px;border-radius:6px;background:#2c3157;overflow:hidden}
+.hbar span{font-size:10.5px;color:#a9d8c8;min-width:52px;text-align:left;direction:rtl}
+.hbar .track{flex:1;height:9px;border-radius:6px;background:#1e5a4b;overflow:hidden}
 .hbar .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--ok,#0e7c66),#3fbf95)}
-.hbar b{font-size:10.5px;color:#dfe4f7;min-width:34px;text-align:right}
+.hbar b{font-size:10.5px;color:#dfeee9;min-width:34px;text-align:right}
 .vbar-wrap{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px}
 .vbar-wrap .col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
 .vbar-wrap .bar{border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--ok,#0e7c66),#2fa87f);flex:1;min-width:0;min-height:2px}
