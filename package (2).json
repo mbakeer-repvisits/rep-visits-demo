@@ -1,0 +1,19 @@
+{
+  "name": "rep-visits-demo",
+  "version": "1.4.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node migrate.js",
+    "test:api": "node scripts/test-api.js",
+    "test:parser": "node scripts/test-parser.js",
+    "test:fulfil": "node scripts/test-fulfil.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
