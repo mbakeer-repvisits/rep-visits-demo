@@ -2241,14 +2241,8 @@ const server = http.createServer(async (req, res) => {
         const ev = evaluateGeofence(me.id, { lat, lng }, false);
         if (ev.nearest && ev.distance_m <= GEOFENCE_M) ph = ev.nearest;
       }
-      // شرط التكويد: مينفعش تسجيل زيارة لصيدلية مش متكوّدة (بالمندوب نفسه أو من الشركة)
-      if (ph && !isCodedFor(ph.id, me.id)) {
-        return send(res, 409, {
-          error: 'العميل مش مسجل من قبل',
-          code: 'needs_coding',
-          pharmacy: { id: ph.id, name: ph.name },
-        });
-      }
+      // التكويد بقى اقتراح/تنبيه مش شرط: الزيارة بتتسجل حتى لو العميل مش متكوّد.
+      const needsCoding = !!(ph && !isCodedFor(ph.id, me.id));
       // شرط الموقع: الزيارة متتسجلش من بره نطاق العميل
       if (ph) {
         const dist = distanceM({ lat, lng }, ph);
