@@ -593,6 +593,33 @@ function inScope(me, target) {
   return tb.some((b) => sc.branches.includes(b));
 }
 function userById(uid) { return (db.users || []).find((x) => x.id === uid) || null; }
+/** كل المستخدمين اللي في نطاق المستخدم الحالي (null = الكل) */
+function repIdsInScope(me) {
+  const sc = scopeOf(me);
+  if (sc.all) return null;
+  const ids = new Set([me.id]);
+  for (const u of db.users || []) {
+    if (sc.company_id) {
+      if (!u.company_id || u.company_id !== sc.company_id) continue;
+    }
+    if (sc.branches && !branchesOf(u).some((b) => sc.branches.includes(b))) continue;
+    ids.add(u.id);
+  }
+  return ids;
+}
+function canSeeRep(me, repId) {
+  const ids = repIdsInScope(me);
+  return ids === null || ids.has(repId);
+}
+/** العميل مربوط بالفرع (area) — مش بالشركة، فالعزل عليه بالفروع */
+function canSeeClient(me, ph) {
+  const sc = scopeOf(me);
+  if (sc.all) return true;
+  // العميل بتاع شركة تانية = ممنوع
+  if (sc.company_id && ph.company_id && ph.company_id !== sc.company_id) return false;
+  if (!sc.branches) return true;
+  return sc.branches.includes(ph.area);
+}
 /** تحقق من الفروع حسب الدور: مدير منطقة = فرع أو أكتر، مدير فرع/مندوب = فرع واحد، مسئول الشركة = شركته كلها */
 function normalizeBranches(role, branches) {
   const list = (Array.isArray(branches) ? branches : []).map((x) => String(x || '').trim()).filter(Boolean);
@@ -1228,7 +1255,7 @@ function filterOrders(params, me) {
   const onlyId = params.get('order_id') || '';
   return (db.orders || [])
     .filter((o) => (onlyId ? o.id === onlyId : true))
-    .filter((o) => (isAdmin(me) ? true : o.rep_id === me.id))
+    .filter((o) => (isAdmin(me) ? canSeeRep(me, o.rep_id) : o.rep_id === me.id))
     .filter((o) => {
       const d = dateKey(new Date(o.created_at));
       if (from && d < from) return false;
@@ -2600,7 +2627,8 @@ const server = http.createServer(async (req, res) => {
       const status = q.get('status') || 'approved';
       let list = db.pharmacies
         .filter((x) => x.status !== 'rejected')
-        .filter((x) => (status === 'all' ? true : x.status === status));
+        .filter((x) => (status === 'all' ? true : x.status === status))
+        .filter((x) => canSeeClient(me, x));
       if (!isNaN(lat) && !isNaN(lng)) {
         list = list
           .map((x) => ({ ...x, distance_m: distanceM({ lat, lng }, x) }))
@@ -2638,6 +2666,7 @@ const server = http.createServer(async (req, res) => {
       if (phone && (phone.length < 8 || phone.length > 15)) return send(res, 400, { error: 'رقم التليفون مش صح' });
       const ph = {
         id: id('ph'), name, lat, lng, address: String(b.address || '').trim(),
+        company_id: me.company_id || null,
         type: typeCode, class: cls,
         contact_name: String(b.contact_name || '').trim(), phone,
         status: 'pending', photo: savePhoto(b.photo, 'ph'),
@@ -2654,7 +2683,7 @@ const server = http.createServer(async (req, res) => {
       const today = dateKey();
       const list = db.visits
         .filter((v) => (q.get('all') === '1' ? true : dateKey(new Date(v.created_at)) === today))
-        .filter((v) => (isAdmin(me) || v.rep_id === me.id))
+        .filter((v) => (isAdmin(me) ? canSeeRep(me, v.rep_id) : v.rep_id === me.id))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .map(publicVisit);
       return send(res, 200, { visits: list, date: today });
@@ -3158,7 +3187,8 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/admin/summary' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
-      const reps = db.users.filter((u) => u.role === 'rep').map((u) => {
+      const scopeReps = repIdsInScope(me);
+      const reps = db.users.filter((u) => u.role === 'rep' && (scopeReps === null || scopeReps.has(u.id))).map((u) => {
         const s = shiftOf(u.id);
         const visitsToday = db.visits.filter(
           (v) => v.rep_id === u.id && dateKey(new Date(v.created_at)) === dateKey()
@@ -3517,6 +3547,7 @@ const server = http.createServer(async (req, res) => {
       const o = db.orders.find((x) => x.id === om[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
       if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (isAdmin(me) && !isOwner(me) && !canSeeRep(me, o.rep_id)) return send(res, 403, { error: 'الطلب ده بره نطاقك' });
       return send(res, 200, { order: publicOrder(o) });
     }
 
@@ -3524,6 +3555,7 @@ const server = http.createServer(async (req, res) => {
       const o = db.orders.find((x) => x.id === om[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
       if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (isAdmin(me) && !isOwner(me) && !canSeeRep(me, o.rep_id)) return send(res, 403, { error: 'الطلب ده بره نطاقك' });
       if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
       const b = await readBody(req);
       if (b.items) {
@@ -3544,6 +3576,7 @@ const server = http.createServer(async (req, res) => {
       const o = db.orders.find((x) => x.id === lineM[1]);
       if (!o) return send(res, 404, { error: 'الطلب مش موجود' });
       if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (isAdmin(me) && !isOwner(me) && !canSeeRep(me, o.rep_id)) return send(res, 403, { error: 'الطلب ده بره نطاقك' });
       if (o.status === 'sent') return send(res, 400, { error: 'الطلب اترسل خلاص — مينفعش يتعدل' });
       const b = await readBody(req);
       const idx = (o.items || []).findIndex((l) => l.id === b.line_id);
@@ -3573,6 +3606,7 @@ const server = http.createServer(async (req, res) => {
       if (i < 0) return send(res, 404, { error: 'الطلب مش موجود' });
       const o = db.orders[i];
       if (!isAdmin(me) && o.rep_id !== me.id) return send(res, 403, { error: 'الطلب ده مش بتاعك' });
+      if (isAdmin(me) && !isOwner(me) && !canSeeRep(me, o.rep_id)) return send(res, 403, { error: 'الطلب ده بره نطاقك' });
       if (o.status === 'sent' && !isAdmin(me)) return send(res, 400, { error: 'الطلب اترسل — مينفعش يتمسح' });
       db.orders.splice(i, 1);
       saveDb();
@@ -3859,8 +3893,13 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/admin/customers' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي لمسئول الشركة بس' });
-      const list = customersList(q);
-      const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep').flatMap((u) => branchesOf(u)))].sort();
+      const scC = scopeOf(me);
+      const list = customersList(q).filter((x) => {
+        if (scC.all) return true;
+        if (scC.company_id && x.company_id && x.company_id !== scC.company_id) return false;
+        return !scC.branches || scC.branches.includes(x.area);
+      });
+      const branches = [...new Set((db.users || []).filter((u) => u.role === 'rep' && (scC.all || !scC.branches ? true : branchesOf(u).some((b) => scC.branches.includes(b)))).flatMap((u) => branchesOf(u)))].sort();
       return send(res, 200, {
         count: list.length, customers: list, branches, types: CLIENT_TYPES,
         summary: {
@@ -4431,7 +4470,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/collections' && req.method === 'GET') {
       const day = q.get('date') || '';
       const rows = (db.collections || [])
-        .filter((c) => (isAdmin(me) ? true : c.rep_id === me.id))
+        .filter((c) => (isAdmin(me) ? canSeeRep(me, c.rep_id) : c.rep_id === me.id))
         .filter((c) => (day ? dateKey(new Date(c.due_at)) === day : true))
         .sort((a, b2) => new Date(a.due_at) - new Date(b2.due_at))
         .map((c) => ({ ...c, date: dateKey(new Date(c.due_at)), time: timeLabel(c.due_at) }));
@@ -5100,7 +5139,7 @@ const server = http.createServer(async (req, res) => {
       if (!co) return { co: null, list: [] };
       const brs = new Set((db.users || []).filter((u) => u.company_id === cid).flatMap((u) => branchesOf(u)));
       const ids = new Set((db.users || []).filter((u) => u.company_id === cid).map((u) => u.id));
-      const list = (db.pharmacies || []).filter((ph) => brs.has(ph.area) || ids.has(ph.created_by));
+      const list = (db.pharmacies || []).filter((ph) => ph.company_id === cid || brs.has(ph.area) || ids.has(ph.created_by));
       return { co, list };
     }
     function clientRow(ph) {
