@@ -324,7 +324,7 @@ function payDueOf(c) {
   const total = list.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
   if (list.length) return { amount: total, period: String(list[0].period || '') };
   const st = companyPayStateLite(c);
-  if (st === 'trial') return { amount: 0, period: '' };
+  if (st === 'trial' || st === 'paid') return { amount: 0, period: '' };
   return { amount: companyPriceLite(c), period: dateKey(new Date()).slice(0, 7) };
 }
 function companyPayStateLite(c) {
@@ -4288,6 +4288,29 @@ const server = http.createServer(async (req, res) => {
         })),
         companies: (db.companies || []).map((c) => ({ id: c.id, name: c.name || '' })),
       });
+    }
+
+    if (p === '/api/owner/users' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'إضافة مستخدمين لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      const username = String(b.username || '').trim().toLowerCase();
+      const password = String(b.password || '').trim();
+      if (!name || !username || password.length < 4) return send(res, 400, { error: 'الاسم واسم الدخول وكلمة مرور ٤ حروف على الأقل' });
+      if (username === OWNER_USERNAME) return send(res, 400, { error: 'اسم الدخول ده محجوز للمالك' });
+      if ((db.users || []).some((u) => u.username === username)) return send(res, 400, { error: 'اسم المستخدم مستخدم بالفعل' });
+      const cid = b.company_id ? String(b.company_id) : null;
+      if (cid && !(db.companies || []).some((c) => c.id === cid)) return send(res, 404, { error: 'الشركة مش موجودة' });
+      const role = ['rep', 'admin', 'super'].includes(b.role) ? b.role : 'rep';
+      const u = {
+        id: id('u'), name, username, password, role, company_id: cid,
+        phone: normPhone(b.phone) || '', active: true, created_at: now(),
+      };
+      ensureTrial(u, u.created_at);
+      db.users = db.users || [];
+      db.users.push(u);
+      saveDb();
+      return send(res, 200, { user: { id: u.id, name: u.name, username: u.username, role: u.role, company_id: cid } });
     }
 
     const ouM = /^\/api\/owner\/users\/([\w]+)$/.exec(p);
