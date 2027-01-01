@@ -286,6 +286,13 @@
     if (sv) sv.textContent = 'تأكيد الزيارة';
     const rs = q('#visit-reason');
     if (rs) rs.value = 'visit_only';
+    const fc = q('#form-cust');
+    if (fc) {
+      const nm = (q('#visit-pharmacy-name') ? q('#visit-pharmacy-name').value.trim() : '')
+        || (q('#act-customer') ? q('#act-customer').textContent.trim() : '');
+      fc.textContent = nm || 'العميل';
+      fc.classList.remove('hidden');
+    }
     showStep('form');
   });
   const actOrder = q('#visit-act-order');
