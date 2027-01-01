@@ -4650,6 +4650,7 @@ const server = http.createServer(async (req, res) => {
         ref_code: c.ref_code || '', pay_token: c.pay_token || '',
         pay_url: c.pay_token ? ('/pay/' + c.pay_token) : '',
         pay_views: Number(c.pay_views) || 0, pay_viewed_at: c.pay_viewed_at || null,
+        claims: claimsSummaryOf(c.id, dateKey(new Date())),
         last_payment: lp
           ? { amount: Number(lp.amount) || 0, period: payMonthOf(lp), paid_at: lp.paid_at || lp.created_at || null, status: lp.status === 'paid' ? 'paid' : 'due' }
           : null,
@@ -4671,6 +4672,148 @@ const server = http.createServer(async (req, res) => {
       const m = Number(period.slice(5, 7));
       const day = new Date(Date.UTC(y, m, 0)).getUTCDate();
       return endOfDayCairo(period + '-' + String(day).padStart(2, '0'));
+    }
+
+    /* --------------------------- المطالبات (تحصيلات) --------------------------- */
+    const CLAIM_AGING = [
+      { key: 'not_due', label: 'لسه ما استحقتش' },
+      { key: 'b0_30', label: '٠–٣٠ يوم' },
+      { key: 'b31_60', label: '٣١–٦٠ يوم' },
+      { key: 'b61_90', label: '٦١–٩٠ يوم' },
+      { key: 'b90', label: 'أكتر من ٩٠ يوم' },
+    ];
+    const CLAIM_STATUS_AR = {
+      draft: 'مسودة', due: 'مستحقة', partial: 'مدفوعة جزئيًا',
+      paid: 'مدفوعة', overdue: 'متأخرة', cancelled: 'ملغاة',
+    };
+    const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+    function claimsOf(companyId) {
+      return (db.claims || []).filter((c) => !companyId || c.company_id === companyId);
+    }
+    function claimPaid(c) { return round2((c.payments || []).reduce((s, x) => s + (Number(x.amount) || 0), 0)); }
+    function claimCalc(c, today) {
+      const amount = round2(c.amount);
+      const paid = claimPaid(c);
+      const remaining = Math.max(0, round2(amount - paid));
+      let status = 'due';
+      if (c.status === 'cancelled') status = 'cancelled';
+      else if (c.status === 'draft') status = 'draft';
+      else if (remaining <= 0.009) status = 'paid';
+      else if (c.due_date && c.due_date < today) status = 'overdue';
+      else if (paid > 0) status = 'partial';
+      const late = status === 'overdue' && c.due_date
+        ? Math.max(0, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(c.due_date + 'T00:00:00Z')) / 86400000))
+        : 0;
+      let bucket = 'closed';
+      if (remaining > 0.009 && status !== 'cancelled' && status !== 'draft') {
+        if (!c.due_date || c.due_date >= today) bucket = 'not_due';
+        else if (late <= 30) bucket = 'b0_30';
+        else if (late <= 60) bucket = 'b31_60';
+        else if (late <= 90) bucket = 'b61_90';
+        else bucket = 'b90';
+      }
+      return { amount, paid, remaining, status, late, bucket };
+    }
+    function claimRow(c, today) {
+      const k = claimCalc(c, today);
+      const co = (db.companies || []).find((x) => x.id === c.company_id) || {};
+      return {
+        id: c.id, no: c.no || '', company_id: c.company_id, company_name: co.name || '',
+        period_from: c.period_from || '', period_to: c.period_to || '',
+        amount: k.amount, paid: k.paid, remaining: k.remaining,
+        due_date: c.due_date || '', status: k.status, status_label: CLAIM_STATUS_AR[k.status] || '',
+        days_late: k.late, bucket: k.bucket, notes: c.notes || '', attachment: c.attachment || null,
+        payments: (c.payments || []).slice().sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || ''))),
+        created_at: c.created_at || null, created_by: c.created_by || '',
+        cancelled: c.status === 'cancelled', is_draft: c.status === 'draft',
+      };
+    }
+    function claimTotalsOf(list, today) {
+      const rows = list.map((c) => claimRow(c, today));
+      const live = rows.filter((r) => r.status !== 'cancelled' && r.status !== 'draft');
+      const open = live.filter((r) => r.status !== 'paid');
+      const overdue = open.filter((r) => r.status === 'overdue');
+      const aging = { not_due: 0, b0_30: 0, b31_60: 0, b61_90: 0, b90: 0 };
+      for (const r of open) if (aging[r.bucket] != null) aging[r.bucket] = round2(aging[r.bucket] + r.remaining);
+      return {
+        rows,
+        totals: {
+          count: rows.length,
+          open_count: open.length,
+          amount: round2(live.reduce((s, r) => s + r.amount, 0)),
+          paid: round2(live.reduce((s, r) => s + r.paid, 0)),
+          remaining: round2(open.reduce((s, r) => s + r.remaining, 0)),
+          overdue_remaining: round2(overdue.reduce((s, r) => s + r.remaining, 0)),
+          overdue_count: overdue.length,
+          cancelled_count: rows.filter((r) => r.status === 'cancelled').length,
+        },
+        aging,
+      };
+    }
+    function nextClaimNo(companyId) {
+      const prefix = 'CLM-' + dateKey(new Date()).slice(0, 4) + '-';
+      const used = (db.claims || [])
+        .filter((c) => c.company_id === companyId && String(c.no || '').startsWith(prefix))
+        .map((c) => Number(String(c.no).slice(prefix.length)) || 0);
+      return prefix + String((used.length ? Math.max.apply(null, used) : 0) + 1).padStart(4, '0');
+    }
+    function claimInPeriod(c, from, to) {
+      const pf = c.period_from || '';
+      const pt = c.period_to || pf;
+      if (from && pt && pt < from) return false;
+      if (to && pf && pf > to) return false;
+      return true;
+    }
+    function claimsSummaryOf(companyId, today) {
+      const t = claimTotalsOf(claimsOf(companyId), today);
+      return { due: t.totals.remaining, overdue: t.totals.overdue_remaining, open: t.totals.open_count, count: t.totals.count };
+    }
+    function claimsXlsx(companyName, from, to, t) {
+      const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const periodLabel = (from || to) ? ('من ' + (from || 'البداية') + ' إلى ' + (to || 'النهاردة')) : 'كل الفترات';
+      const summaryRows = [
+        ['عدد المطالبات', round2(t.totals.count), 'int'],
+        ['عدد المطالبات المفتوحة', round2(t.totals.open_count), 'int'],
+        ['إجمالي المطالبات', round2(t.totals.amount), 'money'],
+        ['المحصّل', round2(t.totals.paid), 'money'],
+        ['المتبقي (المستحق)', round2(t.totals.remaining), 'money'],
+        ['منه متأخر', round2(t.totals.overdue_remaining), 'money'],
+        ['عدد المتأخر', round2(t.totals.overdue_count), 'int'],
+        ['نسبة التحصيل %', t.totals.amount > 0 ? Math.round((t.totals.paid / t.totals.amount) * 1000) / 10 : 0, 'money'],
+      ];
+      for (const a of CLAIM_AGING) summaryRows.push(['تأخير ' + a.label, round2(t.aging[a.key] || 0), 'money']);
+      const cols = [
+        { title: 'رقم المطالبة', width: 16 }, { title: 'من', width: 12 }, { title: 'إلى', width: 12 },
+        { title: 'المبلغ', width: 14, type: 'money' }, { title: 'المدفوع', width: 14, type: 'money' },
+        { title: 'المتبقي', width: 14, type: 'money' }, { title: 'الاستحقاق', width: 12 },
+        { title: 'الحالة', width: 14 }, { title: 'أيام التأخير', width: 12, type: 'int' },
+        { title: 'شريحة التأخير', width: 16 }, { title: 'ملاحظات', width: 32 },
+      ];
+      const rows = t.rows.map((r) => [
+        r.no, r.period_from, r.period_to, r.amount, r.paid, r.remaining, r.due_date,
+        r.status_label, r.days_late,
+        (CLAIM_AGING.find((a) => a.key === r.bucket) || {}).label || '—',
+        r.notes,
+      ]);
+      rows.push(['', '', '', '', '', '', '', '', '', '', '']);
+      rows.push(['الإجماليات', '', '', t.totals.amount, t.totals.paid, t.totals.remaining, '', '', t.totals.overdue_count, 'متأخر: ' + round2(t.totals.overdue_remaining), '']);
+      return buildXlsx([
+        {
+          name: 'ملخص',
+          title: 'ملخص مطالبات — ' + companyName,
+          subtitle: periodLabel + ' • تاريخ التصدير: ' + stamp,
+          columns: [{ title: 'البند', width: 26 }, { title: 'القيمة', width: 16, type: 'money' }, { title: '', width: 4 }],
+          rows: summaryRows,
+        },
+        {
+          name: 'المطالبات',
+          title: 'مطالبات — ' + companyName,
+          subtitle: periodLabel + ' • عدد المطالبات: ' + t.rows.length + ' • تاريخ التصدير: ' + stamp,
+          columns: cols,
+          rows: rows.length ? rows : [['مفيش مطالبات في الفترة دي', '', '', '', '', '', '', '', '', '', '']],
+        },
+      ]);
     }
 
     if (p === '/api/owner/overview' && req.method === 'GET') {
@@ -4699,6 +4842,10 @@ const server = http.createServer(async (req, res) => {
         companies_trial: rows.filter((r) => r.status === 'trial').length,
         companies_late: lateRows.length,
         overdue_amount: overdueAmount,
+        claims: (() => {
+          const ct = claimTotalsOf(claimsOf(''), today);
+          return { outstanding: ct.totals.remaining, overdue: ct.totals.overdue_remaining, open_count: ct.totals.open_count, count: ct.totals.count, aging: ct.aging };
+        })(),
         users_total: (db.users || []).length,
         users_active: (db.users || []).filter((u) => u.active !== false).length,
         today: {
@@ -4773,6 +4920,147 @@ const server = http.createServer(async (req, res) => {
       if (b.active === true || b.active === false) c.active = b.active;
       saveDb();
       return send(res, 200, { company: ownerCompanyRow(c) });
+    }
+
+    /* --------------------------- مسارات المطالبات --------------------------- */
+    if (p === '/api/owner/claims' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
+      const today = dateKey(new Date());
+      const cid = String(q.get('company_id') || '');
+      const from = isDay(q.get('from')) ? String(q.get('from')) : '';
+      const to = isDay(q.get('to')) ? String(q.get('to')) : '';
+      const st = String(q.get('status') || '');
+      let list = claimsOf(cid).filter((c) => claimInPeriod(c, from, to));
+      if (st && st !== 'all') {
+        list = list.filter((c) => {
+          const r = claimRow(c, today);
+          return st === 'open'
+            ? (r.status !== 'paid' && r.status !== 'cancelled' && r.status !== 'draft')
+            : st === 'closed' ? (r.status === 'paid' || r.status === 'cancelled')
+              : r.status === st;
+        });
+      }
+      const t = claimTotalsOf(list, today);
+      t.rows.sort((a, b) => String(b.period_to || '').localeCompare(String(a.period_to || '')) || String(b.no).localeCompare(String(a.no)));
+      return send(res, 200, {
+        currency: 'ج.م', company_id: cid, from, to, status: st || 'all',
+        claims: t.rows, totals: t.totals, aging: t.aging, aging_labels: CLAIM_AGING,
+        statuses: Object.keys(CLAIM_STATUS_AR).map((k) => ({ key: k, label: CLAIM_STATUS_AR[k] })),
+        companies: (db.companies || []).map((c) => ({ id: c.id, name: c.name || '' })),
+      });
+    }
+
+    if (p === '/api/owner/claims' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
+      const b = await readBody(req);
+      const cid = String(b.company_id || '');
+      const co = (db.companies || []).find((c) => c.id === cid);
+      if (!co) return send(res, 400, { error: 'اختار الشركة الأول' });
+      const amount = round2(b.amount);
+      if (!(amount > 0)) return send(res, 400, { error: 'اكتب مبلغ المطالبة' });
+      const today = dateKey(new Date());
+      const from = isDay(b.period_from) ? String(b.period_from) : today;
+      const to = isDay(b.period_to) ? String(b.period_to) : from;
+      if (to < from) return send(res, 400, { error: 'نهاية الفترة قبل بدايتها' });
+      const due = isDay(b.due_date) ? String(b.due_date) : to;
+      const c = {
+        id: id('clm'), no: nextClaimNo(cid), company_id: cid,
+        period_from: from, period_to: to, amount, due_date: due,
+        status: b.status === 'draft' ? 'draft' : 'due',
+        notes: String(b.notes || '').slice(0, 500),
+        attachment: b.attachment && b.attachment.name
+          ? { name: String(b.attachment.name).slice(0, 80), path: String(b.attachment.path || '').slice(0, 300) }
+          : null,
+        payments: [], created_at: now(), created_by: me.username,
+      };
+      db.claims = db.claims || [];
+      db.claims.push(c);
+      saveDb();
+      return send(res, 200, { claim: claimRow(c, today) });
+    }
+
+    const clmM = /^\/api\/owner\/claims\/([\w]+)$/.exec(p);
+    if (clmM && req.method === 'PATCH') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
+      const c = (db.claims || []).find((x) => x.id === clmM[1]);
+      if (!c) return send(res, 404, { error: 'المطالبة مش موجودة' });
+      const b = await readBody(req);
+      if (b.amount != null) {
+        const amount = round2(b.amount);
+        if (!(amount > 0)) return send(res, 400, { error: 'المبلغ لازم يكون أكبر من صفر' });
+        if (amount + 0.01 < claimPaid(c)) return send(res, 400, { error: 'المبلغ أقل من اللي اتحصّل بالفعل' });
+        c.amount = amount;
+      }
+      if (isDay(b.period_from)) c.period_from = String(b.period_from);
+      if (isDay(b.period_to)) c.period_to = String(b.period_to);
+      if (isDay(b.due_date)) c.due_date = String(b.due_date);
+      if (b.notes != null) c.notes = String(b.notes).slice(0, 500);
+      if (b.status === 'cancelled' || b.status === 'due' || b.status === 'draft') c.status = b.status;
+      if (b.attachment !== undefined) {
+        c.attachment = b.attachment && b.attachment.name
+          ? { name: String(b.attachment.name).slice(0, 80), path: String(b.attachment.path || '').slice(0, 300) }
+          : null;
+      }
+      c.updated_at = now();
+      saveDb();
+      return send(res, 200, { claim: claimRow(c, dateKey(new Date())) });
+    }
+
+    const clmPayM = /^\/api\/owner\/claims\/([\w]+)\/payments$/.exec(p);
+    if (clmPayM && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
+      const c = (db.claims || []).find((x) => x.id === clmPayM[1]);
+      if (!c) return send(res, 404, { error: 'المطالبة مش موجودة' });
+      const b = await readBody(req);
+      const today = dateKey(new Date());
+      const k = claimCalc(c, today);
+      if (k.status === 'cancelled') return send(res, 400, { error: 'المطالبة ملغاة' });
+      const amount = round2(b.amount);
+      if (!(amount > 0)) return send(res, 400, { error: 'اكتب مبلغ الدفعة' });
+      if (amount > k.remaining + 0.01) return send(res, 400, { error: 'المبلغ أكبر من المتبقي (' + k.remaining + ')' });
+      c.payments = c.payments || [];
+      c.payments.push({
+        id: id('cp'), amount,
+        paid_at: isDay(b.paid_at) ? String(b.paid_at) : today,
+        method: ['cash', 'instapay', 'bank', 'cheque', 'other'].includes(b.method) ? b.method : 'cash',
+        note: String(b.note || '').slice(0, 200),
+        at: now(), by: me.username,
+      });
+      saveDb();
+      return send(res, 200, { claim: claimRow(c, today) });
+    }
+
+    const clmPayDelM = /^\/api\/owner\/claims\/([\w]+)\/payments\/([\w]+)$/.exec(p);
+    if (clmPayDelM && req.method === 'DELETE') {
+      if (!isOwner(me)) return send(res, 403, { error: 'المطالبات لصاحب البرنامج بس' });
+      const c = (db.claims || []).find((x) => x.id === clmPayDelM[1]);
+      if (!c) return send(res, 404, { error: 'المطالبة مش موجودة' });
+      const before = (c.payments || []).length;
+      c.payments = (c.payments || []).filter((x) => x.id !== clmPayDelM[2]);
+      if (c.payments.length === before) return send(res, 404, { error: 'الدفعة مش موجودة' });
+      saveDb();
+      return send(res, 200, { claim: claimRow(c, dateKey(new Date())) });
+    }
+
+    if (p === '/api/owner/claims.xlsx' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'التصدير لصاحب البرنامج بس' });
+      const today = dateKey(new Date());
+      const cid = String(q.get('company_id') || '');
+      const from = isDay(q.get('from')) ? String(q.get('from')) : '';
+      const to = isDay(q.get('to')) ? String(q.get('to')) : '';
+      const co = (db.companies || []).find((c) => c.id === cid);
+      if (!co) return send(res, 400, { error: 'اختار الشركة' });
+      const t = claimTotalsOf(claimsOf(cid).filter((c) => claimInPeriod(c, from, to)), today);
+      t.rows.sort((a, b) => String(a.period_to || '').localeCompare(String(b.period_to || '')) || String(a.no).localeCompare(String(b.no)));
+      const buf = claimsXlsx(co.name || 'شركة', from, to, t);
+      const fname = 'مطالبات-' + safeFilePart(co.name || 'شركة') + '-' + (from || 'البداية') + '-' + (to || today) + '.xlsx';
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="claims.xlsx"; filename*=UTF-8''${encodeURIComponent(fname)}`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
     }
 
     if (p === '/api/owner/users' && req.method === 'GET') {
