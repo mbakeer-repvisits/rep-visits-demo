@@ -260,6 +260,14 @@
             <div><label>الحالة</label><select id="pay-status"><option value="paid">مدفوع</option><option value="due">متأخر (لسه ما دفعش)</option></select></div>
             <div><label>تاريخ الدفع</label><input id="pay-date" type="date"></div>
             <div><label>ملاحظة</label><input id="pay-note" placeholder="اختياري"></div>
+            <div><label>تاريخ البداية</label><input id="pay-start" type="date"></div>
+            <div><label>تاريخ النهاية</label><input id="pay-end" type="date"></div>
+            <div><label>تعديل المدة</label>
+              <div style="display:flex;gap:6px">
+                <button id="pay-minus" class="btn ghost small" type="button" style="flex:1">− شهر</button>
+                <button id="pay-plus" class="btn ghost small" type="button" style="flex:1">+ شهر</button>
+              </div>
+            </div>
           </div>
           <div class="own-actions" style="margin-top:10px">
             <button id="pay-save" class="btn primary small" type="button">حفظ الدفعة</button>
@@ -728,6 +736,36 @@ function copyRef(code) {
   } else { toast('الكود: ' + code); }
 }
 
+function addMonthsStr(key, n) {
+  if (!key) return '';
+  const y = Number(key.slice(0, 4));
+  const mo = Number(key.slice(5, 7)) - 1 + n;
+  const d = Number(key.slice(8, 10)) || 1;
+  const first = new Date(Date.UTC(y, mo, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, lastDay));
+  return first.toISOString().slice(0, 10);
+}
+function monthsBetween(a, b) {
+  if (!a || !b) return 1;
+  const da = new Date(a + 'T00:00:00Z'), db = new Date(b + 'T00:00:00Z');
+  let n = (db.getUTCFullYear() - da.getUTCFullYear()) * 12 + (db.getUTCMonth() - da.getUTCMonth());
+  if (db.getUTCDate() >= da.getUTCDate()) n += 1;
+  return Math.max(1, Math.min(36, n));
+}
+function shiftEnd(n) {
+  const st = $('#pay-start').value || new Date().toISOString().slice(0, 10);
+  const en = $('#pay-end').value || addMonthsStr(st, 1);
+  let next = addMonthsStr(en, n);
+  if (n < 0 && next < st) next = st;
+  $('#pay-end').value = next;
+}
+function setPeriodDefaults() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!$('#pay-start').value) $('#pay-start').value = today;
+  if (!$('#pay-end').value) $('#pay-end').value = addMonthsStr($('#pay-start').value, 1);
+}
+
 function confirmPending(cid) {
   const r = PENDING.find((x) => x.id === cid);
   goTab('payments');
@@ -741,6 +779,12 @@ function confirmPending(cid) {
   $('#pay-status').value = 'paid';
   const d = new Date();
   $('#pay-date').value = d.toISOString().slice(0, 10);
+  const today = d.toISOString().slice(0, 10);
+  const co = COMPANIES.find((x) => x.id === (r ? r.id : ''));
+  const ends = co && co.ends_at ? String(co.ends_at).slice(0, 10) : '';
+  const base = ends && ends > today ? ends : today;
+  $('#pay-start').value = base;
+  $('#pay-end').value = addMonthsStr(base, 1);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -812,6 +856,9 @@ async function savePayment() {
     method: $('#pay-method').value,
     status: $('#pay-status').value,
     paid_at: $('#pay-date').value || undefined,
+    start_at: $('#pay-start').value || undefined,
+    ends_at: $('#pay-end').value || undefined,
+    months: monthsBetween($('#pay-start').value, $('#pay-end').value),
     note: $('#pay-note').value.trim(),
   };
   if (!body.company_id) { toast('اختار الشركة'); return; }
@@ -919,6 +966,12 @@ $('#pay-toggle').addEventListener('click', () => {
 });
 $('#pay-cancel').addEventListener('click', () => $('#pay-form-box').classList.add('hidden'));
 $('#pay-save').addEventListener('click', savePayment);
+$('#pay-plus').addEventListener('click', () => shiftEnd(1));
+$('#pay-minus').addEventListener('click', () => shiftEnd(-1));
+$('#pay-start').addEventListener('change', () => {
+  const st = $('#pay-start').value;
+  if (st) $('#pay-end').value = addMonthsStr(st, monthsBetween(st, $('#pay-end').value || st));
+});
 $('#pay-filter').addEventListener('change', () => loadPayments());
 $('#cover-period').addEventListener('change', (e) => renderCover(e.target.value));
 $('#st-save').addEventListener('click', saveSettings);
