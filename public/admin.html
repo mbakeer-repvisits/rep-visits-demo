@@ -22,7 +22,7 @@
 <!-- دخول المشرف -->
 <section id="login-screen" class="screen">
   <div class="login-wrap">
-    <div class="brand-badge" style="background:#123a33">
+    <div class="brand-badge" style="background:#0f2b25">
       <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 19V7l8-4 8 4v12"/><path d="M9 19v-5h6v5"/>
       </svg>
@@ -154,7 +154,7 @@
         <div class="panel">
           <h4>آخر موقع للمندوبين</h4>
           <div id="admin-map" class="dash-map"></div>
-          <p class="tiny" id="rep-line" style="margin:6px 2px 0;color:#9aa5cc">—</p>
+          <p class="tiny" id="rep-line" style="margin:6px 2px 0;color:#9ec4b7">—</p>
         </div>
       </div>
 
@@ -559,7 +559,7 @@
           <h3 id="photo-title">صورة اليافطة</h3>
           <button class="close" data-close="photo-modal">إغلاق</button>
         </div>
-        <div style="background:#0f1f1c;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px">
+        <div style="background:#0b211c;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px">
           <img id="photo-img" alt="صورة اليافطة" style="max-width:100%;max-height:60vh;display:block">
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
@@ -957,7 +957,7 @@ async function refresh() {
 
   layer.clearLayers();
   for (const ph of d.pharmacies) {
-    const color = ph.status === 'approved' ? '#0e7c66' : '#f59e0b';
+    const color = ph.status === 'approved' ? 'var(--ok)' : '#f59e0b';
     L.circleMarker([ph.lat, ph.lng], { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
       .bindTooltip(ph.name, { direction: 'top' }).addTo(layer);
   }
@@ -967,7 +967,7 @@ async function refresh() {
     L.marker([r.last_lat, r.last_lng], {
       icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: '<div class="pin-wrap"><div class="pin-me"></div><div class="pin-label">' + esc(r.name) + '</div></div>' }),
     }).addTo(layer);
-    L.circle([r.last_lat, r.last_lng], { radius: 100, color: '#1668e3', weight: 1, fillColor: '#1668e3', fillOpacity: .06 }).addTo(layer);
+    L.circle([r.last_lat, r.last_lng], { radius: 100, color: '#0e7c66', weight: 1, fillColor: '#0e7c66', fillOpacity: .06 }).addTo(layer);
     bounds.push([r.last_lat, r.last_lng]);
   }
   if (bounds.length) map.setView(bounds[0], 16);
@@ -1006,7 +1006,7 @@ async function refresh() {
 
 /* ------------------------- داشبورد تفاعلية ------------------------- */
 let dashRange = 'today';
-const DASH_COLORS = ['#4f7cff', '#5fd0c8', '#f5a623', '#e2674a', '#a78bfa', '#8fe3dc'];
+const DASH_COLORS = ['#0e7c66', '#4fbf9e', '#f5a623', '#e2674a', '#a78bfa', '#7fd6b8'];
 
 function dashCard(label, value, hint, tab, accent) {
   return `<div class="kpi" data-dash-go="${tab || ''}">
@@ -1022,13 +1022,13 @@ function hBars(items, unit) {
       <span>${esc(x.label)}</span>
       <div class="track"><div class="fill" style="width:${Math.round((x.value / max) * 100)}%${x.color ? ';background:' + x.color : ''}"></div></div>
       <b>${x.value}${unit || ''}</b>
-    </div>`).join('') || '<p class="tiny" style="color:#8e9ac6">مفيش بيانات</p>';
+    </div>`).join('') || '<p class="tiny" style="color:#86a99d">مفيش بيانات</p>';
 }
 
 function donut(items, size) {
   const list = (items || []).filter((x) => x.value > 0);
   const total = list.reduce((s2, x) => s2 + x.value, 0);
-  if (!total) return '<p class="tiny" style="color:#8e9ac6;text-align:center;padding:18px 0">مفيش بيانات في الفترة دي</p>';
+  if (!total) return '<p class="tiny" style="color:#86a99d;text-align:center;padding:18px 0">مفيش بيانات في الفترة دي</p>';
   const S = size || 108;
   const r = S / 2 - 12;
   const c = 2 * Math.PI * r;
@@ -1044,7 +1044,7 @@ function donut(items, size) {
   return `<div class="donut-wrap">
       <svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${segs}
         <text x="${S / 2}" y="${S / 2 - 2}" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${total}</text>
-        <text x="${S / 2}" y="${S / 2 + 14}" text-anchor="middle" font-size="9" fill="#9aa5cc">الإجمالي</text>
+        <text x="${S / 2}" y="${S / 2 + 14}" text-anchor="middle" font-size="9" fill="#9ec4b7">الإجمالي</text>
       </svg>
       <div class="donut-legend">${legend}</div>
     </div>`;
@@ -1059,7 +1059,7 @@ function vBars(series) {
       </div>
       <small>${series.length > 14 && i % 5 !== 0 ? '' : esc(x.label)}</small>
     </div>`).join('')}</div>
-    <p class="tiny" style="margin:6px 0 0;text-align:center;color:#9aa5cc"><span style="color:#4f7cff">■</span> زيارات &nbsp; <span style="color:#5fd0c8">■</span> طلبات</p>`;
+    <p class="tiny" style="margin:6px 0 0;text-align:center;color:#9ec4b7"><span style="color:#0e7c66">■</span> زيارات &nbsp; <span style="color:#4fbf9e">■</span> طلبات</p>`;
 }
 
 async function loadDashboard() {
@@ -1075,7 +1075,7 @@ async function loadDashboard() {
     dashCard('زيارات من غير طلب', k.no_order, (d.top_reasons && d.top_reasons[0]) ? 'أكتر سبب: ' + d.top_reasons[0].label : 'كله بطلب', 'reports', '#f5a623'),
     dashCard('عملاء محتاجين زيارة', k.stale == null ? '—' : k.stale, 'افتكرهم المندوبين', 'reports', '#e2674a'),
     dashCard('عملاء بانتظار الاعتماد', k.pending_clients, 'افتح «العملاء»', 'clients', '#a78bfa'),
-    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا: ' + k.active_reps, 'team', '#5fd0c8'),
+    dashCard('مندوبين في الشيفت', k.reps_on_shift + '/' + k.reps_total, 'اشتغلوا: ' + k.active_reps, 'team', '#4fbf9e'),
   ].join('');
   $('#dash-kpis').querySelectorAll('[data-dash-go]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.dashGo) switchTab(b.dataset.dashGo);
