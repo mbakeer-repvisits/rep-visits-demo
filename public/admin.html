@@ -830,6 +830,9 @@ document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('cli
 function switchTab(tab) {
   document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
+  // كارت «عندك النهاردة تحصيلات» في اللوحة بس
+  const _ct = document.getElementById('col-today-card');
+  if (_ct) _ct.style.display = (tab === 'home') ? '' : 'none';
   if (tab === 'orders') { loadFilters(); loadOrders(); }
   if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 80);
   if (tab === 'clients') {
