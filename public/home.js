@@ -278,7 +278,16 @@
   if (actChange) actChange.addEventListener('click', () => { nearestList(); showStep('pick'); });
 
   const actVisit = q('#visit-act-visit');
-  if (actVisit) actVisit.addEventListener('click', () => showStep('form'));
+  if (actVisit) actVisit.addEventListener('click', () => {
+    // زيارة بسيطة: زرار تأكيد واحد بس — من غير ملاحظة/سبب/صورة
+    const f = q('#visit-step-form');
+    if (f) f.classList.add('visit-simple');
+    const sv = q('#visit-save');
+    if (sv) sv.textContent = 'تأكيد الزيارة';
+    const rs = q('#visit-reason');
+    if (rs) rs.value = 'visit_only';
+    showStep('form');
+  });
   const actOrder = q('#visit-act-order');
   if (actOrder) actOrder.addEventListener('click', () => {
     const pid = q('#visit-pharmacy') ? q('#visit-pharmacy').value : '';
