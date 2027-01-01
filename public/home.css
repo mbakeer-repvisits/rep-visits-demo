@@ -1,0 +1,378 @@
+/* ألوان التطبيق: أخضر زي الشكل المرجعي (الملف ده بيتحمّل في تطبيق المندوب بس،
+   لوحة المشرف بتفضل على ألوان brand.json زي ما هي). */
+:root{
+  --primary:#0e7c66;
+  --primary-dark:#0a5f4e;
+  --primary-soft:#e7f2ef;
+  --bg:#f4f7f6;
+  --ink:#112420;
+  --line:#e4eae8;
+  --muted:#6b7c78;
+}
+
+/* ==================================================================
+   شاشة المندوب — التصميم الجديد (موبايل أول، ٣٩٠ بكسل)
+   الملف ده بيغطي الشاشة الرئيسية بس. شاشات الزيارات/الطلبات/الإشعارات
+   زي ما هي في styles.css — مفيش أي تغيير على منطقها.
+   ================================================================== */
+
+#app-screen{
+  --rh-g1:#12a37b;
+  --rh-g2:#0a6f5b;
+  --rh-mint:#e4f6ef;
+  --rh-mint2:#d3efe4;
+  --rh-amber:#f0a13a;
+  --rh-blue:#3b6fe0;
+  background:#f4f7f6;
+  position:relative;
+}
+
+/* ------------------------------ الهيدر ------------------------------ */
+.rh-head{
+  flex:0 0 auto;
+  position:relative;
+  background:linear-gradient(155deg,var(--rh-g1) 0%,#0c8a6c 45%,var(--rh-g2) 100%);
+  color:#fff;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 58px;
+  border-radius:0 0 28px 28px;
+  box-shadow:0 8px 22px rgba(10,111,91,.22);
+  overflow:hidden;
+}
+.rh-head::after{
+  content:"";
+  position:absolute;
+  width:190px;height:190px;border-radius:50%;
+  background:rgba(255,255,255,.07);
+  top:-92px;inset-inline-start:-56px;
+  pointer-events:none;
+}
+.rh-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;position:relative;z-index:1}
+.rh-id{display:flex;align-items:center;gap:10px;min-width:0}
+.rh-avatar{
+  width:48px;height:48px;flex:0 0 48px;border-radius:50%;
+  background:rgba(255,255,255,.16);
+  border:1.5px solid rgba(255,255,255,.55);
+  display:grid;place-items:center;
+  font-size:15px;font-weight:800;letter-spacing:.3px;
+}
+.rh-idtxt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.rh-hi{font-size:11.5px;opacity:.85}
+.rh-idtxt b{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-date{display:flex;align-items:center;gap:5px;font-size:11.5px;opacity:.92;margin-top:2px}
+.rh-date svg{flex:0 0 auto;opacity:.9}
+
+.rh-tools{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.rh-icobtn{
+  width:32px;height:32px;border-radius:11px;
+  display:grid;place-items:center;
+  background:rgba(255,255,255,.15);
+  border:0;color:#fff;cursor:pointer;position:relative;
+  text-decoration:none;
+}
+.rh-icobtn:active{transform:scale(.94)}
+.rh-bell-badge{
+  position:absolute;top:-3px;inset-inline-end:-3px;
+  min-width:15px;height:15px;border-radius:999px;
+  background:#ff5a4d;color:#fff;font-size:9.5px;font-weight:800;
+  display:grid;place-items:center;padding:0 3px;border:1.5px solid #0c8a6c;
+}
+
+.rh-status{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:12px;position:relative;z-index:1;
+}
+.rh-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(255,255,255,.18);
+  border:1px solid rgba(255,255,255,.3);
+  border-radius:999px;padding:4px 11px;
+  font-size:11.5px;font-weight:700;color:#fff;
+}
+.rh-chip .dot{width:7px;height:7px;border-radius:50%;background:#ffd8a8}
+.rh-chip.on{background:rgba(255,255,255,.95);color:#0a6b46;border-color:transparent}
+.rh-chip.on .dot{background:#12a05e;box-shadow:0 0 0 3px rgba(18,160,94,.22);animation:pulse 1.8s infinite}
+.rh-clock{font-size:11px;opacity:.9}
+.rh-endbtn{
+  background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.3);
+  color:#fff;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;
+  font-family:inherit;cursor:pointer;
+}
+
+/* ------------------------------ المحتوى ------------------------------ */
+.rh-content{
+  padding:0 12px calc(88px + env(safe-area-inset-bottom));
+  gap:0;
+}
+
+/* كروت الإحصاء: طالعة على حافة الهيدر */
+.rh-stats{
+  flex:0 0 auto;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  margin:-46px 12px 0;position:relative;z-index:5;
+}
+.rh-stat{
+  background:#fff;border:0;border-radius:16px;
+  padding:11px 6px 9px;
+  box-shadow:0 6px 16px rgba(10,63,54,.12);
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  font-family:inherit;cursor:pointer;
+}
+.rh-stat:active{transform:scale(.97)}
+.rh-stat b{font-size:17px;font-weight:800;line-height:1.1}
+.rh-stat span{font-size:10.5px;color:#7b8c88;font-weight:600}
+.rh-stat.v b{color:var(--rh-g2)}
+.rh-stat.l b{color:var(--rh-amber)}
+.rh-stat.s b{color:var(--rh-blue)}
+.rh-stat.s b small{font-size:9.5px;font-weight:700;color:#93a3b8}
+
+/* --------------------------- الزرار الدائري --------------------------- */
+.rh-hero{display:grid;place-items:center;padding:22px 0 6px}
+.rh-hero-btn{
+  position:relative;
+  width:176px;height:176px;border-radius:50%;
+  border:0;cursor:pointer;font-family:inherit;
+  background:linear-gradient(160deg,#18b48a 0%,#0e9b74 45%,#0a7f63 100%);
+  color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  box-shadow:
+    0 0 0 9px #eaf8f2,
+    0 0 0 18px #f2fbf7,
+    0 14px 30px rgba(10,127,99,.30);
+  transition:transform .12s ease;
+}
+.rh-hero-btn:active{transform:scale(.975)}
+.rh-hero-ico{
+  width:46px;height:46px;border-radius:50%;
+  background:rgba(255,255,255,.18);
+  display:grid;place-items:center;margin-bottom:5px;
+}
+.rh-hero-btn b{font-size:18px;font-weight:800;letter-spacing:.2px}
+.rh-hero-sub{font-size:11px;opacity:.9;font-weight:600}
+
+/* ------------------------- الخدمات السريعة ------------------------- */
+.rh-sec{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:16px 2px 9px;
+}
+.rh-sec h2{margin:0;font-size:14.5px;font-weight:800;color:#12241f}
+.rh-sec span{font-size:11.5px;font-weight:700;color:var(--rh-g2)}
+
+.rh-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.rh-tile{
+  background:#fff;border:0;border-radius:16px;
+  padding:13px 11px;
+  display:flex;align-items:center;gap:9px;
+  font-family:inherit;text-align:start;cursor:pointer;
+  box-shadow:0 2px 10px rgba(17,36,32,.055);
+  position:relative;
+}
+.rh-tile:active{transform:scale(.985)}
+.rh-tile-ico{
+  width:38px;height:38px;flex:0 0 38px;border-radius:12px;
+  display:grid;place-items:center;
+}
+.rh-tile-txt{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.rh-tile-txt b{font-size:12.8px;font-weight:800;color:#12241f}
+.rh-tile-txt span{font-size:10px;color:#8a9a96;margin-top:1px}
+.rh-tile[data-soon="1"]{opacity:.62}
+.rh-tile .rh-soon{
+  position:absolute;top:7px;inset-inline-end:7px;
+  font-size:8.5px;font-weight:800;color:#8a6414;
+  background:#fff3cd;border-radius:999px;padding:1px 6px;
+}
+.ico-green{background:#e7f6ef;color:#0e7c66}
+.ico-blue{background:#e8f0ff;color:#3b6fe0}
+.ico-amber{background:#fff3e2;color:#e08a1e}
+.ico-purple{background:#f3ecff;color:#8b5cf6}
+.ico-red{background:#ffe9ec;color:#e5484d}
+.ico-teal{background:#e3f6f6;color:#0f9aa3}
+
+/* ------------------------ أقرب صيدلية (مكان محفوظ) ------------------------ */
+.rh-near{
+  margin-top:10px;background:#fff;border-radius:16px;
+  padding:12px 13px;display:flex;align-items:center;gap:10px;
+  box-shadow:0 2px 10px rgba(17,36,32,.055);
+  border:1px dashed #d8e5e1;
+}
+.rh-near-ico{
+  width:36px;height:36px;flex:0 0 36px;border-radius:12px;
+  background:#eef3f2;color:#7d8f8b;display:grid;place-items:center;
+}
+.rh-near-txt{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.rh-near-txt b{font-size:12.5px;font-weight:800;color:#3d514c}
+.rh-near-txt span{font-size:10.5px;color:#93a29e}
+.rh-near-tag{
+  margin-inline-start:auto;font-size:9.5px;font-weight:800;
+  background:#eef3f2;color:#7d8f8b;border-radius:999px;padding:2px 8px;white-space:nowrap;
+}
+
+.rh-month{
+  margin:10px 0 0;text-align:center;font-size:11.5px;color:#8a9a96;
+  background:#fff;border-radius:12px;padding:8px 10px;
+  box-shadow:0 1px 6px rgba(17,36,32,.04);
+}
+.rh-month b{color:var(--rh-g2)}
+
+/* ------------------------- تنبيه التحصيل ------------------------- */
+.rh-remind{
+  margin:10px 12px 0;
+  background:linear-gradient(150deg,#fff8ec,#fff3dd);
+  border:1px solid #f5ddb4;border-radius:14px;
+  padding:10px 12px;display:flex;gap:9px;align-items:flex-start;
+  position:relative;z-index:4;
+}
+.rh-remind .rr-ico{
+  width:30px;height:30px;flex:0 0 30px;border-radius:10px;
+  background:#f7c97a;color:#7a4a05;display:grid;place-items:center;
+}
+.rh-remind-txt{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.35}
+.rh-remind-txt b{font-size:12.5px;color:#6b4405}
+.rh-remind-txt span{font-size:11px;color:#8a6414}
+.rh-remind-act{display:flex;gap:6px;margin-top:5px}
+.rh-remind-act button{
+  font-family:inherit;font-size:11px;font-weight:800;border-radius:9px;
+  padding:5px 10px;border:1px solid #e8c98c;background:#fff;color:#7a4a05;cursor:pointer;
+}
+.rh-remind-act button.p{background:#0e7c66;border-color:#0e7c66;color:#fff}
+
+/* --------------------------- شريط التنقل --------------------------- */
+.rh-nav{
+  position:fixed;inset-inline:0;bottom:0;z-index:1050;
+  display:grid;grid-template-columns:repeat(4,1fr);
+  background:#fff;
+  border-top:1px solid #edf2f1;
+  padding:7px 4px calc(7px + env(safe-area-inset-bottom));
+  box-shadow:0 -4px 18px rgba(17,36,32,.06);
+}
+.rh-nav button{
+  background:none;border:0;font-family:inherit;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  color:#9aa8a4;font-size:10.5px;font-weight:700;padding:3px 0;
+}
+.rh-nav button.on{color:#0e7c66}
+.rh-nav button svg{width:21px;height:21px}
+@media (min-width:640px){
+  .rh-nav{max-width:440px;margin:0 auto;border-inline:1px solid var(--line)}
+}
+
+/* --------------------------- خطوات الزيارة --------------------------- */
+.vstep{display:flex;flex-direction:column}
+.vstep-sub{margin:0 2px 12px;font-size:12.5px;color:#6b7c78;line-height:1.45}
+.vs-chosen{
+  display:flex;align-items:center;gap:8px;
+  background:#f2f9f6;border:1px solid #d9ebe5;border-radius:12px;
+  padding:8px 11px;margin-bottom:12px;font-size:12.5px;color:#3d514c;
+}
+.vs-chosen b{color:#0a5f4e;font-size:13px}
+.vs-chosen button{
+  margin-inline-start:auto;background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:3px 9px;font-family:inherit;font-size:11px;
+  font-weight:700;color:#4a635d;cursor:pointer;
+}
+.vs-newcust{
+  width:100%;background:#fff;border:1.5px dashed #b9dccf;border-radius:14px;
+  padding:12px;font-family:inherit;font-size:13.5px;font-weight:800;color:#0e7c66;
+  display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+}
+.vs-sep{
+  display:flex;align-items:center;gap:10px;color:#a7b6b2;font-size:11px;
+  margin:12px 0;
+}
+.vs-sep::before,.vs-sep::after{content:"";flex:1;height:1px;background:#e8eeec}
+.vs-near-head{font-size:11.5px;font-weight:800;color:#7b8c88;margin:2px 2px 7px}
+.vs-near-list{list-style:none;margin:0;padding:0;max-height:210px;overflow-y:auto}
+.vs-near-list li{
+  display:flex;align-items:center;gap:9px;padding:9px 10px;
+  border:1px solid #eef3f2;border-radius:12px;margin-bottom:7px;
+  font-size:12.5px;cursor:pointer;background:#fff;
+}
+.vs-near-list li:active{background:#f4faf8}
+.vs-near-list .vn-name{font-weight:700;color:#12241f;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-near-list .vn-dist{font-size:11px;font-weight:800;color:#0a7f63}
+
+/* الخيارات التلاتة بعد اختيار العميل */
+.vs-act{
+  width:100%;display:flex;align-items:center;gap:11px;
+  background:#fff;border:1px solid #e8eeec;border-radius:15px;
+  padding:13px;margin-bottom:9px;font-family:inherit;cursor:pointer;text-align:start;
+}
+.vs-act:active{transform:scale(.99)}
+.vs-act:disabled{opacity:.55;cursor:not-allowed}
+.vs-act-ico{width:42px;height:42px;flex:0 0 42px;border-radius:13px;display:grid;place-items:center}
+.vs-act-txt{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.vs-act-txt b{font-size:14px;font-weight:800;color:#12241f}
+.vs-act-txt span{font-size:11px;color:#8a9a96;margin-top:1px}
+.vs-act-arrow{margin-inline-start:auto;color:#b6c4c0}
+
+/* شارة «مطلوب» على صورة اليافطة */
+.req{
+  font-size:9.5px;font-weight:800;background:#ffe9ec;color:#c02a30;
+  border-radius:999px;padding:1px 6px;margin-inline-start:4px;
+}
+.photo-btn.done{background:#e7f6ef;color:#0a6b46;border-color:#bfe8d3}
+
+/* --------------------------- تحصيل مالي --------------------------- */
+.col-quick{display:flex;gap:7px;margin:-4px 0 12px;flex-wrap:wrap}
+.col-quick button{
+  font-family:inherit;font-size:11.5px;font-weight:800;border-radius:999px;
+  padding:6px 12px;border:1px solid #dbe6e3;background:#fff;color:#3d514c;cursor:pointer;
+}
+.col-quick button.on{background:#0e7c66;border-color:#0e7c66;color:#fff}
+.col-note{
+  display:flex;gap:7px;align-items:center;
+  background:#f2f9f6;border:1px solid #d9ebe5;border-radius:11px;
+  padding:8px 10px;font-size:11.5px;color:#4a635d;margin:2px 0 12px;line-height:1.4;
+}
+.col-list{list-style:none;margin:0;padding:0}
+.col-list li{
+  display:flex;align-items:center;gap:9px;padding:10px;
+  border:1px solid #eef3f2;border-radius:12px;margin-bottom:8px;font-size:12.5px;
+}
+.col-list .cl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.col-list .cl-main b{font-size:12.8px;color:#12241f}
+.col-list .cl-main span{font-size:11px;color:#8a9a96}
+.col-list .cl-due{font-size:11px;font-weight:800;color:#8a6414;background:#fff7e6;border-radius:8px;padding:3px 8px;white-space:nowrap}
+
+/* --------------------------- شاشة الخريطة --------------------------- */
+#screen-map{padding:0;display:flex;flex-direction:column}
+#screen-map .sp-head{padding:14px 14px 10px;margin:0}
+#screen-map .map-wrap{height:auto;flex:1 1 auto;min-height:0;border-radius:0}
+#screen-map #map{position:absolute;inset:0}
+
+/* --------------------------- شاشة التقارير --------------------------- */
+.rp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-bottom:14px}
+.rp-card{
+  background:#fff;border-radius:15px;padding:12px 13px;
+  box-shadow:0 2px 10px rgba(17,36,32,.05);
+}
+.rp-card b{display:block;font-size:20px;font-weight:800;color:#0e7c66;line-height:1.15}
+.rp-card b small{font-size:10.5px;font-weight:700;color:#93a3b8}
+.rp-card span{font-size:11px;color:#8a9a96;font-weight:600}
+.rp-links{display:flex;flex-direction:column;gap:8px}
+.rp-links button{
+  background:#fff;border:1px solid #eef3f2;border-radius:13px;
+  padding:12px 13px;font-family:inherit;font-size:13px;font-weight:700;color:#12241f;
+  display:flex;align-items:center;gap:9px;cursor:pointer;text-align:start;
+}
+.rp-links button .rp-arrow{margin-inline-start:auto;color:#b6c4c0}
+.rp-title{font-size:12px;font-weight:800;color:#7b8c88;margin:16px 2px 8px}
+
+/* --------------------------- شاشة الإعدادات --------------------------- */
+.set-list{display:flex;flex-direction:column;gap:8px}
+.set-list button{
+  background:#fff;border:1px solid #eef3f2;border-radius:13px;
+  padding:13px;font-family:inherit;font-size:13.5px;font-weight:700;color:#12241f;
+  display:flex;align-items:center;gap:10px;cursor:pointer;text-align:start;
+}
+.set-list button.danger{color:#b3261e}
+.set-list .set-arrow{margin-inline-start:auto;color:#b6c4c0}
+.set-foot{margin:18px 2px 0;font-size:11px;color:#9aa8a4;text-align:center;line-height:1.5}
+
+/* على الشاشات الأوسع: نفس عرض التطبيق */
+@media (min-width:640px){
+  .rh-head{border-radius:0 0 28px 28px}
+  .rh-remind{max-width:416px;margin-inline:auto}
+}
+
+/* مساحة تحت في شيت التحصيل عشان زرار «رجوع» العايم ما يغطيش «حفظ» */
+#collect-modal .sheet{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
