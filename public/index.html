@@ -23,7 +23,14 @@
 <body>
   <!-- شاشة الافتتاح: الصورة بتتغير من /brand/splash-poster.png -->
   <div id="splash" aria-hidden="true">
-    <img id="splash-img" src="/brand/splash-poster.png" alt="">
+    <div class="splash-in">
+      <div class="splash-logo-wrap">
+        <img id="splash-img" class="splash-logo" src="/brand/logo.png" alt="">
+      </div>
+      <div class="splash-name" id="splash-name">جولة</div>
+      <div class="splash-en" id="splash-en">Gawla</div>
+      <div class="splash-bar"><i></i></div>
+    </div>
   </div>
 
 
@@ -834,7 +841,10 @@ if ('serviceWorker' in navigator) {
       if (tg && b.tagline) tg.textContent = b.tagline;
     }
     if (b.logo) { const lg = document.getElementById('brand-logo'); if (lg) lg.src = b.logo; }
-    if (b.splash) { const sp = document.getElementById('splash-img'); if (sp) sp.src = b.splash; }
+    const sn = document.getElementById('splash-name');
+    const se = document.getElementById('splash-en');
+    if (sn && b.ar) sn.textContent = b.ar;
+    if (se && b.en) se.textContent = b.en;
   } catch (e) { /* الاسم الثابت في الصفحة بيفضل شغال */ }
 })();
 /* شاشة الافتتاح: تختفي بعد 1.4 ثانية أو أول تفاعل */
@@ -842,7 +852,7 @@ if ('serviceWorker' in navigator) {
   const el = document.getElementById('splash');
   if (!el) return;
   const hide = () => { el.classList.add('splash-out'); setTimeout(() => el.remove(), 420); };
-  setTimeout(hide, 1400);
+  setTimeout(hide, 1750);
   el.addEventListener('click', hide);
 })();
 </script>
