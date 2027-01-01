@@ -298,6 +298,7 @@
         <div class="own-form">
           <div><label>سعر الاشتراك الافتراضي (ج.م/شهر)</label><input id="st-price" type="number" min="0" step="50"></div>
           <div><label>مدة التجربة (أيام)</label><input id="st-trial" type="number" min="1" max="365" step="1"></div>
+          <div><label>دايرة الوصول (متر)</label><input id="st-geo" type="number" min="30" max="1000" step="10"></div>
           <div><label>رقم الواتساب/الموبايل للمجددين</label><input id="st-contact" placeholder="+2012..."></div>
           <div><label>عنوان إنستاباي</label><input id="st-instapay" dir="ltr" placeholder="name@instapay أو 0100..."></div>
           <div><label>لينك «ادفع بإنستاباي»</label><input id="st-ipalink" dir="ltr" placeholder="https://ipn.eg/S/..."></div>
@@ -335,6 +336,23 @@
 </section>
 
 <div class="toast" id="toast"></div>
+
+<div id="pw-modal" style="display:none;position:fixed;inset:0;background:rgba(13,33,36,.55);z-index:100;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:18px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.25)">
+    <h3 style="margin:0 0 6px;font-size:17px;font-weight:800;color:#0f2b25">كلمة المرور الجديدة</h3>
+    <div class="small muted" id="pw-who" style="margin-bottom:12px">—</div>
+    <div style="border:1px dashed #b9d9cf;background:#f7fbf9;border-radius:12px;padding:14px;text-align:center">
+      <div dir="ltr" id="pw-value" style="font-size:24px;font-weight:800;letter-spacing:3px;font-variant-numeric:tabular-nums">—</div>
+    </div>
+    <div class="small" style="color:#8a6414;background:#fff7e6;border:1px solid #f3e2b8;border-radius:10px;padding:8px 10px;margin-top:10px">
+      الباسورد ده بيظهر مرة واحدة بس — ابعته للمستخدم دلوقتي. هيتطلب منه يغيّره أول دخول.
+    </div>
+    <div class="own-actions" style="margin-top:14px">
+      <button class="btn primary small" type="button" onclick="copyPw()">نسخ الباسورد</button>
+      <button class="btn ghost small" type="button" onclick="document.getElementById('pw-modal').style.display='none'">تم</button>
+    </div>
+  </div>
+</div>
 
 <script>
 let token = localStorage.getItem('rv_admin_token');
@@ -584,7 +602,7 @@ async function loadUsers() {
     '<td>' + roleAr(u) + '</td>' +
     '<td><select onchange="setUserCompany(\'' + u.id + '\', this.value)" style="padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:12.5px">' + coOpts('') + '</select></td>' +
     '<td>' + stateChip(u) + '</td>' +
-    '<td>' + (u.owner ? '<span class="small muted">—</span>' : '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>') + '</td>' +
+    '<td>' + (u.owner ? '<span class="small muted">—</span>' : '<div class="own-actions"><button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button><button class="btn ghost small" type="button" onclick="resetPassword(\'' + u.id + '\',\'' + esc(u.name).replace(/'/g, '') + '\')">إعادة تعيين الباسورد</button></div>') + '</td>' +
     '</tr>').join('') : '<tr><td colspan="6"><div class="empty">كل الحسابات مربوطة بشركات.</div></td></tr>';
 
   if (OPEN_COMPANY) renderCoUsers(OPEN_COMPANY);
@@ -613,6 +631,7 @@ function renderCoUsers(cid) {
     '<td>' + stateChip(u) + '</td>' +
     '<td><div class="own-actions">' +
       '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>' +
+      '<button class="btn ghost small" type="button" onclick="resetPassword(\'' + u.id + '\',\'' + esc(u.name).replace(/'/g, '') + '\')">إعادة تعيين الباسورد</button>' +
       '<button class="btn ghost small" type="button" onclick="unlinkUser(\'' + u.id + '\')">فك الربط</button>' +
     '</div></td></tr>').join('') : '<tr><td colspan="5"><div class="empty">الشركة دي ملهاش مستخدمين لسه — ضيف واحد من تحت.</div></td></tr>';
 }
@@ -635,6 +654,25 @@ async function addCompanyUser() {
     await loadCompanies();
     await loadOverview();
   } catch (e) { toast(e.message); }
+}
+
+let LAST_PW = '';
+async function resetPassword(uid, name) {
+  if (!confirm('تعمل باسورد جديد لـ ' + (name || 'المستخدم') + '؟ الباسورد القديم هيبقى مش شغال.')) return;
+  try {
+    const r = await api('/api/owner/users/' + uid + '/reset-password', { method: 'POST', body: '{}' });
+    LAST_PW = r.password || '';
+    $('#pw-value').textContent = LAST_PW || '—';
+    $('#pw-who').textContent = (r.user && r.user.name ? r.user.name + ' · ' : '') + (r.user && r.user.username ? r.user.username : '') + ' · ' + new Date(r.reset_at).toLocaleString('ar-EG');
+    $('#pw-modal').style.display = 'flex';
+    await loadUsers();
+  } catch (e) { toast(e.message); }
+}
+function copyPw() {
+  if (!LAST_PW) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(LAST_PW).then(() => toast('اتنسخ'), () => toast('الباسورد: ' + LAST_PW));
+  } else { toast('الباسورد: ' + LAST_PW); }
 }
 
 async function setUserCompany(uid, cid) {
@@ -809,6 +847,7 @@ async function loadSettings() {
   $('#st-email').value = OWN_SETTINGS.email_notify === false ? '0' : '1';
   $('#st-instapay').value = OWN_SETTINGS.instapay_address || '';
   $('#st-ipalink').value = OWN_SETTINGS.instapay_link || '';
+  $('#st-geo').value = OWN_SETTINGS.geofence_m || 50;
   const db = d.db || {};
   $('#sys-info').innerHTML = 'قاعدة البيانات: <b>' + (db.mode === 'pg' ? 'Postgres' : db.mode === 'pglite' ? 'Postgres محلي' : 'ملف') + '</b> · الحالة: <b>' +
     (db.status === 'online' ? 'متصل' : db.status === 'offline' ? 'انقطاع مؤقت' : '—') + '</b>';
@@ -825,6 +864,7 @@ async function saveSettings() {
         email_notify: $('#st-email').value === '1',
         instapay_address: $('#st-instapay').value.trim(),
         instapay_link: $('#st-ipalink').value.trim(),
+        geofence_m: Number($('#st-geo').value) || 50,
       }),
     });
     toast('الإعدادات اتحفظت');
