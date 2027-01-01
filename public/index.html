@@ -284,9 +284,11 @@
       <div class="rp-card"><b id="r-month">0</b><span>زيارات الشهر</span></div>
       <div class="rp-card"><b id="r-pos">0</b><span>منها بطلب</span></div>
     </div>
-    <div class="rp-title">مواعيد التحصيل</div>
-    <ul id="col-list" class="col-list"></ul>
-    <div class="rp-title">شاشات</div>
+    <div id="col-sec" class="hidden">
+      <div class="rp-title">مواعيد التحصيل</div>
+      <ul id="col-list" class="col-list"></ul>
+    </div>
+    <div class="rp-title">تقارير ولوائح</div>
     <div class="rp-links">
       <button type="button" data-open-screen="visits">سجل الزيارات<span class="rp-arrow">‹</span></button>
       <button type="button" data-open-screen="orders">طلبات اليوم<span class="rp-arrow">‹</span></button>
@@ -575,6 +577,25 @@
     <label class="field">العميل
       <select id="ord-ph-select"></select>
     </label>
+
+    <div id="ord-newcust" class="hidden">
+      <label class="field">اسم العميل الجديد
+        <input id="ord-nc-name" autocomplete="off" placeholder="مثال: صيدلية النور">
+      </label>
+      <div class="photo-row">
+        <input id="ord-nc-photo" type="file" accept="image/*" capture="environment" hidden>
+        <button id="ord-nc-photo-btn" class="photo-btn" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 8.5h3l1.6-2.2h8.8L18 8.5h3v10H3z"/><circle cx="12" cy="13" r="3.2"/>
+          </svg>
+          <span>صوّر اليافطة</span>
+          <span class="req">مطلوب</span>
+        </button>
+        <img id="ord-nc-preview" class="photo-preview hidden" alt="صورة اليافطة">
+      </div>
+      <div id="ord-nc-err" class="warn hidden"></div>
+      <p class="tiny muted">العميل الجديد بيتسجل «بانتظار الاعتماد» لحد ما المشرف يعتمده.</p>
+    </div>
 
     <div class="voice-card">
       <div class="voice-head">
