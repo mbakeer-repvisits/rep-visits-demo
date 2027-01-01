@@ -541,12 +541,59 @@ function withSupplier(items) {
 /* ------------------------------ الأدوار والصلاحيات ------------------------------ */
 /* super = مدير عام (كل الفروع، بيعمل مدراء) · admin = مدير (مندوبين فرعه بس) · rep = مندوب */
 
-function isAdmin(u) { return !!u && (u.role === 'admin' || u.role === 'super'); }
+function isAdmin(u) {
+  if (!u) return false;
+  if (u.role === 'admin' || u.role === 'super') return true;
+  return STAFF_ROLES.includes(u.role) && u.role !== 'rep';
+}
 function isSuper(u) { return !!u && (u.role === 'super' || u.role === 'owner'); }
 // المالك = حساب واحد بس (محمود). أي حد تاني — مدير أو مدير عام — مش مالك
 const OWNER_USERNAME = 'mahmoud';
 // المالك هو حساب mahmoud دايمًا — حتى لو العلم على الحساب ضاع في إعادة زرع القاعدة
 function isOwner(u) { return !!u && (u.owner === true || String(u.username || '').toLowerCase() === OWNER_USERNAME); }
+
+/* --------------------- أدوار الشركة (هيراركي) --------------------- */
+const STAFF_ROLES = ['company_admin', 'area_manager', 'branch_manager', 'rep'];
+const ROLE_LABELS = {
+  owner: 'مالك', super: 'مدير عام', company_admin: 'مسئول الشركة',
+  area_manager: 'مدير منطقة', branch_manager: 'مدير فرع', rep: 'مندوب',
+};
+function roleOf(u) {
+  if (!u) return '';
+  if (isOwner(u)) return 'owner';
+  if (u.role === 'admin') return 'company_admin';
+  if (u.role === 'super') return 'super';
+  return STAFF_ROLES.includes(u.role) ? u.role : 'rep';
+}
+function roleLabel(u) { return ROLE_LABELS[roleOf(u)] || 'مندوب'; }
+function isCompanyAdmin(u) { return roleOf(u) === 'company_admin'; }
+function isBranchManager(u) { return roleOf(u) === 'branch_manager'; }
+function isAreaManager(u) { return roleOf(u) === 'area_manager'; }
+/** نطاق البيانات المسموح للمستخدم: المالك/المدير العام = الكل، مسئول الشركة = شركته، الباقي = فروعه */
+function scopeOf(u) {
+  if (!u || isOwner(u) || isSuper(u)) return { all: true, company_id: null, branches: null };
+  const r = roleOf(u);
+  return { all: false, company_id: u.company_id || null, branches: r === 'company_admin' ? null : branchesOf(u) };
+}
+/** هل المستخدم me مسموح له يشوف بيانات صاحب الحساب target؟ */
+function inScope(me, target) {
+  const sc = scopeOf(me);
+  if (sc.all) return true;
+  if (!target) return false;
+  if (sc.company_id && target.company_id && target.company_id !== sc.company_id) return false;
+  if (!sc.branches) return true;
+  const tb = branchesOf(target);
+  return tb.some((b) => sc.branches.includes(b));
+}
+function userById(uid) { return (db.users || []).find((x) => x.id === uid) || null; }
+/** تحقق من الفروع حسب الدور: مدير منطقة = فرع أو أكتر، مدير فرع/مندوب = فرع واحد، مسئول الشركة = شركته كلها */
+function normalizeBranches(role, branches) {
+  const list = (Array.isArray(branches) ? branches : []).map((x) => String(x || '').trim()).filter(Boolean);
+  const uniq = [...new Set(list)];
+  if (role === 'company_admin') return [];
+  if (role === 'area_manager') return uniq;
+  return uniq.slice(0, 1);
+}
 
 /* ------------------ صلاحيات تابات لوحة المشرف (لكل شركة) ------------------ */
 const TAB_KEYS = ['orders', 'clients', 'reports', 'team', 'content', 'users', 'settings'];
@@ -4721,9 +4768,9 @@ const server = http.createServer(async (req, res) => {
     /* --------------------------- المطالبات (تحصيلات) --------------------------- */
     const CLAIM_AGING = [
       { key: 'not_due', label: 'لسه ما استحقتش' },
-      { key: 'b0_30', label: 'من ١ إلى ٣٠ يوم' },
-      { key: 'b31_60', label: 'من ٣١ إلى ٦٠ يوم' },
-      { key: 'b61_90', label: 'من ٦١ إلى ٩٠ يوم' },
+      { key: 'b0_30', label: 'متأخر 1-30 يوم' },
+      { key: 'b31_60', label: 'متأخر 31-60 يوم' },
+      { key: 'b61_90', label: 'متأخر 61-90 يوم' },
       { key: 'b90', label: 'أكتر من ٩٠ يوم' },
     ];
     const CLAIM_STATUS_AR = {
@@ -4817,13 +4864,13 @@ const server = http.createServer(async (req, res) => {
       const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       const periodLabel = (from || to) ? ('من ' + (from || 'البداية') + ' إلى ' + (to || 'النهاردة')) : 'كل الفترات';
       const summaryRows = [
-        ['عدد المطالبات', t.totals.count],
-        ['عدد المطالبات المفتوحة', t.totals.open_count],
+        ['عدد المطالبات', String(t.totals.count)],
+        ['عدد المطالبات المفتوحة', String(t.totals.open_count)],
         ['إجمالي المطالبات', round2(t.totals.amount)],
         ['المحصّل', round2(t.totals.paid)],
         ['المتبقي (المستحق)', round2(t.totals.remaining)],
         ['منه متأخر', round2(t.totals.overdue_remaining)],
-        ['عدد المتأخر', t.totals.overdue_count],
+        ['عدد المتأخر', String(t.totals.overdue_count)],
         ['نسبة التحصيل %', t.totals.amount > 0 ? Math.round((t.totals.paid / t.totals.amount) * 1000) / 10 : 0],
       ];
       for (const a of CLAIM_AGING) summaryRows.push(['تأخير ' + a.label, round2(t.aging[a.key] || 0)]);
@@ -5363,11 +5410,19 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/users' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الشاشة دي للمدراء بس' });
       let list = (db.users || []).filter((u) => u.role !== 'super' || isSuper(me));
-      if (!isSuper(me)) list = list.filter((u) => u.role === 'rep' && sameBranch(me, u));
+      if (!isSuper(me)) {
+        const sc = scopeOf(me);
+        list = list.filter((u) => {
+          if (u.id === me.id) return true;
+          if (sc.company_id && u.company_id && u.company_id !== sc.company_id) return false;
+          if (!sc.branches) return true;
+          return branchesOf(u).some((b) => sc.branches.includes(b));
+        });
+      }
       return send(res, 200, {
         users: list.map((u) => ({
           id: u.id, name: u.name, username: u.username, role: u.role,
-          role_label: isOwner(u) ? 'مالك' : u.role === 'super' ? 'مدير عام' : u.role === 'admin' ? 'مدير' : 'مندوب',
+          role_label: roleLabel(u), role_key: roleOf(u),
           owner: isOwner(u),
           area: u.area || '', branches: branchesOf(u), active: u.active !== false,
           company_id: u.company_id || null,
@@ -5382,20 +5437,34 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/users' && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'مش من حقك تضيف مستخدم' });
       const b = await readBody(req);
-      const role = ['rep', 'admin', 'super'].includes(b.role) ? b.role : 'rep';
+      const roleIn = ['rep', 'admin', 'super'].concat(STAFF_ROLES).includes(b.role) ? b.role : 'rep';
+      const role = roleIn === 'admin' ? 'company_admin' : roleIn;
       if (b.owner === true) return send(res, 403, { error: 'مفيش مالك تاني — المالك حساب واحد بس' });
-      if ((role === 'admin' || role === 'super') && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء' });
+      if (role === 'super' && !isSuper(me)) return send(res, 403, { error: 'المدير العام بس هو اللي بيعمل مدراء عامين' });
+      if (role === 'company_admin' && !isSuper(me) && !isCompanyAdmin(me)) return send(res, 403, { error: 'مش من حقك تعمل مسئول شركة' });
+      if (role === 'company_admin' && isCompanyAdmin(me) && b.company_id && String(b.company_id) !== String(me.company_id || '')) {
+        return send(res, 403, { error: 'مسئول الشركة بيعمل مستخدمين شركته بس' });
+      }
       const name = String(b.name || '').trim();
       const username = String(b.username || '').trim().toLowerCase();
       const password = String(b.password || '').trim();
       if (!name || !username || password.length < 4) return send(res, 400, { error: 'الاسم واسم المستخدم وكلمة مرور ٤ حروف على الأقل' });
       if (username === OWNER_USERNAME) return send(res, 400, { error: 'اسم الدخول ده محجوز للمالك' });
       if ((db.users || []).some((u) => u.username === username)) return send(res, 400, { error: 'اسم المستخدم مستخدم بالفعل' });
-      let branches = Array.isArray(b.branches) ? b.branches.filter(Boolean) : (b.area ? [b.area] : []);
-      if (!isSuper(me)) branches = branchesOf(me).filter((x) => branches.includes(x) || !branches.length);
-      if (!isSuper(me) && !branches.length) branches = branchesOf(me);
-      const cid0 = b.company_id ? String(b.company_id) : null;
+      let branches = normalizeBranches(role, Array.isArray(b.branches) ? b.branches : (b.area ? [b.area] : []));
+      if (!isSuper(me) && !isCompanyAdmin(me)) {
+        // مدير المنطقة/الفرع بيسكّن المستخدم في فروعه هو بس
+        const mine = branchesOf(me);
+        branches = branches.filter((x) => mine.includes(x));
+        if (!branches.length && role !== 'company_admin') return send(res, 400, { error: 'اختار فرع من فروعك' });
+      }
+      if (role !== 'company_admin' && !branches.length) return send(res, 400, { error: 'اختار الفرع' });
+      const cid0 = isCompanyAdmin(me) ? (me.company_id || null) : (b.company_id ? String(b.company_id) : null);
       if (cid0 && !(db.companies || []).some((c) => c.id === cid0)) return send(res, 400, { error: 'الشركة مش موجودة' });
+      if (role === 'company_admin' && cid0) {
+        const hasAdmin = (db.users || []).some((u) => u.company_id === cid0 && roleOf(u) === 'company_admin' && u.active !== false);
+        if (hasAdmin) return send(res, 400, { error: 'الشركة ليها مسئول واحد بس' });
+      }
       const u = {
         id: id('u'), name, username, password, role,
         company_id: cid0,
@@ -5418,11 +5487,21 @@ const server = http.createServer(async (req, res) => {
       if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
       if (isOwner(u) && !isOwner(me)) return send(res, 403, { error: 'حساب المالك ميتعدّلش من حد تاني' });
       if (u.role === 'super' && !isSuper(me)) return send(res, 403, { error: 'مش من حقك تعدّل مدير عام' });
-      if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+      if (!isSuper(me) && !isCompanyAdmin(me)) {
+        const r2 = roleOf(u);
+        if (r2 === 'company_admin' || r2 === 'super' || r2 === 'owner' || !sameBranch(me, u)) {
+          return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+        }
+      }
       const b = await readBody(req);
       if (b.name) u.name = String(b.name).trim();
-      if (Array.isArray(b.branches) && isSuper(me)) {
-        u.branches = b.branches.filter(Boolean);
+      if (b.role && STAFF_ROLES.includes(b.role) && isSuper(me)) {
+        u.role = b.role;
+        u.branches = normalizeBranches(b.role, branchesOf(u));
+        u.area = u.branches[0] || '';
+      }
+      if (Array.isArray(b.branches) && (isSuper(me) || isCompanyAdmin(me))) {
+        u.branches = normalizeBranches(roleOf(u), b.branches);
         u.area = u.branches[0] || '';
       }
       if (b.password) {
@@ -5449,7 +5528,12 @@ const server = http.createServer(async (req, res) => {
       if (u.id === me.id) return send(res, 400, { error: 'مش ممكن تعطّل حسابك انت' });
       if (isOwner(u)) return send(res, 403, { error: 'حساب المالك ميتعطّلش' });
       if (u.role === 'super') return send(res, 403, { error: 'المدير العام ميتعطّلش من هنا' });
-      if (!isSuper(me) && !(u.role === 'rep' && sameBranch(me, u))) return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+      if (!isSuper(me) && !isCompanyAdmin(me)) {
+        const r2 = roleOf(u);
+        if (r2 === 'company_admin' || r2 === 'super' || r2 === 'owner' || !sameBranch(me, u)) {
+          return send(res, 403, { error: 'المستخدم ده مش في فرعك' });
+        }
+      }
       // حذف نهائي (purge) للحسابات اللي ملهاش أي بيانات — غير كده تعطيل
       const purge = new URL(req.url, 'http://x').searchParams.get('purge') === '1';
       if (purge) {
