@@ -199,9 +199,18 @@ async function loadTrack() {
   const repId = $('#t-rep').value || 'all';
   try {
     const r = await api('/api/track/day?date=' + date + '&rep_id=' + repId);
-    $('#t-sum').textContent = r.points.length
-      ? `${r.points.length} نقطة · ${r.stats.distance_km} كم · من ${r.stats.start_label} إلى ${r.stats.end_label}`
+    const st = r.stats || {};
+    const dr = st.dropped || {};
+    const droppedTxt = [
+      dr.accuracy ? `${dr.accuracy} دقة ضعيفة` : '',
+      dr.jump ? `${dr.jump} قفزة مستحيلة` : '',
+    ].filter(Boolean).join(' · ');
+    $('#t-sum').textContent = st.points
+      ? `${st.points} نقطة · ${st.distance_km} كم · من ${st.start_label} إلى ${st.end_label}`
+        + (st.breaks ? ` · ${st.breaks} فاصل` : '')
+        + (droppedTxt ? ` · اتشال ${droppedTxt}` : '')
       : 'مفيش نقاط مسجلة في اليوم ده';
+
     if (!trackMap) {
       trackMap = L.map('track-map', { zoomControl: true }).setView([30.79, 31.001], 13);
       L.tileLayer(TILE, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(trackMap);
@@ -209,16 +218,86 @@ async function loadTrack() {
     }
     setTimeout(() => trackMap.invalidateSize(), 100);
     trackLayer.clearLayers();
-    if (!r.points.length) return;
-    const pts = r.points.slice().sort((a, b) => new Date(a.ts) - new Date(b.ts));
-    const line = pts.map((p) => [p.lat, p.lng]);
-    L.polyline(line, { color: '#1668e3', weight: 4, opacity: .85 }).addTo(trackLayer);
-    L.circleMarker(line[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#12a05e', fillOpacity: 1 }).bindTooltip('البداية ' + r.stats.start_label).addTo(trackLayer);
-    L.circleMarker(line[line.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#b3261e', fillOpacity: 1 }).bindTooltip('آخر نقطة ' + r.stats.end_label).addTo(trackLayer);
-    trackMap.fitBounds(line, { padding: [24, 24] });
+    renderTrips(r);
+    if (!st.points) return;
+
+    const bounds = [];
+    // كل قطعة خط لوحدها: الفراغ بينها وبين اللي بعدها مش بيتوصل بخط
+    (r.segments || []).forEach((seg) => {
+      if (!seg.points || !seg.points.length) return;
+      bounds.push(...seg.points);
+      if (seg.points.length > 1) {
+        L.polyline(seg.points, { color: '#1668e3', weight: 4, opacity: .85 })
+          .bindTooltip(`${esc(seg.rep_name || '')} · ${seg.start_label} → ${seg.end_label} · ${seg.distance_km} كم`, { sticky: true })
+          .addTo(trackLayer);
+      }
+      L.circleMarker(seg.points[0], { radius: 5, color: '#fff', weight: 2, fillColor: '#12a05e', fillOpacity: 1 })
+        .bindTooltip('بداية ' + seg.start_label).addTo(trackLayer);
+      L.circleMarker(seg.points[seg.points.length - 1], { radius: 5, color: '#fff', weight: 2, fillColor: '#b3261e', fillOpacity: 1 })
+        .bindTooltip('آخر نقطة ' + seg.end_label).addTo(trackLayer);
+    });
+
+    // الفواصل: خط منقّط رمادي + علامة بالساعات — عشان يبان إن ده مش خط سير
+    (r.breaks || []).forEach((b) => {
+      if (b.after_lat == null || b.before_lat == null) return;
+      const a = [b.after_lat, b.after_lng];
+      const c = [b.before_lat, b.before_lng];
+      L.polyline([a, c], { color: '#8d9799', weight: 3, opacity: .9, dashArray: '2 10' })
+        .bindTooltip(`فاصل ${b.minutes} دقيقة — مفيش تسجيل (${b.after_label} → ${b.before_label})`).addTo(trackLayer);
+      L.marker([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], {
+        interactive: true,
+        icon: L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          html: `<div style="transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:1.5px dashed #8d9799;color:#4c5b5e;font:700 11px/1.4 system-ui,sans-serif;border-radius:999px;padding:2px 8px;box-shadow:0 1px 3px rgba(0,0,0,.15)">فاصل ${b.minutes} د</div>`,
+        }),
+      }).bindTooltip(`مفيش تسجيل هنا ${b.minutes} دقيقة (${b.after_label} → ${b.before_label})`).addTo(trackLayer);
+    });
+
+    // وقفات العملاء: دايرة بنفسجية بالوقت اللي المندوب وصل فيه وقعد لحد امتى
+    (r.by_rep || []).forEach((rep) => {
+      ((rep.trips && rep.trips.stops) || []).forEach((stop) => {
+        if (stop.lat == null || stop.lng == null) return;
+        L.circleMarker([stop.lat, stop.lng], {
+          radius: 7, color: '#fff', weight: 2, fillColor: '#7b3fb5', fillOpacity: 1,
+        }).bindTooltip(`${esc(stop.label)} · وصول ${stop.arrival_time} · خروج ${stop.exit_time}`).addTo(trackLayer);
+        bounds.push([stop.lat, stop.lng]);
+      });
+    });
+
+    if (bounds.length) trackMap.fitBounds(bounds, { padding: [24, 24] });
     const days = await api('/api/track/days');
-    $('#track-days').textContent = 'أيام فيها مسار: ' + (days.days.length ? days.days.join(' · ') : 'مفيش');
+    $('#track-days').textContent = 'أيام فيها مسار: ' + (days.days.length ? days.days.slice(0, 10).join(' · ') : 'مفيش');
   } catch (e) { toast(e.message); }
+}
+
+/** جدول وقت كل مشوار: من – إلى – المدة – المسافة + مجموع اليوم */
+function renderTrips(r) {
+  const wrap = $('#t-trips-wrap');
+  const body = $('#t-trips tbody');
+  if (!wrap || !body) return;
+  const legs = r.trips || [];
+  if (!legs.length) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  const multi = (r.by_rep || []).length > 1;
+  const head = $('#t-trips thead');
+  if (head) {
+    head.innerHTML = '<tr>'
+      + (multi ? '<th>المندوب</th>' : '')
+      + '<th>من (وقت الخروج)</th><th>إلى (وقت الوصول)</th><th>المدة</th><th>المسافة</th>'
+      + '</tr>';
+  }
+  body.innerHTML = legs.map((l) => '<tr>'
+    + (multi ? `<td>${esc(l.rep_name || '')}</td>` : '')
+    + `<td>${esc(l.from)}<div class="tiny muted">${esc(l.depart_time)}</div></td>`
+    + `<td>${esc(l.to)}<div class="tiny muted">${esc(l.arrive_time)}</div></td>`
+    + `<td class="mono"><b>${esc(l.duration_label)}</b></td>`
+    + `<td class="mono">${l.distance_km} كم${l.has_gap ? ' <span class="tiny muted">· فيه فاصل</span>' : ''}</td>`
+    + '</tr>').join('');
+  const sum = $('#t-trips-sum');
+  if (sum) {
+    sum.textContent = `مجموع وقت المشاوير: ${r.trips_total_label} · ${r.trips_total_distance_km} كم · ${legs.length} مشوار`;
+  }
 }
 
 $('#t-load').addEventListener('click', loadTrack);
