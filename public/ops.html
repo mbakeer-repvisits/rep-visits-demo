@@ -78,6 +78,7 @@
     <button data-tab="orders">الطلبات</button>
     <button data-tab="clients">العملاء</button>
     <button data-tab="reports">التقارير</button>
+    <button data-tab="maps">الخرائط</button>
     <button data-tab="team">الفريق</button>
     <button data-tab="content">المحتوى</button>
     <button data-tab="users">المستخدمين</button>
@@ -634,6 +635,7 @@
       </div>
     </div>
 
+    <div id="tab-maps" class="tab-pane hidden"></div>
     <div id="tab-reports" class="tab-pane hidden">
       <div class="card pad">
         <p class="section-title" style="margin:0 2px 8px">عملاء محتاجين زيارة</p>
@@ -877,6 +879,7 @@ function switchTab(tab) {
   if (tab === 'companies' && typeof loadCompanies === 'function') loadCompanies();
   if (tab === 'subs' && typeof loadSubs === 'function') loadSubs();
   if (tab === 'home' && typeof loadDashboard === 'function') loadDashboard();
+  if (tab === 'maps' && typeof loadMapsTab === 'function') loadMapsTab();
 }
 
 /** الفريق: خريطة واحدة بتبديل بين مسار اليوم وزيارات فترة */
@@ -916,8 +919,7 @@ function buildGroups() {
   move('tab-lost', reports);
   move('tab-deals', reports);
   move('tab-hours', team);
-  move('tab-track', team);
-  move('tab-vmap', team);
+  // الخرائط بقت تاب مستقل — مش بتتحط في الفريق
   move('tab-offers', content);
   move('tab-catalog', content);
   move('tab-announce', content);
@@ -1369,6 +1371,7 @@ $('#cat-file').addEventListener('change', async (e) => {
 })();
 </script>
 <script src="/admin-extras.js"></script>
+<script src="/maps.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
