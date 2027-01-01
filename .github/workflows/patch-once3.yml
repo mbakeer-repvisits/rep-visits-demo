@@ -1,0 +1,89 @@
+name: patch-once3
+
+# لمرة واحدة: نصوص شاشة القفل (بدون اسم) + الرقم بـ bdi + زرار حذف حساب في تاب التجديد
+on:
+  push:
+    paths:
+      - '.github/workflows/patch-once3.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply patch
+        run: |
+          rm -f /tmp/p.b64 /tmp/patch.py
+          echo 'aW1wb3J0IGlvCmRlZiBwYXRjaChwLCBwYWlycyk6CiAgICBzID0gaW8ub3BlbihwLCBlbmNvZGluZz0ndXRmLTgnKS5yZWFkKCkKICAgIGZvci' >> /tmp/p.b64
+          echo 'BvbGQsIG5ldyBpbiBwYWlyczoKICAgICAgICBhc3NlcnQgcy5jb3VudChvbGQpID09IDEsIChwLCBzLmNvdW50KG9sZCksIG9sZFs6NjBdKQog' >> /tmp/p.b64
+          echo 'ICAgICAgIHMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCiAgICBpby5vcGVuKHAsICd3JywgZW5jb2Rpbmc9J3V0Zi04Jykud3JpdGUocykKIC' >> /tmp/p.b64
+          echo 'AgIHByaW50KCdwYXRjaGVkJywgcCkKCnBhdGNoKCdzZXJ2ZXIuanMnLCBbKAogICIgICAgZXJyb3I6ICfYp9mG2KrZh9iqINmB2KrYsdipINin' >> /tmp/p.b64
+          echo '2YTYqtis2LHYqNipIOKAlCDZg9mE2ZHZhSDZhdit2YXZiNivINmE2YTYqtis2K/ZitivJywiLAogICIgICAgZXJyb3I6ICfYp9mG2KrZh9iqIN' >> /tmp/p.b64
+          echo 'mB2KrYsdipINin2YTYqtis2LHYqNipIOKAlCDZg9mE2ZHZhdmG2Kcg2YTZhNiq2KzYr9mK2K8nLCIpXSkKCnBhdGNoKCdwdWJsaWMvaW5kZXgu' >> /tmp/p.b64
+          echo 'aHRtbCcsIFsKICgiPGEgaWQ9XCJsb2NrLXdhXCIgY2xhc3M9XCJidG4gcHJpbWFyeSBibG9ja1wiIGhyZWY9XCIjXCIgdGFyZ2V0PVwiX2JsYW' >> /tmp/p.b64
+          echo '5rXCIgcmVsPVwibm9vcGVuZXJcIj7Zg9mE2ZHZhSDZhdit2YXZiNivINi52YTZiSDZiNin2KrYs9in2Kgg2YTZhNiq2KzYr9mK2K88L2E+IiwK' >> /tmp/p.b64
+          echo 'ICAiPGEgaWQ9XCJsb2NrLXdhXCIgY2xhc3M9XCJidG4gcHJpbWFyeSBibG9ja1wiIGhyZWY9XCIjXCIgdGFyZ2V0PVwiX2JsYW5rXCIgcmVsPV' >> /tmp/p.b64
+          echo 'wibm9vcGVuZXJcIj7Zg9mE2ZHZhdmG2Kcg2LnZhNmJINmI2KfYqtiz2KfYqCDZhNmE2KrYrNiv2YrYrzwvYT4iKSwKICgiPHAgY2xhc3M9XCJ0' >> /tmp/p.b64
+          echo 'aW55IG11dGVkXCI+2YTZhNiq2KzYr9mK2K86INmD2YTZkdmFINmF2K3ZhdmI2K8g4oCUINin2YTYp9i02KrYsdin2YMg2KjZitiq2YHYudmR2Y' >> /tmp/p.b64
+          echo 'Qg2YXZhiDZhNmI2K3YqSDYp9mE2YXYp9mE2YMuPC9wPiIsCiAgIjxwIGNsYXNzPVwidGlueSBtdXRlZFwiPtmE2YTYqtis2K/ZitivOiDZg9mE' >> /tmp/p.b64
+          echo '2ZHZhdmG2Kcg4oCUINin2YTYp9i02KrYsdin2YMg2KjZitiq2YHYudmR2YQg2YXZhiDZhNmI2K3YqSDYp9mE2YXYp9mE2YMuPC9wPiIpLApdKQ' >> /tmp/p.b64
+          echo 'oKcGF0Y2goJ3B1YmxpYy9hZG1pbi5odG1sJywgWwogKCI8YSBpZD1cImxvY2std2FcIiBjbGFzcz1cImJ0biBwcmltYXJ5IGJsb2NrXCIgaHJl' >> /tmp/p.b64
+          echo 'Zj1cIiNcIiB0YXJnZXQ9XCJfYmxhbmtcIiByZWw9XCJub29wZW5lclwiPtmD2YTZkdmFINmF2K3ZhdmI2K8g2LnZhNmJINmI2KfYqtiz2KfYqC' >> /tmp/p.b64
+          echo 'DZhNmE2KrYrNiv2YrYrzwvYT4iLAogICI8YSBpZD1cImxvY2std2FcIiBjbGFzcz1cImJ0biBwcmltYXJ5IGJsb2NrXCIgaHJlZj1cIiNcIiB0' >> /tmp/p.b64
+          echo 'YXJnZXQ9XCJfYmxhbmtcIiByZWw9XCJub29wZW5lclwiPtmD2YTZkdmF2YbYpyDYudmE2Ykg2YjYp9iq2LPYp9ioINmE2YTYqtis2K/ZitivPC' >> /tmp/p.b64
+          echo '9hPiIpLAogKCIgIGlmICh0ZWwpIHsgaWYgKGNvbnRhY3QpIHsgdGVsLmhyZWYgPSAndGVsOicgKyBjb250YWN0OyB0ZWwudGV4dENvbnRlbnQg' >> /tmp/p.b64
+          echo 'PSAn2KfYqti12KfZhCDYqNmF2K3ZhdmI2K8gwrcgJyArIGNvbnRhY3Q7IH0gZWxzZSB7IHRlbC5zdHlsZS5kaXNwbGF5ID0gJ25vbmUnOyB9IH' >> /tmp/p.b64
+          echo '0iLAogICIgIGlmICh0ZWwpIHtcbiAgICBpZiAoY29udGFjdCkge1xuICAgICAgdGVsLmhyZWYgPSAndGVsOicgKyBjb250YWN0O1xuICAgICAg' >> /tmp/p.b64
+          echo 'Ly8gYmRpINi52LTYp9mGINin2YTYsdmC2YUg2YXYp9mK2KrZgtmE2KjYtCDZhdi5INin2KrYrNin2Ycg2KfZhNi12YHYrdipXG4gICAgICB0ZW' >> /tmp/p.b64
+          echo 'wuaW5uZXJIVE1MID0gJ9in2KrYtdin2YQg2KjYp9mE2K/YudmFIMK3IDxiZGkgZGlyPVwibHRyXCI+JyArIGNvbnRhY3QgKyAnPC9iZGk+Jztc' >> /tmp/p.b64
+          echo 'biAgICB9IGVsc2UgeyB0ZWwuc3R5bGUuZGlzcGxheSA9ICdub25lJzsgfVxuICB9IiksCl0pCgpwYXRjaCgncHVibGljL2FwcC5qcycsIFsoCi' >> /tmp/p.b64
+          echo 'AiICBpZiAodGVsKSB7IGlmIChjb250YWN0KSB7IHRlbC5ocmVmID0gJ3RlbDonICsgY29udGFjdDsgdGVsLnRleHRDb250ZW50ID0gJ9in2KrY' >> /tmp/p.b64
+          echo 'tdin2YQg2KjZhdit2YXZiNivIMK3ICcgKyBjb250YWN0OyB9IGVsc2UgeyB0ZWwuc3R5bGUuZGlzcGxheSA9ICdub25lJzsgfSB9IiwKICIgIG' >> /tmp/p.b64
+          echo 'lmICh0ZWwpIHtcbiAgICBpZiAoY29udGFjdCkge1xuICAgICAgdGVsLmhyZWYgPSAndGVsOicgKyBjb250YWN0O1xuICAgICAgLy8gYmRpINi5' >> /tmp/p.b64
+          echo '2LTYp9mGINin2YTYsdmC2YUg2YXYp9mK2KrZgtmE2KjYtCDZhdi5INin2KrYrNin2Ycg2KfZhNi12YHYrdipXG4gICAgICB0ZWwuaW5uZXJIVE' >> /tmp/p.b64
+          echo '1MID0gJ9in2KrYtdin2YQg2KjYp9mE2K/YudmFIMK3IDxiZGkgZGlyPVwibHRyXCI+JyArIGNvbnRhY3QgKyAnPC9iZGk+JztcbiAgICB9IGVs' >> /tmp/p.b64
+          echo 'c2UgeyB0ZWwuc3R5bGUuZGlzcGxheSA9ICdub25lJzsgfVxuICB9IildKQoKcyA9IGlvLm9wZW4oJ3B1YmxpYy9hZG1pbi1leHRyYXMuanMnLC' >> /tmp/p.b64
+          echo 'BlbmNvZGluZz0ndXRmLTgnKS5yZWFkKCkKb2xkID0gIiIiICAgICAgICAgIDxidXR0b24gY2xhc3M9ImJ0biBnaG9zdCBzbWFsbCIgZGF0YS1z' >> /tmp/p.b64
+          echo 'dWItZW5kIGRhdGEtc3ViLXR5cGU9IiR7YS50eXBlfSIgZGF0YS1zdWItaWQ9IiR7YS5pZH0iIHRpdGxlPSLYqtmC2YHZhCDYp9mE2KrYrNix2K' >> /tmp/p.b64
+          echo 'jYqSDYrdin2YTZi9inIj7YpdmG2YfYp9ihPC9idXR0b24+YDsiIiIKYXNzZXJ0IHMuY291bnQob2xkKSA9PSAxCnMgPSBzLnJlcGxhY2Uob2xk' >> /tmp/p.b64
+          echo 'LCAiIiIgICAgICAgICAgPGJ1dHRvbiBjbGFzcz0iYnRuIGdob3N0IHNtYWxsIiBkYXRhLXN1Yi1lbmQgZGF0YS1zdWItdHlwZT0iJHthLnR5cG' >> /tmp/p.b64
+          echo 'V9IiBkYXRhLXN1Yi1pZD0iJHthLmlkfSIgdGl0bGU9Itiq2YLZgdmEINin2YTYqtis2LHYqNipINit2KfZhNmL2KciPtil2YbZh9in2KE8L2J1' >> /tmp/p.b64
+          echo 'dHRvbj4ke2EudHlwZSA9PT0gJ3VzZXInID8gYAogICAgICAgICAgPGJ1dHRvbiBjbGFzcz0iYnRuIGdob3N0IHNtYWxsIiBkYXRhLXN1Yi1kZW' >> /tmp/p.b64
+          echo 'wgZGF0YS1zdWItaWQ9IiR7YS5pZH0iIHRpdGxlPSLYrdiw2YEg2YbZh9in2KbZiiAo2YTZiCDZhdmB2YrYtCDYstmK2KfYsdin2Kog2KPZiCDY' >> /tmp/p.b64
+          echo 't9mE2KjYp9iqKSI+2K3YsNmBPC9idXR0b24+YCA6ICcnfWA7IiIiLCAxKQpvbGQyID0gIiIiICBjb25zdCBlbmRCdG4gPSBlLnRhcmdldC5jbG' >> /tmp/p.b64
+          echo '9zZXN0ICYmIGUudGFyZ2V0LmNsb3Nlc3QoJ1tkYXRhLXN1Yi1lbmRdJyk7IiIiCmFzc2VydCBzLmNvdW50KG9sZDIpID09IDEKcyA9IHMucmVw' >> /tmp/p.b64
+          echo 'bGFjZShvbGQyLCAiIiIgIGNvbnN0IGRlbEJ0biA9IGUudGFyZ2V0LmNsb3Nlc3QgJiYgZS50YXJnZXQuY2xvc2VzdCgnW2RhdGEtc3ViLWRlbF' >> /tmp/p.b64
+          echo '0nKTsKICBpZiAoZGVsQnRuKSB7CiAgICBpZiAoZGVsQnRuLmRhdGFzZXQuYXJtZWQgIT09ICcxJykgewogICAgICBkZWxCdG4uZGF0YXNldC5h' >> /tmp/p.b64
+          echo 'cm1lZCA9ICcxJzsKICAgICAgZGVsQnRuLnRleHRDb250ZW50ID0gJ9mF2KrYo9mD2K/Ynyc7CiAgICAgIHNldFRpbWVvdXQoKCkgPT4geyBpZi' >> /tmp/p.b64
+          echo 'AoZGVsQnRuLmRhdGFzZXQuYXJtZWQgPT09ICcxJykgeyBkZWxCdG4uZGF0YXNldC5hcm1lZCA9ICcnOyBkZWxCdG4udGV4dENvbnRlbnQgPSAn' >> /tmp/p.b64
+          echo '2K3YsNmBJzsgfSB9LCA1MDAwKTsKICAgICAgcmV0dXJuOwogICAgfQogICAgZGVsQnRuLmRhdGFzZXQuYXJtZWQgPSAnJzsKICAgIGRlbEJ0bi' >> /tmp/p.b64
+          echo '5kaXNhYmxlZCA9IHRydWU7CiAgICB0cnkgewogICAgICBhd2FpdCBhcGkoJy9hcGkvdXNlcnMvJyArIGRlbEJ0bi5kYXRhc2V0LnN1YklkICsg' >> /tmp/p.b64
+          echo 'Jz9wdXJnZT0xJywgeyBtZXRob2Q6ICdERUxFVEUnIH0pOwogICAgICB0b2FzdCgn2KfZhNit2LPYp9ioINin2KrYrdiw2YEg2YbZh9in2KbZii' >> /tmp/p.b64
+          echo 'cpOwogICAgICBhd2FpdCBsb2FkU3VicygpOwogICAgfSBjYXRjaCAoZXJyKSB7IHRvYXN0KGVyci5tZXNzYWdlKTsgfQogICAgZmluYWxseSB7' >> /tmp/p.b64
+          echo 'IGRlbEJ0bi5kaXNhYmxlZCA9IGZhbHNlOyB9CiAgICByZXR1cm47CiAgfQogIGNvbnN0IGVuZEJ0biA9IGUudGFyZ2V0LmNsb3Nlc3QgJiYgZS' >> /tmp/p.b64
+          echo '50YXJnZXQuY2xvc2VzdCgnW2RhdGEtc3ViLWVuZF0nKTsiIiIsIDEpCmlvLm9wZW4oJ3B1YmxpYy9hZG1pbi1leHRyYXMuanMnLCAndycsIGVu' >> /tmp/p.b64
+          echo 'Y29kaW5nPSd1dGYtOCcpLndyaXRlKHMpCnByaW50KCdwYXRjaGVkIHB1YmxpYy9hZG1pbi1leHRyYXMuanMnKQo=' >> /tmp/p.b64
+          python3 -c "import base64; open('/tmp/patch.py','wb').write(base64.b64decode(open('/tmp/p.b64').read()))"
+          python3 /tmp/patch.py
+          node --check server.js
+          node --check public/app.js
+          node --check public/admin-extras.js
+      - name: commit and push
+        run: |
+          git config user.name "rep-visits-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git rm -q .github/workflows/patch-once3.yml || true
+          git add -A
+          git commit -m "lock screen: no owner name, support wording, bdi phone; subs: purge test account"
+          git push origin HEAD:main
+      - name: deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "no hook secret"; exit 1; fi
+          code=$(curl -s -o /tmp/h.out -w '%{http_code}' -X POST "$HOOK")
+          echo "hook $code"; cat /tmp/h.out || true
