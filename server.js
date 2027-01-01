@@ -547,6 +547,39 @@ function isSuper(u) { return !!u && (u.role === 'super' || u.role === 'owner'); 
 const OWNER_USERNAME = 'mahmoud';
 // المالك هو حساب mahmoud دايمًا — حتى لو العلم على الحساب ضاع في إعادة زرع القاعدة
 function isOwner(u) { return !!u && (u.owner === true || String(u.username || '').toLowerCase() === OWNER_USERNAME); }
+
+/* ------------------ صلاحيات تابات لوحة المشرف (لكل شركة) ------------------ */
+const TAB_KEYS = ['orders', 'clients', 'reports', 'team', 'content', 'users', 'settings'];
+const TAB_LABELS = {
+  orders: 'الطلبات', clients: 'العملاء', reports: 'التقارير', team: 'الفريق',
+  content: 'المحتوى', users: 'المستخدمين', settings: 'الإعدادات',
+};
+function defaultTabPerms() {
+  const out = {};
+  for (const k of TAB_KEYS) out[k] = true;
+  return out;
+}
+/** صلاحيات المستخدم: المالك كل حاجة، وغيره حسب إعدادات شركته (الافتراضي كله مفتوح) */
+function tabPermsOf(u, db) {
+  const def = defaultTabPerms();
+  if (!u || isOwner(u)) return def;
+  const co = ((db && db.companies) || []).find((c) => c.id === u.company_id);
+  const saved = (co && co.tab_perms) || {};
+  const out = {};
+  for (const k of TAB_KEYS) out[k] = saved[k] !== false;
+  return out;
+}
+/** التاب المسئول عن المسار ده (null = مسار عام لكل المشرفين) */
+function tabKeyForPath(pathname) {
+  const p = String(pathname || '');
+  if (/^\/api\/(admin\/dashboard|admin\/summary|admin\/visits-map|track|admin\/workhours|admin\/lost-reasons)/.test(p)) return 'reports';
+  if (/^\/api\/(orders|deals|collections)/.test(p)) return 'orders';
+  if (/^\/api\/(pharmacies|admin\/customers|admin\/classes|admin\/stale|admin\/geocode|location-requests)/.test(p)) return 'clients';
+  if (/^\/api\/(items|aliases|suppliers|offers|announcements)/.test(p)) return 'content';
+  if (/^\/api\/(admin\/settings|backup|refresh|admin\/purge-clients)/.test(p)) return 'settings';
+  if (/^\/api\/users/.test(p)) return 'users';
+  return null;
+}
 function branchesOf(u) {
   if (!u) return [];
   if (Array.isArray(u.branches) && u.branches.length) return u.branches;
@@ -2419,7 +2452,7 @@ const server = http.createServer(async (req, res) => {
         user: {
           id: me.id, name: me.name, role: me.role, area: me.area || '',
           branches: branchesOf(me), must_change_password: !!me.must_change_password,
-          owner: isOwner(me),
+          owner: isOwner(me), tab_perms: tabPermsOf(me, db),
         },
         trial: trialInfo(me),
       });
@@ -2879,6 +2912,16 @@ const server = http.createServer(async (req, res) => {
 
     /* --------------------------------- الأدمن ------------------------------ */
     // خريطة الزيارات في فترة: المدير يشوف فرعه، المدير العام يشوف الكل
+    /* تحقق صلاحيات التابات على السيرفر — مش إخفاء في الواجهة بس */
+    if (me && isAdmin(me) && !isOwner(me)) {
+      const tabKey = tabKeyForPath(p);
+      if (tabKey) {
+        const perms = tabPermsOf(me, db);
+        const allowed = tabKey === 'users' ? (perms.users || perms.team) : perms[tabKey];
+        if (!allowed) return send(res, 403, { error: 'التاب ده مش مفعّل لشركتك — كلّم صاحب البرنامج', tab: tabKey });
+      }
+    }
+
     if (p === '/api/admin/visits-map' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الصفحة دي للمشرفين بس' });
       const q = new URL(req.url, 'http://x').searchParams;
@@ -4651,6 +4694,7 @@ const server = http.createServer(async (req, res) => {
         pay_url: c.pay_token ? ('/pay/' + c.pay_token) : '',
         pay_views: Number(c.pay_views) || 0, pay_viewed_at: c.pay_viewed_at || null,
         claims: claimsSummaryOf(c.id, dateKey(new Date())),
+        tab_perms: tabPermsOf({ company_id: c.id }, db),
         last_payment: lp
           ? { amount: Number(lp.amount) || 0, period: payMonthOf(lp), paid_at: lp.paid_at || lp.created_at || null, status: lp.status === 'paid' ? 'paid' : 'due' }
           : null,
@@ -4918,6 +4962,11 @@ const server = http.createServer(async (req, res) => {
       if (b.started_at != null && /^\d{4}-\d{2}-\d{2}$/.test(String(b.started_at))) c.started_at = endOfDayCairo(String(b.started_at));
       if (b.ends_at != null && /^\d{4}-\d{2}-\d{2}$/.test(String(b.ends_at))) c.plan_until = endOfDayCairo(String(b.ends_at));
       if (b.active === true || b.active === false) c.active = b.active;
+      if (b.tab_perms && typeof b.tab_perms === 'object') {
+        const next = {};
+        for (const k of TAB_KEYS) next[k] = b.tab_perms[k] !== false;
+        c.tab_perms = next;
+      }
       saveDb();
       return send(res, 200, { company: ownerCompanyRow(c) });
     }

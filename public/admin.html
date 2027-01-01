@@ -123,6 +123,7 @@
         <div class="own-kpi"><div class="lbl">شركات في التجربة</div><div class="val" id="ov-trial">—</div><div class="sub2">لسه مجابتش أول دفعة</div></div>
         <div class="own-kpi bad"><div class="lbl">متأخرين</div><div class="val" id="ov-late">—</div><div class="sub2" id="ov-late-sub">—</div></div>
         <div class="own-kpi"><div class="lbl">المستخدمون</div><div class="val" id="ov-users">—</div><div class="sub2" id="ov-users-sub">—</div></div>
+        <div class="own-kpi bad"><div class="lbl">مستحق على الشركات</div><div class="val" id="ov-claims">—</div><div class="sub2" id="ov-claims-sub">—</div></div>
         <div class="own-kpi warn"><div class="lbl">نشاط النهاردة</div><div class="val" id="ov-today">—</div><div class="sub2" id="ov-today-sub">—</div></div>
       </div>
 
@@ -171,7 +172,7 @@
 
         <div class="table-wrap"><table class="admin-table" id="co-table">
           <thead><tr>
-            <th>الشركة</th><th>الخطة</th><th>السعر الشهري</th><th>البداية</th><th>النهاية</th><th>الحالة</th><th>مستخدمين</th><th>آخر دفعة</th><th>كود الدفع</th><th>إجراءات</th>
+            <th>الشركة</th><th>الخطة</th><th>السعر الشهري</th><th>البداية</th><th>النهاية</th><th>الحالة</th><th>مستخدمين</th><th>آخر دفعة</th><th>المطالبات</th><th>كود الدفع</th><th>إجراءات</th>
           </tr></thead>
           <tbody></tbody>
         </table></div>
@@ -457,6 +458,7 @@ async function loadOverview() {
     $('#ov-today-sub').textContent = 'زيارات / طلبات' + (t.collections ? ' · تحصيل ' + t.collections : '');
     renderChart(o.months || []);
     renderWatch();
+    if (typeof renderClaimsKpi === 'function') renderClaimsKpi(o);
     $('#updated').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
   } catch (e) { toast(e.message); }
 }
@@ -496,7 +498,7 @@ async function loadCompanies() {
   $('#co-monthly').textContent = money(d.totals ? d.totals.monthly : 0) + ' ج.م';
   const tb = $('#co-table tbody');
   if (!COMPANIES.length) {
-    tb.innerHTML = '<tr><td colspan="10"><div class="empty">مفيش شركات لسه — ابدأ بـ «＋ شركة جديدة».</div></td></tr>';
+    tb.innerHTML = '<tr><td colspan="11"><div class="empty">مفيش شركات لسه — ابدأ بـ «＋ شركة جديدة».</div></td></tr>';
   } else {
     tb.innerHTML = COMPANIES.map((c) => {
       const lp = c.last_payment;
@@ -509,6 +511,7 @@ async function loadCompanies() {
         '<td>' + statusChip(c.status) + '</td>' +
         '<td class="mono2">' + (c.users || 0) + '</td>' +
         '<td>' + (lp ? money(lp.amount) + '<div class="small muted">' + esc(monthAr(lp.period)) + ' · ' + (lp.status === 'paid' ? 'مدفوع' : 'متأخر') + '</div>' : '<span class="small muted">—</span>') + '</td>' +
+        '<td>' + (typeof claimsCellHtml === 'function' ? claimsCellHtml(c) : '—') + '</td>' +
         '<td>' + (c.ref_code
           ? '<b dir="ltr" style="letter-spacing:1px">' + esc(c.ref_code) + '</b>' + (c.pay_views ? '<div class="small muted">فتح الصفحة ' + c.pay_views + ' مرة</div>' : '') +
             '<div class="own-actions" style="margin-top:4px"><button class="btn ghost small" type="button" onclick="copyRef(\'' + c.ref_code + '\')">نسخ</button>' +
@@ -516,6 +519,7 @@ async function loadCompanies() {
           : '<span class="small muted">—</span>') + '</td>' +
         '<td><div class="own-actions">' +
           '<button class="btn ghost small" type="button" onclick="editCompany(\'' + c.id + '\')">تعديل</button>' +
+          '<button class="btn ghost small" type="button" onclick="openPerms(\'' + c.id + '\')">الصلاحيات</button>' +
           '<button class="btn ghost small" type="button" onclick="jumpPay(\'' + c.id + '\')">دفعة</button>' +
           '<button class="btn ghost small" type="button" onclick="toggleCompany(\'' + c.id + '\',' + (c.status === 'stopped') + ')">' + (c.status === 'stopped' ? 'تشغيل' : 'إيقاف') + '</button>' +
         '</div></td></tr>';
@@ -668,12 +672,8 @@ let LAST_PW = '';
 async function resetPassword(uid, name) {
   if (!confirm('تعمل باسورد جديد لـ ' + (name || 'المستخدم') + '؟ الباسورد القديم هيبقى مش شغال.')) return;
   try {
+    // السيرفر بيرجّع 1234 + تغيير إجباري أول دخول
     const r = await api('/api/owner/users/' + uid + '/reset-password', { method: 'POST', body: '{}' });
-    // الباسورد الافتراضي بقى 1234 — بنثبته بعد الريسِت (لو مش مسموح، بيفضل الباسورد المؤقت اللي رجع)
-    try {
-      await api('/api/users/' + uid, { method: 'PATCH', body: JSON.stringify({ password: '1234', must_change: true }) });
-      r.password = '1234';
-    } catch (e) { /* المالك مش مسموح له يعدّل، بنكمل بالباسورد المؤقت */ }
     LAST_PW = r.password || '';
     $('#pw-value').textContent = LAST_PW || '—';
     $('#pw-who').textContent = (r.user && r.user.name ? r.user.name + ' · ' : '') + (r.user && r.user.username ? r.user.username : '') + ' · ' + new Date(r.reset_at).toLocaleString('ar-EG');
@@ -991,5 +991,43 @@ $('#st-save').addEventListener('click', saveSettings);
   } catch (e) { showLogin(); }
 })();
 </script>
+<div id="perms-modal" style="display:none;position:fixed;inset:0;background:rgba(10,30,24,.45);z-index:80;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:18px;padding:18px;max-width:460px;width:100%">
+    <h3 style="margin:0 0 4px;font-size:17px">صلاحيات تابات المشرف</h3>
+    <div class="small muted" id="perms-co" style="margin-bottom:12px"></div>
+    <div id="perms-list" style="display:grid;gap:8px"></div>
+    <div class="own-actions" style="margin-top:14px">
+      <button class="btn primary small" type="button" onclick="savePerms()">حفظ الصلاحيات</button>
+      <button class="btn ghost small" type="button" onclick="closePerms()">إلغاء</button>
+    </div>
+  </div>
+</div>
+<script>
+const TAB_LABELS = { orders: 'الطلبات', clients: 'العملاء', reports: 'التقارير', team: 'الفريق', content: 'المحتوى', users: 'المستخدمين', settings: 'الإعدادات' };
+let PERM_CID = null;
+function openPerms(cid) {
+  const c = COMPANIES.find((x) => x.id === cid);
+  if (!c) return;
+  PERM_CID = cid;
+  const perms = c.tab_perms || {};
+  document.getElementById('perms-co').textContent = 'الشركة: ' + (c.name || '') + ' — التابات اللي مشرفها يشوفها';
+  document.getElementById('perms-list').innerHTML = Object.keys(TAB_LABELS).map((k) =>
+    '<label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" data-perm="' + k + '"' + (perms[k] === false ? '' : ' checked') + '> ' + TAB_LABELS[k] + '</label>').join('');
+  document.getElementById('perms-modal').style.display = 'flex';
+}
+function closePerms() { document.getElementById('perms-modal').style.display = 'none'; PERM_CID = null; }
+async function savePerms() {
+  if (!PERM_CID) return;
+  const perms = {};
+  document.querySelectorAll('#perms-list input[data-perm]').forEach((i) => { perms[i.dataset.perm] = i.checked; });
+  try {
+    await api('/api/owner/companies/' + PERM_CID, { method: 'PATCH', body: JSON.stringify({ tab_perms: perms }) });
+    toast('الصلاحيات اتحفظت ✓');
+    closePerms();
+    await loadCompanies();
+  } catch (e) { toast(e.message); }
+}
+</script>
+<script src="/claims.js"></script>
 </body>
 </html>

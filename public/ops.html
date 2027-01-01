@@ -81,8 +81,6 @@
     <button data-tab="team">الفريق</button>
     <button data-tab="content">المحتوى</button>
     <button data-tab="users">المستخدمين</button>
-    <button data-tab="companies" id="tab-btn-companies">الشركات</button>
-    <button data-tab="subs" id="tab-btn-subs" style="display:none">التجديد</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
 
@@ -1355,7 +1353,18 @@ $('#cat-file').addEventListener('change', async (e) => {
 
 (async function boot() {
   if (!token) return;
-  try { const r = await api('/api/me'); if (!['admin', 'super'].includes(r.user.role)) return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
+  try {
+    const r = await api('/api/me');
+    if (!['admin', 'super'].includes(r.user.role)) return showLogin();
+    // صلاحيات التابات بتيجي من السيرفر — التابات المقفولة بتتشال من الشاشة
+    const perms = (r.user && r.user.tab_perms) || {};
+    document.querySelectorAll('#tabs button').forEach((b) => {
+      const k = b.dataset.tab;
+      if (!k || k === 'home') return;
+      if (perms[k] === false) b.style.display = 'none';
+    });
+    showDash(); await init(); timer = setInterval(refresh, 10000);
+  }
   catch (e) { if (!(e && e.code === 'TRIAL_EXPIRED')) showLogin(); }
 })();
 </script>
