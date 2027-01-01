@@ -630,9 +630,9 @@ function normalizeBranches(role, branches) {
 }
 
 /* ------------------ صلاحيات تابات لوحة المشرف (لكل شركة) ------------------ */
-const TAB_KEYS = ['orders', 'clients', 'reports', 'team', 'content', 'users', 'settings'];
+const TAB_KEYS = ['orders', 'clients', 'reports', 'maps', 'team', 'content', 'users', 'settings'];
 const TAB_LABELS = {
-  orders: 'الطلبات', clients: 'العملاء', reports: 'التقارير', team: 'الفريق',
+  orders: 'الطلبات', clients: 'العملاء', reports: 'التقارير', maps: 'الخرائط', team: 'الفريق',
   content: 'المحتوى', users: 'المستخدمين', settings: 'الإعدادات',
 };
 function defaultTabPerms() {
@@ -653,7 +653,8 @@ function tabPermsOf(u, db) {
 /** التاب مسئول الشركة عن المسار ده (null = مسار عام لكل المشرفين) */
 function tabKeyForPath(pathname) {
   const p = String(pathname || '');
-  if (/^\/api\/(admin\/dashboard|admin\/summary|admin\/visits-map|track|admin\/workhours|admin\/lost-reasons)/.test(p)) return 'reports';
+  if (/^\/api\/(ops\/maps|admin\/visits-map|track)/.test(p)) return 'maps';
+  if (/^\/api\/(admin\/dashboard|admin\/summary|admin\/workhours|admin\/lost-reasons)/.test(p)) return 'reports';
   if (/^\/api\/(orders|deals|collections)/.test(p)) return 'orders';
   if (/^\/api\/(pharmacies|admin\/customers|admin\/classes|admin\/stale|admin\/geocode|location-requests)/.test(p)) return 'clients';
   if (/^\/api\/(items|aliases|suppliers|offers|announcements)/.test(p)) return 'content';
@@ -4226,7 +4227,12 @@ const server = http.createServer(async (req, res) => {
       const date = q.get('date') || dateKey();
       const repId = q.get('rep_id') || '';
       const all = await TRACK.day(date);
-      const mine = all.filter((x) => (isAdmin(me) ? (repId && repId !== 'all' ? x.rep_id === repId : true) : x.rep_id === me.id));
+      const scopeT = repIdsInScope(me);
+      const mine = all.filter((x) => {
+        if (!isAdmin(me)) return x.rep_id === me.id;
+        if (scopeT !== null && !scopeT.has(x.rep_id)) return false;
+        return repId && repId !== 'all' ? x.rep_id === repId : true;
+      });
       const repIds = Array.from(new Set(mine.map((x) => x.rep_id)));
 
       const byRep = repIds.map((rid) => {
@@ -5131,6 +5137,94 @@ const server = http.createServer(async (req, res) => {
       cleared.users = before - db.users.length;
       saveDb();
       return send(res, 200, { ok: true, cleared, users_left: db.users.length, companies_left: (db.companies || []).length });
+    }
+
+    /* --------------------------- الخرائط (تاب مستقل) --------------------------- */
+    if (p === '/api/ops/maps/visits' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الخرائط لمسئول الشركة بس' });
+      const from = isDay(q.get('from')) ? String(q.get('from')) : dateKey(new Date(Date.now() - 29 * 864e5));
+      const to = isDay(q.get('to')) ? String(q.get('to')) : dateKey();
+      const sc = repIdsInScope(me);
+      const repName = new Map((db.users || []).map((u) => [u.id, u.name]));
+      const list = (db.visits || []).filter((v) => {
+        const d = dateKey(new Date(v.created_at));
+        if (d < from || d > to) return false;
+        if (sc !== null && !sc.has(v.rep_id)) return false;
+        return true;
+      }).map((v) => {
+        const ph = v.pharmacy_id ? (db.pharmacies || []).find((x) => x.id === v.pharmacy_id) : null;
+        const lat = v.lat != null ? Number(v.lat) : (ph ? Number(ph.lat) : null);
+        const lng = v.lng != null ? Number(v.lng) : (ph ? Number(ph.lng) : null);
+        return {
+          id: v.id, lat, lng,
+          client: (ph && ph.name) || v.pharmacy_name || 'عميل غير مسجلة',
+          rep_id: v.rep_id, rep_name: repName.get(v.rep_id) || '',
+          date: dateKey(new Date(v.created_at)), time: timeLabel(v.created_at),
+          coded: !!(ph && ph.status === 'approved'),
+        };
+      }).filter((x) => x.lat != null && x.lng != null);
+      return send(res, 200, { from, to, count: list.length, visits: list });
+    }
+
+    if (p === '/api/ops/maps/routes' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الخرائط لمسؤول الشركة بس' });
+      const from = isDay(q.get('from')) ? String(q.get('from')) : dateKey();
+      const to = isDay(q.get('to')) ? String(q.get('to')) : from;
+      const repId = String(q.get('rep_id') || '');
+      const sc = repIdsInScope(me);
+      const days = [];
+      let cur = new Date(from + 'T00:00:00');
+      const end = new Date(to + 'T00:00:00');
+      while (cur <= end && days.length < 31) {
+        days.push(dateKey(cur));
+        cur = new Date(cur.getTime() + 864e5);
+      }
+      const byRep = new Map();
+      for (const d of days) {
+        const pts = await TRACK.day(d);
+        for (const pt of pts) {
+          if (sc !== null && !sc.has(pt.rep_id)) continue;
+          if (repId && repId !== 'all' && pt.rep_id !== repId) continue;
+          if (!byRep.has(pt.rep_id)) byRep.set(pt.rep_id, []);
+          byRep.get(pt.rep_id).push({ lat: Number(pt.lat), lng: Number(pt.lng), ts: pt.ts, date: d });
+        }
+      }
+      const repName = new Map((db.users || []).map((u) => [u.id, u.name]));
+      const routes = [...byRep.entries()].map(([rid, pts]) => {
+        pts.sort((a, b2) => String(a.ts).localeCompare(String(b2.ts)));
+        return { rep_id: rid, rep_name: repName.get(rid) || rid, count: pts.length, points: pts.slice(0, 2000) };
+      });
+      const reps = (db.users || []).filter((u) => roleOf(u) === 'rep' && (sc === null || sc.has(u.id)))
+        .map((u) => ({ id: u.id, name: u.name, area: u.area || '' }));
+      return send(res, 200, { from, to, reps, routes });
+    }
+
+    if (p === '/api/ops/maps/live' && req.method === 'GET') {
+      if (!isAdmin(me)) return send(res, 403, { error: 'الخرائط لمسؤول الشركة بس' });
+      const sc = repIdsInScope(me);
+      const today = dateKey();
+      const pts = await TRACK.day(today);
+      const lastByRep = new Map();
+      for (const pt of pts) {
+        if (sc !== null && !sc.has(pt.rep_id)) continue;
+        const prev = lastByRep.get(pt.rep_id);
+        if (!prev || String(pt.ts) > String(prev.ts)) lastByRep.set(pt.rep_id, pt);
+      }
+      const rows = (db.users || []).filter((u) => roleOf(u) === 'rep' && (sc === null || sc.has(u.id))).map((u) => {
+        const sh = shiftOf(u.id);
+        const pt = lastByRep.get(u.id) || null;
+        const lastSeen = pt ? pt.ts : (sh && sh.last_seen ? sh.last_seen : null);
+        const mins = lastSeen ? Math.round((Date.now() - new Date(lastSeen).getTime()) / 60000) : null;
+        return {
+          id: u.id, name: u.name, area: u.area || '',
+          shift_active: !!(sh && sh.active),
+          lat: pt ? Number(pt.lat) : (sh && sh.last_lat != null ? Number(sh.last_lat) : null),
+          lng: pt ? Number(pt.lng) : (sh && sh.last_lng != null ? Number(sh.last_lng) : null),
+          last_seen: lastSeen, minutes_ago: mins,
+          state: !lastSeen ? 'never' : mins <= 10 ? 'online' : mins <= 45 ? 'late' : 'offline',
+        };
+      });
+      return send(res, 200, { today, reps: rows });
     }
 
     /* --------------------- ملف عملاء الشركة (للمالك) --------------------- */
