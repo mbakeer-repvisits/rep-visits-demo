@@ -4817,16 +4817,16 @@ const server = http.createServer(async (req, res) => {
       const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       const periodLabel = (from || to) ? ('من ' + (from || 'البداية') + ' إلى ' + (to || 'النهاردة')) : 'كل الفترات';
       const summaryRows = [
-        ['عدد المطالبات', round2(t.totals.count), 'int'],
-        ['عدد المطالبات المفتوحة', round2(t.totals.open_count), 'int'],
-        ['إجمالي المطالبات', round2(t.totals.amount), 'money'],
-        ['المحصّل', round2(t.totals.paid), 'money'],
-        ['المتبقي (المستحق)', round2(t.totals.remaining), 'money'],
-        ['منه متأخر', round2(t.totals.overdue_remaining), 'money'],
-        ['عدد المتأخر', round2(t.totals.overdue_count), 'int'],
-        ['نسبة التحصيل %', t.totals.amount > 0 ? Math.round((t.totals.paid / t.totals.amount) * 1000) / 10 : 0, 'money'],
+        ['عدد المطالبات', t.totals.count],
+        ['عدد المطالبات المفتوحة', t.totals.open_count],
+        ['إجمالي المطالبات', round2(t.totals.amount)],
+        ['المحصّل', round2(t.totals.paid)],
+        ['المتبقي (المستحق)', round2(t.totals.remaining)],
+        ['منه متأخر', round2(t.totals.overdue_remaining)],
+        ['عدد المتأخر', t.totals.overdue_count],
+        ['نسبة التحصيل %', t.totals.amount > 0 ? Math.round((t.totals.paid / t.totals.amount) * 1000) / 10 : 0],
       ];
-      for (const a of CLAIM_AGING) summaryRows.push(['تأخير ' + a.label, round2(t.aging[a.key] || 0), 'money']);
+      for (const a of CLAIM_AGING) summaryRows.push(['تأخير ' + a.label, round2(t.aging[a.key] || 0)]);
       const cols = [
         { title: 'رقم المطالبة', width: 16 }, { title: 'من', width: 12 }, { title: 'إلى', width: 12 },
         { title: 'المبلغ', width: 14, type: 'money' }, { title: 'المدفوع', width: 14, type: 'money' },
@@ -4847,7 +4847,7 @@ const server = http.createServer(async (req, res) => {
           name: 'ملخص',
           title: 'ملخص مطالبات — ' + companyName,
           subtitle: periodLabel + ' • تاريخ التصدير: ' + stamp,
-          columns: [{ title: 'البند', width: 26 }, { title: 'القيمة', width: 16, type: 'money' }, { title: '', width: 4 }],
+          columns: [{ title: 'البند', width: 30 }, { title: 'القيمة', width: 18, type: 'money' }],
           rows: summaryRows,
         },
         {
