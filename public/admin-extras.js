@@ -1355,7 +1355,8 @@ async function loadSubs() {
           <button class="btn ghost small" data-sub-renew="365" data-sub-type="${a.type}" data-sub-id="${a.id}">سنة</button>
           <input class="sub-days" type="number" min="1" max="3650" placeholder="أيام" data-sub-type="${a.type}" data-sub-id="${a.id}">
           <button class="btn ghost small" data-sub-custom data-sub-type="${a.type}" data-sub-id="${a.id}">مخصص</button>
-          <button class="btn ghost small" data-sub-end data-sub-type="${a.type}" data-sub-id="${a.id}" title="تقفل التجربة حالًا">إنهاء</button>`;
+          <button class="btn ghost small" data-sub-end data-sub-type="${a.type}" data-sub-id="${a.id}" title="تقفل التجربة حالًا">إنهاء</button>${a.type === 'user' ? `
+          <button class="btn ghost small" data-sub-del data-sub-id="${a.id}" title="حذف نهائي (لو مفيش زيارات أو طلبات)">حذف</button>` : ''}`;
       const phone = a.type === 'user'
         ? `<input class="sub-phone" data-sub-phone="${a.id}" value="${esc(a.phone || '')}" placeholder="01…" inputmode="tel">`
         : `<span class="tiny mono" style="direction:ltr">${esc(a.phone || '—')}</span>`;
@@ -1395,6 +1396,24 @@ document.addEventListener('click', async (e) => {
     const days = Number(input && input.value);
     if (!days || days < 1) return toast('اكتب عدد أيام صحيح');
     return renewSub(custom.dataset.subType, custom.dataset.subId, Math.round(days), custom);
+  }
+  const delBtn = e.target.closest && e.target.closest('[data-sub-del]');
+  if (delBtn) {
+    if (delBtn.dataset.armed !== '1') {
+      delBtn.dataset.armed = '1';
+      delBtn.textContent = 'متأكد؟';
+      setTimeout(() => { if (delBtn.dataset.armed === '1') { delBtn.dataset.armed = ''; delBtn.textContent = 'حذف'; } }, 5000);
+      return;
+    }
+    delBtn.dataset.armed = '';
+    delBtn.disabled = true;
+    try {
+      await api('/api/users/' + delBtn.dataset.subId + '?purge=1', { method: 'DELETE' });
+      toast('الحساب اتحذف نهائي');
+      await loadSubs();
+    } catch (err) { toast(err.message); }
+    finally { delBtn.disabled = false; }
+    return;
   }
   const endBtn = e.target.closest && e.target.closest('[data-sub-end]');
   if (endBtn) {

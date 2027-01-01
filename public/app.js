@@ -131,7 +131,13 @@ function showLock(trial) {
   const wa = $('#lock-wa');
   if (wa && digits) wa.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent('عايز أجدّد اشتراك جولة');
   const tel = $('#lock-tel');
-  if (tel) { if (contact) { tel.href = 'tel:' + contact; tel.textContent = 'اتصال بمحمود · ' + contact; } else { tel.style.display = 'none'; } }
+  if (tel) {
+    if (contact) {
+      tel.href = 'tel:' + contact;
+      // bdi عشان الرقم مايتقلبش مع اتجاه الصفحة
+      tel.innerHTML = 'اتصال بالدعم · <bdi dir="ltr">' + contact + '</bdi>';
+    } else { tel.style.display = 'none'; }
+  }
   try { stopTracking(); } catch (e) { /* الشيفت مش شغال */ }
   document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden'));
   $('#login-screen').classList.add('hidden');

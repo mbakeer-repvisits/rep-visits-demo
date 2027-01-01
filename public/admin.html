@@ -50,7 +50,7 @@
     <p class="sub">الحساب مقفول لحد ما الاشتراك يتجدّد — البيانات لسه محفوظة زي ما هي.</p>
     <div class="card login-card lock-card">
       <p class="lock-line" id="lock-dates">—</p>
-      <a id="lock-wa" class="btn primary block" href="#" target="_blank" rel="noopener">كلّم محمود على واتساب للتجديد</a>
+      <a id="lock-wa" class="btn primary block" href="#" target="_blank" rel="noopener">كلّمنا على واتساب للتجديد</a>
       <a id="lock-tel" class="btn ghost block" href="#">اتصال</a>
       <button id="lock-out" class="btn ghost block" type="button">تسجيل الخروج</button>
     </div>
@@ -770,7 +770,13 @@ function showLock(trial) {
   const wa = $('#lock-wa');
   if (wa && digits) wa.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent('عايز أجدّد اشتراك جولة');
   const tel = $('#lock-tel');
-  if (tel) { if (contact) { tel.href = 'tel:' + contact; tel.textContent = 'اتصال بمحمود · ' + contact; } else { tel.style.display = 'none'; } }
+  if (tel) {
+    if (contact) {
+      tel.href = 'tel:' + contact;
+      // bdi عشان الرقم مايتقلبش مع اتجاه الصفحة
+      tel.innerHTML = 'اتصال بالدعم · <bdi dir="ltr">' + contact + '</bdi>';
+    } else { tel.style.display = 'none'; }
+  }
   clearInterval(timer);
   $('#login-screen').classList.add('hidden');
   $('#dash').classList.add('hidden');

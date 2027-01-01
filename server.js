@@ -584,7 +584,7 @@ function trialInfo(u) {
 }
 function trialExpiredPayload(u) {
   return {
-    error: 'انتهت فترة التجربة — كلّم محمود للتجديد',
+    error: 'انتهت فترة التجربة — كلّمنا للتجديد',
     code: 'TRIAL_EXPIRED',
     trial_expired: true,
     trial: trialInfo(u),
