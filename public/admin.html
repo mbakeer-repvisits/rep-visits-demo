@@ -42,6 +42,22 @@
   </div>
 </section>
 
+<!-- شاشة انتهاء التجربة — القفل بيتحسب على السيرفر -->
+<section id="lock-screen" class="screen hidden">
+  <div class="login-wrap">
+    <div class="brand-badge lock-badge">🔒</div>
+    <h1>انتهت فترة التجربة</h1>
+    <p class="sub">الحساب مقفول لحد ما الاشتراك يتجدّد — البيانات لسه محفوظة زي ما هي.</p>
+    <div class="card login-card lock-card">
+      <p class="lock-line" id="lock-dates">—</p>
+      <a id="lock-wa" class="btn primary block" href="#" target="_blank" rel="noopener">كلّم محمود على واتساب للتجديد</a>
+      <a id="lock-tel" class="btn ghost block" href="#">اتصال</a>
+      <button id="lock-out" class="btn ghost block" type="button">تسجيل الخروج</button>
+    </div>
+    <a class="admin-link" href="/">تطبيق المندوب ←</a>
+  </div>
+</section>
+
 <!-- اللوحة -->
 <section id="dash" class="hidden">
   <header class="admin-head">
@@ -65,6 +81,7 @@
     <button data-tab="content">المحتوى</button>
     <button data-tab="users">المستخدمين</button>
     <button data-tab="companies" id="tab-btn-companies">الشركات</button>
+    <button data-tab="subs" id="tab-btn-subs" style="display:none">التجديد</button>
     <button data-tab="settings">الإعدادات</button>
   </nav>
 
@@ -308,6 +325,7 @@
             </select>
           </label>
           <label class="field" style="margin:0" id="co-price-wrap">سعر المندوب (ج.م)<input id="co-price" inputmode="decimal" placeholder="250"></label>
+          <label class="field" style="margin:0">تليفون الشركة<input id="co-phone" placeholder="01…" style="direction:ltr" inputmode="tel"></label>
           <button id="co-add" class="btn primary small">إضافة شركة</button>
         </div>
         <p class="small muted" style="margin:8px 2px 0" id="co-hint">شركاتك انت — مش شركات الكتالوج. المبلغ بيتحسب من عدد المندوبين اللي تربطهم بكل شركة.</p>
@@ -319,6 +337,22 @@
           <thead><tr><th>الشركة / المندوبين</th><th>طريقة الحساب</th><th>السعر (ج.م)</th><th>المبلغ المطلوب</th><th>إجراءات</th></tr></thead>
           <tbody><tr><td colspan="5" class="empty">مفيش شركات لسه — ابدأ بـ«إضافة شركة» فوق</td></tr></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- ===================== التجربة والاشتراكات (المالك) ===================== -->
+    <div id="tab-subs" class="tab-pane hidden">
+      <div class="card pad">
+        <p class="section-title">التجربة والاشتراكات</p>
+        <p class="small muted" id="subs-sum" style="margin:0 2px 10px">—</p>
+        <div id="subs-alerts"></div>
+        <table class="admin-table" id="subs-table">
+          <thead><tr>
+            <th>الحساب / الشركة</th><th>بدأت</th><th>آخر يوم</th><th>الباقي</th><th>الحالة</th><th>تجديد</th><th>تليفون</th>
+          </tr></thead>
+          <tbody><tr><td colspan="7" class="empty">—</td></tr></tbody>
+        </table>
+        <p class="tiny muted" style="margin:10px 2px 0">«شهر / ٣ شهور / سنة» بيمدوا من آخر يوم ساري. «إنهاء» بيقفل التجربة حالًا. حساب المالك مستثنى دايمًا.</p>
       </div>
     </div>
 
@@ -338,6 +372,7 @@
             </select>
           </label>
           <label class="field" style="margin:0">الفرع/الفروع<input id="u-branches" placeholder="طنطا, المحلة"></label>
+          <label class="field" style="margin:0">تليفون<input id="u-phone" placeholder="01…" style="direction:ltr" inputmode="tel"></label>
           <label class="field" style="margin:0">الشركة
             <select id="u-company"><option value="">— بدون شركة —</option></select>
           </label>
@@ -706,9 +741,51 @@ async function api(path, opts = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) { token = null; localStorage.removeItem('rv_admin_token'); showLogin(); throw new Error('محتاج تسجيل دخول'); }
+  if (res.status === 403 && data && data.trial_expired) {
+    showLock(data.trial);
+    const terr = new Error(data.error || 'انتهت فترة التجربة');
+    terr.code = 'TRIAL_EXPIRED';
+    terr.data = data;
+    throw terr;
+  }
   if (!res.ok) throw new Error(data.error || 'حصل خطأ');
   return data;
 }
+
+/** شاشة القفل: التجربة خلصت (القرار من السيرفر) */
+function showLock(trial) {
+  const t = trial || {};
+  const contact = String(t.contact || '').trim();
+  const digits = contact.replace(/[^0-9]/g, '');
+  const fmt = (iso) => {
+    if (!iso) return '—';
+    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(iso)); }
+    catch (e) { return iso; }
+  };
+  const dates = $('#lock-dates');
+  if (dates) {
+    dates.innerHTML = 'التجربة بدأت <b>' + fmt(t.trial_started_at) + '</b> وخلصت <b>' + fmt(t.ends_at) + '</b>' +
+      (t.tenant_name ? '<br>الحساب: <b>' + String(t.tenant_name) + '</b>' : '');
+  }
+  const wa = $('#lock-wa');
+  if (wa && digits) wa.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent('عايز أجدّد اشتراك جولة');
+  const tel = $('#lock-tel');
+  if (tel) { if (contact) { tel.href = 'tel:' + contact; tel.textContent = 'اتصال بمحمود · ' + contact; } else { tel.style.display = 'none'; } }
+  clearInterval(timer);
+  $('#login-screen').classList.add('hidden');
+  $('#dash').classList.add('hidden');
+  $('#lock-screen').classList.remove('hidden');
+}
+
+(function wireLock() {
+  const out = $('#lock-out');
+  if (out) out.addEventListener('click', () => {
+    token = null;
+    try { localStorage.removeItem('rv_admin_token'); } catch (e) { /* تجاهل */ }
+    $('#lock-screen').classList.add('hidden');
+    showLogin();
+  });
+})();
 
 function toast(m) {
   const t = $('#toast'); t.textContent = m; t.classList.add('show');
@@ -726,7 +803,7 @@ $('#login-btn').addEventListener('click', async () => {
     if (!['admin', 'super'].includes(r.user.role)) throw new Error('الحساب ده مش مشرف');
     token = r.token; localStorage.setItem('rv_admin_token', token);
     showDash(); await init(); timer = setInterval(refresh, 10000);
-  } catch (e) { toast(e.message); }
+  } catch (e) { if (e.code === 'TRIAL_EXPIRED') return; toast(e.message); }
 });
 $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
 
@@ -764,6 +841,7 @@ function switchTab(tab) {
   }
   if (tab === 'users' && typeof loadUsers === 'function') loadUsers();
   if (tab === 'companies' && typeof loadCompanies === 'function') loadCompanies();
+  if (tab === 'subs' && typeof loadSubs === 'function') loadSubs();
   if (tab === 'home' && typeof loadDashboard === 'function') loadDashboard();
 }
 
@@ -1242,7 +1320,7 @@ $('#cat-file').addEventListener('change', async (e) => {
 (async function boot() {
   if (!token) return;
   try { const r = await api('/api/me'); if (!['admin', 'super'].includes(r.user.role)) return showLogin(); showDash(); await init(); timer = setInterval(refresh, 10000); }
-  catch (e) { showLogin(); }
+  catch (e) { if (!(e && e.code === 'TRIAL_EXPIRED')) showLogin(); }
 })();
 </script>
 <script src="/admin-extras.js"></script>

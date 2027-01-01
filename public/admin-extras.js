@@ -345,13 +345,15 @@ document.addEventListener('click', async (e) => {
     const mode = $('#co-mode').value;
     const price = ($('#co-price').value || '').trim();
     if (!name) return toast('اكتب اسم الشركة');
+    const phone = ($('#co-phone') ? $('#co-phone').value : '').trim();
     const body = mode === 'package'
-      ? { name, mode, package: price || 0, per_rep: 0 }
-      : { name, mode, per_rep: price || 0, package: 0 };
+      ? { name, mode, phone, package: price || 0, per_rep: 0 }
+      : { name, mode, phone, per_rep: price || 0, package: 0 };
     add.disabled = true;
     try {
       await api('/api/companies', { method: 'POST', body });
       $('#co-name').value = ''; $('#co-price').value = '';
+      if ($('#co-phone')) $('#co-phone').value = '';
       toast('الشركة اتضافت ✓');
       await loadCompanies();
     } catch (err) { toast(err.message); }
@@ -410,6 +412,10 @@ async function loadUsers() {
     const coTab = $('#tab-btn-companies');
     const isOwnerMe = !!(r.me && r.me.owner === true);
     if (coTab) coTab.style.display = isOwnerMe ? '' : 'none';
+    // تبويب التجديد للمالك بس
+    const subTab = $('#tab-btn-subs');
+    if (subTab) subTab.style.display = isOwnerMe ? '' : 'none';
+    if (isOwnerMe && typeof loadSubs === 'function') loadSubs();
     if (!isOwnerMe) {
       const pane = document.getElementById('tab-companies');
       if (pane) pane.classList.add('hidden');
@@ -467,6 +473,7 @@ document.addEventListener('click', async (e) => {
       username: ($('#u-username').value || '').trim(),
       password: ($('#u-password').value || '').trim(),
       role: $('#u-role').value,
+      phone: ($('#u-phone') ? $('#u-phone').value : '').trim(),
       branches: ($('#u-branches').value || '').split(',').map((x) => x.trim()).filter(Boolean),
       company_id: ($('#u-company') && $('#u-company').value) || null,
     };
@@ -476,6 +483,7 @@ document.addEventListener('click', async (e) => {
       await api('/api/users', { method: 'POST', body });
       toast('المستخدم اتضاف ✓');
       $('#u-name').value = ''; $('#u-username').value = ''; $('#u-password').value = '';
+      if ($('#u-phone')) $('#u-phone').value = '';
       await loadUsers();
     } catch (err) { toast(err.message); }
     finally { add.disabled = false; }
@@ -599,6 +607,7 @@ document.querySelectorAll('#tabs button').forEach((b) => {
     if (tab === 'announce') loadAnnouncements();
     if (tab === 'users') loadUsers();
     if (tab === 'companies') loadCompanies();
+    if (tab === 'subs' && typeof loadSubs === 'function') loadSubs();
   });
 });
 
@@ -609,6 +618,12 @@ window.addEventListener('load', () => {
     if (document.querySelector('#dash') && !document.querySelector('#dash').classList.contains('hidden')) {
       clearInterval(wait);
       loadStale(false);
+      api('/api/me').then((me) => {
+        const owner = !!(me.user && me.user.owner);
+        const btn = $('#tab-btn-subs');
+        if (btn) btn.style.display = owner ? '' : 'none';
+        if (owner && typeof loadSubs === 'function') loadSubs();
+      }).catch(() => {});
       staleTimer = setInterval(() => loadStale(false), 120000);
       // قوايم المندوبين في التابات الجديدة
       api('/api/admin/summary').then((d) => {
@@ -1292,3 +1307,114 @@ async function saveMyPw(btn) {
   } catch (err) { say(err.message || 'مش قادر أغيّر الباسورد'); }
   finally { btn.disabled = false; }
 }
+
+
+/* ==================== التجربة والاشتراكات (لوحة المالك) ==================== */
+let subsCache = [];
+
+const subDate = (iso) => (iso
+  ? new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+  : '—');
+
+function subStatusChip(a) {
+  if (a.owner) return '<span class="chip sent">معفى (مالك)</span>';
+  if (a.status === 'active') return '<span class="chip sent">مفعّل</span>';
+  if (a.status === 'trial') return '<span class="chip review">تجربة</span>';
+  return '<span class="chip expired">منتهي</span>';
+}
+
+async function loadSubs() {
+  const tb = document.querySelector('#subs-table tbody');
+  if (!tb) return;
+  try {
+    const r = await api('/api/owner/accounts');
+    subsCache = r.accounts || [];
+    const s = r.summary || {};
+    const sum = $('#subs-sum');
+    if (sum) {
+      sum.textContent = `${s.total || 0} حساب/شركة · ${s.trial || 0} في التجربة · ${s.active || 0} مفعّل · ${s.expired || 0} منتهي · مدة التجربة ${s.trial_days || 14} يوم`;
+    }
+    const flagged = subsCache.filter((a) => (a.flags || []).length);
+    const al = $('#subs-alerts');
+    if (al) {
+      al.innerHTML = flagged.length
+        ? '<div class="subs-alert"><b>⚠ تنبيه تحايل محتمل</b><br>' + flagged.map((a) => {
+          const why = a.flags.map((f) => (f.kind === 'phone' ? 'نفس رقم التليفون زي ' : 'نفس اسم الشركة زي ') + esc(f.with.join('، '))).join(' · ');
+          return esc(a.name) + ' — ' + why;
+        }).join('<br>') + '</div>'
+        : '';
+    }
+    tb.innerHTML = subsCache.length ? subsCache.map((a) => {
+      const reps = (a.reps && a.reps.length)
+        ? `<div class="tiny muted">${a.reps.length} مندوب: ${a.reps.slice(0, 4).map((x) => esc(x.name)).join('، ')}${a.reps.length > 4 ? ' …' : ''}</div>`
+        : '';
+      const flag = (a.flags || []).length ? ' <span class="tag wait">⚠ تكرار</span>' : '';
+      const renew = a.owner ? '<span class="tiny muted">مستثنى دايمًا</span>' : `
+          <button class="btn ghost small" data-sub-renew="30" data-sub-type="${a.type}" data-sub-id="${a.id}">شهر</button>
+          <button class="btn ghost small" data-sub-renew="90" data-sub-type="${a.type}" data-sub-id="${a.id}">٣ شهور</button>
+          <button class="btn ghost small" data-sub-renew="365" data-sub-type="${a.type}" data-sub-id="${a.id}">سنة</button>
+          <input class="sub-days" type="number" min="1" max="3650" placeholder="أيام" data-sub-type="${a.type}" data-sub-id="${a.id}">
+          <button class="btn ghost small" data-sub-custom data-sub-type="${a.type}" data-sub-id="${a.id}">مخصص</button>
+          <button class="btn ghost small" data-sub-end data-sub-type="${a.type}" data-sub-id="${a.id}" title="تقفل التجربة حالًا">إنهاء</button>`;
+      const phone = a.type === 'user'
+        ? `<input class="sub-phone" data-sub-phone="${a.id}" value="${esc(a.phone || '')}" placeholder="01…" inputmode="tel">`
+        : `<span class="tiny mono" style="direction:ltr">${esc(a.phone || '—')}</span>`;
+      return `<tr>
+        <td><b>${esc(a.name)}</b>${flag}${reps}</td>
+        <td class="muted">${subDate(a.trial_started_at)}</td>
+        <td class="muted">${subDate(a.ends_at)}</td>
+        <td>${a.owner ? '—' : (a.days_left || 0) + ' يوم'}</td>
+        <td>${subStatusChip(a)}</td>
+        <td class="row-actions">${renew}</td>
+        <td>${phone}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty">مفيش حسابات</td></tr>';
+  } catch (e) { toast(e.message); }
+}
+
+async function renewSub(type, id, days, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/owner/renew', { method: 'POST', body: { type, id, days } });
+    toast('اتجدّد ' + days + ' يوم — آخر يوم ' + subDate(r.account.ends_at));
+    await loadSubs();
+  } catch (e) { toast(e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+document.addEventListener('click', async (e) => {
+  const renewBtn = e.target.closest && e.target.closest('[data-sub-renew]');
+  if (renewBtn) {
+    const days = Number(renewBtn.dataset.subRenew);
+    return renewSub(renewBtn.dataset.subType, renewBtn.dataset.subId, days, renewBtn);
+  }
+  const custom = e.target.closest && e.target.closest('[data-sub-custom]');
+  if (custom) {
+    const wrap = custom.closest('td');
+    const input = wrap ? wrap.querySelector('.sub-days') : null;
+    const days = Number(input && input.value);
+    if (!days || days < 1) return toast('اكتب عدد أيام صحيح');
+    return renewSub(custom.dataset.subType, custom.dataset.subId, Math.round(days), custom);
+  }
+  const endBtn = e.target.closest && e.target.closest('[data-sub-end]');
+  if (endBtn) {
+    if (!confirm('تقفل التجربة على الحساب ده حالًا؟')) return;
+    endBtn.disabled = true;
+    try {
+      await api('/api/owner/trial-end', { method: 'POST', body: { type: endBtn.dataset.subType, id: endBtn.dataset.subId } });
+      toast('اتقفل — الحساب مش هيدخل غير بعد التجديد');
+      await loadSubs();
+    } catch (err) { toast(err.message); }
+    finally { endBtn.disabled = false; }
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const ph = e.target.closest && e.target.closest('[data-sub-phone]');
+  if (!ph) return;
+  try {
+    await api('/api/users/' + ph.dataset.subPhone, { method: 'PATCH', body: { phone: ph.value } });
+    toast('التليفون اتحفظ ✓');
+    await loadSubs();
+  } catch (err) { toast(err.message); }
+});

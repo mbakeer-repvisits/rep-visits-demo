@@ -659,3 +659,28 @@ body.has-big-back .screen-panel .panel-body{padding-bottom:110px}
   .dash-main{grid-template-columns:1fr}
   .dash-left{grid-template-columns:1fr}
 }
+
+/* ===================== شاشة انتهاء التجربة + الاشتراكات ===================== */
+.lock-badge{background:linear-gradient(135deg,#a12a2a,#7a1f1f);font-size:30px}
+.lock-card{text-align:center}
+.lock-icon{
+  width:64px;height:64px;border-radius:50%;margin:0 auto 12px;
+  display:grid;place-items:center;font-size:30px;background:#fdeaea;color:#a12a2a;
+}
+.lock-title{margin:0 0 8px;font-size:17px;font-weight:800;color:var(--ink)}
+.lock-line{font-size:12.5px;line-height:1.95;color:var(--muted);margin:0 0 14px}
+.lock-line b{color:var(--ink);font-weight:800}
+.lock-card .btn{margin-bottom:8px}
+.chip.expired{background:#fdeaea;color:#a12a2a}
+.subs-alert{
+  background:#fff7e6;border:1px solid #f0d089;color:#8a5a14;border-radius:12px;
+  padding:10px 12px;font-size:12.5px;line-height:1.95;margin:0 0 12px;
+}
+.sub-days{
+  width:76px;display:inline-block;margin:0 4px;padding:6px 8px;border-radius:8px;
+  border:1px solid var(--line);font-family:inherit;font-size:12px;background:#fff;
+}
+.sub-phone{
+  width:132px;direction:ltr;padding:6px 8px;border-radius:8px;
+  border:1px solid var(--line);font-family:inherit;font-size:12px;background:#fff;
+}

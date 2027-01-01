@@ -61,6 +61,15 @@ async function api(path, opts = {}) {
     }
   }
   if (res.status === 401) { sessionLost(); throw new Error('انتهت الجلسة — شغلك محفوظ، سجل دخول تاني'); }
+  // السيرفر قفل الحساب (التجربة خلصت) — بنعرض شاشة القفل مهما كانت الشاشة اللي هو فيها
+  if (res.status === 403 && data && data.trial_expired) {
+    showLock(data.trial);
+    const terr = new Error(data.error || 'انتهت فترة التجربة');
+    terr.code = 'TRIAL_EXPIRED';
+    terr.data = data;
+    terr.status = 403;
+    throw terr;
+  }
   if (!res.ok) {
     const err = new Error(data.error || 'حصل خطأ');
     err.code = data.code || null;
@@ -94,6 +103,7 @@ $('#login-btn').addEventListener('click', async () => {
     state.user = r.user;
     await enterApp();
   } catch (e) {
+    if (e.code === 'TRIAL_EXPIRED') return; // شاشة القفل ظهرت خلاص
     toast(e.message);
   } finally {
     btn.disabled = false;
@@ -101,6 +111,38 @@ $('#login-btn').addEventListener('click', async () => {
 });
 
 $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
+
+/** شاشة انتهاء التجربة — بتظهر من رد السيرفر نفسه (403 TRIAL_EXPIRED) */
+function showLock(trial) {
+  const t = trial || {};
+  const contact = String(t.contact || '').trim();
+  const digits = contact.replace(/[^0-9]/g, '');
+  const fmt = (iso) => {
+    if (!iso) return '—';
+    try {
+      return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(iso));
+    } catch (e) { return iso; }
+  };
+  const dates = $('#lock-dates');
+  if (dates) {
+    dates.innerHTML = 'التجربة بدأت <b>' + fmt(t.trial_started_at) + '</b> وخلصت <b>' + fmt(t.ends_at) + '</b>' +
+      (t.tenant_name ? '<br>الحساب: <b>' + String(t.tenant_name) + '</b>' : '');
+  }
+  const wa = $('#lock-wa');
+  if (wa && digits) wa.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent('عايز أجدّد اشتراك جولة');
+  const tel = $('#lock-tel');
+  if (tel) { if (contact) { tel.href = 'tel:' + contact; tel.textContent = 'اتصال بمحمود · ' + contact; } else { tel.style.display = 'none'; } }
+  try { stopTracking(); } catch (e) { /* الشيفت مش شغال */ }
+  document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden'));
+  $('#login-screen').classList.add('hidden');
+  $('#app-screen').classList.add('hidden');
+  $('#lock-screen').classList.remove('hidden');
+}
+
+(function wireLock() {
+  const out = $('#lock-out');
+  if (out) out.addEventListener('click', () => { logout(); $('#lock-screen').classList.add('hidden'); });
+})();
 
 function logout() {
   state.token = null;
