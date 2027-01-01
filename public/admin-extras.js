@@ -536,6 +536,7 @@ async function loadUsers() {
         <td>${u.active ? '<span class="chip sent">نشط</span>' : '<span class="chip review">موقوف</span>'}${u.must_change_password ? ' <span class="tag wait">يغيّر الباسورد</span>' : ''}</td>
         <td class="row-actions">
           <button class="btn ghost small" data-upw="${u.id}">باسورد</button>
+          ${u.role === 'super' || u.owner ? '' : `<button class="btn ghost small" data-urs="${u.id}">ريسِت 1234</button>`}
           ${u.role === 'super' ? '' : (u.active
             ? `<button class="btn ghost small" data-udis="${u.id}">تعطيل</button>`
             : `<button class="btn ghost small" data-uen="${u.id}">تفعيل</button>`)}
@@ -545,6 +546,19 @@ async function loadUsers() {
 }
 
 document.addEventListener('click', async (e) => {
+  const urs = e.target.closest && e.target.closest('[data-urs]');
+  if (urs) {
+    if (!confirm('ريسِت باسورد المستخدم ده لـ 1234؟')) return;
+    urs.disabled = true;
+    try {
+      await api('/api/owner/users/' + urs.dataset.urs + '/reset-password', { method: 'POST', body: {} });
+      toast('الباسورد بقى 1234 — هيتطلب منه يغيّره أول دخول');
+      await loadUsers();
+    } catch (err) { toast(err.message); }
+    finally { urs.disabled = false; }
+    return;
+  }
+
   const add = e.target.closest && e.target.closest('#u-add');
   if (add) {
     const body = {
