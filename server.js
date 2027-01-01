@@ -1932,6 +1932,13 @@ const server = http.createServer(async (req, res) => {
       '--accent:' + (t.accent || '#8FD3D8') + ';' +
       '--brand-c1:' + (t.c1 || '#0A3F49') + ';' +
       '--brand-c2:' + (t.c2 || '#12616C') + ';' +
+      '--ok:' + (t.primary || '#0E7C66') + ';' +
+      '--ok-ink:' + (t.dark || '#0A5F4E') + ';' +
+      '--ok-soft:' + (t.soft || '#E7F2EF') + ';' +
+      '--ok-line:' + (t.accent || '#9FE0C9') + ';' +
+      '--warn:#F0A13A;--warn-ink:#8A6414;--warn-soft:#FFF7E6;--warn-line:#F3E2B8;' +
+      '--danger:#B3261E;--danger-soft:#FFE9EC;--danger-line:#F7C9CC;' +
+      '--info:#3B6FE0;--info-soft:#E8F0FF;--info-line:#C7D6F7;' +
       '}';
     res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(css);
