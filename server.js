@@ -85,11 +85,18 @@ const VISIT_REASON_CODES = NO_ORDER_REASONS.filter((r) => r.code !== 'competitor
 
 // نوع العميل — بيتسجل أول مرة وقت التسجيل وبيتستخدم بعد كده
 const CLIENT_TYPES = [
-  { code: 'pharmacy', label: 'صيدلية' },
-  { code: 'hospital', label: 'مستشفى' },
-  { code: 'clinic', label: 'عيادة' },
-  { code: 'distributor', label: 'موزع' },
+  { code: 'pharmacy', label: 'صيدلية', plural: 'الصيدليات' },
+  { code: 'hospital', label: 'مستشفى', plural: 'المستشفيات' },
+  { code: 'clinic', label: 'عيادة', plural: 'العيادات' },
+  { code: 'store', label: 'مخزن', plural: 'المخازن' },
+  { code: 'hyper', label: 'هايبر', plural: 'الهايبرات' },
+  { code: 'distributor', label: 'موزع', plural: 'الموزعين' },
 ];
+/** مسمّى العميل حسب نوع شركة العميل (صيدلية/مستشفى/عيادة/مخزن/هايبر) */
+function clientTermsOf(company) {
+  const t = CLIENT_TYPES.find((x) => x.code === (company && company.client_type)) || CLIENT_TYPES[0];
+  return { code: t.code, singular: t.label, plural: t.plural };
+}
 const clientTypeLabel = (code) => (CLIENT_TYPES.find((t) => t.code === code) || CLIENT_TYPES[0]).label;
 const normPhone = (v) => String(v || '').replace(/[^0-9+]/g, '').replace(/^\+/, '');
 
@@ -2500,6 +2507,7 @@ const server = http.createServer(async (req, res) => {
           id: me.id, name: me.name, role: me.role, area: me.area || '',
           branches: branchesOf(me), must_change_password: !!me.must_change_password,
           owner: isOwner(me), tab_perms: tabPermsOf(me, db),
+          client_terms: clientTermsOf((db.companies || []).find((c) => c.id === me.company_id)),
         },
         trial: trialInfo(me),
       });
@@ -2617,9 +2625,14 @@ const server = http.createServer(async (req, res) => {
       const name = String(b.name || '').trim();
       const lat = parseFloat(b.lat);
       const lng = parseFloat(b.lng);
-      if (!name) return send(res, 400, { error: 'اسم الصيدلية مطلوب' });
-      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'حدد مكان الصيدلية على الخريطة' });
-      const typeCode = CLIENT_TYPES.some((t) => t.code === b.type) ? b.type : 'pharmacy';
+      const terms = clientTermsOf((db.companies || []).find((c) => c.id === me.company_id));
+      if (!name) return send(res, 400, { error: 'اسم ' + terms.singular + ' مطلوب' });
+      if (isNaN(lat) || isNaN(lng)) return send(res, 400, { error: 'حدد مكان ' + terms.singular + ' على الخريطة' });
+      if (!CLIENT_TYPES.some((t) => t.code === b.type)) return send(res, 400, { error: 'اختار نوع العميل' });
+      if (!String(b.contact_name || '').trim()) return send(res, 400, { error: 'اسم المسئول مطلوب' });
+      const phoneChk = normPhone(b.phone);
+      if (!phoneChk) return send(res, 400, { error: 'رقم التليفون مطلوب' });
+      const typeCode = b.type;
       const cls = ['A', 'B', 'C'].includes(String(b.class || '').toUpperCase()) ? String(b.class).toUpperCase() : 'C';
       const phone = normPhone(b.phone);
       if (phone && (phone.length < 8 || phone.length > 15)) return send(res, 400, { error: 'رقم التليفون مش صح' });
@@ -3951,6 +3964,44 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    /* تعديل بيانات العميل من المندوب/المدير — في نطاق فروعه بس */
+    const cliM = /^\/api\/clients\/([\w]+)$/.exec(p);
+    if (cliM && req.method === 'PATCH') {
+      const ph = (db.pharmacies || []).find((x) => x.id === cliM[1]);
+      if (!ph) return send(res, 404, { error: 'العميل مش موجود' });
+      const mine = branchesOf(me);
+      const sc = scopeOf(me);
+      if (!sc.all && !(!sc.branches || sc.branches.includes(ph.area))) {
+        return send(res, 403, { error: 'العميل ده مش في فرعك' });
+      }
+      const b = await readBody(req);
+      if (b.name != null) {
+        const nm = String(b.name).trim();
+        if (!nm) return send(res, 400, { error: 'اسم العميل مطلوب' });
+        ph.name = nm;
+      }
+      if (b.contact_name != null) {
+        const cn = String(b.contact_name).trim();
+        if (!cn) return send(res, 400, { error: 'اسم المسئول مطلوب' });
+        ph.contact_name = cn;
+      }
+      if (b.phone != null) {
+        const phn = normPhone(b.phone);
+        if (!phn) return send(res, 400, { error: 'رقم التليفون مطلوب' });
+        if (phn.length < 8 || phn.length > 15) return send(res, 400, { error: 'رقم التليفون مش صح' });
+        ph.phone = phn;
+      }
+      if (b.address != null) ph.address = String(b.address).trim();
+      if (b.type != null && CLIENT_TYPES.some((t) => t.code === b.type)) ph.type = b.type;
+      ph.info_updated_at = now();
+      ph.info_updated_by = me.name || me.username;
+      saveDb();
+      return send(res, 200, {
+        ok: true,
+        client: { id: ph.id, name: ph.name, type: ph.type, type_label: clientTypeLabel(ph.type), contact_name: ph.contact_name || '', phone: ph.phone || '', address: ph.address || '' },
+      });
+    }
+
     // جلب عناوين العملاء اللي ليها مكان على الخريطة وملها عنوان
     if (p === '/api/admin/geocode/backfill' && req.method === 'POST') {
       if (!isAdmin(me)) return send(res, 403, { error: 'العملية دي لمسئول الشركة بس' });
@@ -4741,6 +4792,8 @@ const server = http.createServer(async (req, res) => {
         pay_url: c.pay_token ? ('/pay/' + c.pay_token) : '',
         pay_views: Number(c.pay_views) || 0, pay_viewed_at: c.pay_viewed_at || null,
         claims: claimsSummaryOf(c.id, dateKey(new Date())),
+        client_type: c.client_type || 'pharmacy',
+        client_terms: clientTermsOf(c),
         tab_perms: tabPermsOf({ company_id: c.id }, db),
         last_payment: lp
           ? { amount: Number(lp.amount) || 0, period: payMonthOf(lp), paid_at: lp.paid_at || lp.created_at || null, status: lp.status === 'paid' ? 'paid' : 'due' }
@@ -4970,6 +5023,7 @@ const server = http.createServer(async (req, res) => {
       const startedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(b.started_at || '')) ? endOfDayCairo(String(b.started_at)) : now();
       const c = {
         id: id('co'), name, phone: normPhone(b.phone) || '',
+        client_type: CLIENT_TYPES.some((t) => t.code === b.client_type) ? b.client_type : 'pharmacy',
         plan: String(b.plan || 'باقة شهرية').slice(0, 40),
         price_monthly: price,
         billing: { mode: 'package', per_rep: 0, package: price },
@@ -5000,6 +5054,7 @@ const server = http.createServer(async (req, res) => {
         c.name = nm;
       }
       if (b.phone != null) c.phone = normPhone(b.phone) || '';
+      if (b.client_type != null && CLIENT_TYPES.some((t) => t.code === b.client_type)) c.client_type = b.client_type;
       if (b.plan != null) c.plan = String(b.plan).slice(0, 40);
       if (b.price != null) {
         const pr = Math.max(0, Math.round((Number(b.price) || 0) * 100) / 100);
@@ -5037,6 +5092,60 @@ const server = http.createServer(async (req, res) => {
       cleared.users = before - db.users.length;
       saveDb();
       return send(res, 200, { ok: true, cleared, users_left: db.users.length, companies_left: (db.companies || []).length });
+    }
+
+    /* --------------------- ملف عملاء الشركة (للمالك) --------------------- */
+    function companyClientsOf(cid) {
+      const co = (db.companies || []).find((c) => c.id === cid);
+      if (!co) return { co: null, list: [] };
+      const brs = new Set((db.users || []).filter((u) => u.company_id === cid).flatMap((u) => branchesOf(u)));
+      const ids = new Set((db.users || []).filter((u) => u.company_id === cid).map((u) => u.id));
+      const list = (db.pharmacies || []).filter((ph) => brs.has(ph.area) || ids.has(ph.created_by));
+      return { co, list };
+    }
+    function clientRow(ph) {
+      return {
+        id: ph.id, name: ph.name || '', type: ph.type || 'pharmacy', type_label: clientTypeLabel(ph.type),
+        address: ph.address || '', phone: ph.phone || '', contact_name: ph.contact_name || '',
+        area: ph.area || '', status: ph.status || '', created_at: ph.created_at || null,
+        info_updated_at: ph.info_updated_at || null, info_updated_by: ph.info_updated_by || '',
+      };
+    }
+    const occM = /^\/api\/owner\/companies\/([\w]+)\/clients$/.exec(p);
+    if (occM && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'ملف العملاء لصاحب البرنامج بس' });
+      const { co, list } = companyClientsOf(occM[1]);
+      if (!co) return send(res, 404, { error: 'الشركة مش موجودة' });
+      return send(res, 200, {
+        company: { id: co.id, name: co.name || '', client_terms: clientTermsOf(co) },
+        clients: list.map(clientRow), count: list.length,
+        types: CLIENT_TYPES.map((t) => ({ code: t.code, label: t.label, plural: t.plural })),
+      });
+    }
+    if (p === '/api/owner/clients.xlsx' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'التصدير لصاحب البرنامج بس' });
+      const cid = String(q.get('company_id') || '');
+      const { co, list } = companyClientsOf(cid);
+      if (!co) return send(res, 400, { error: 'اختار الشركة' });
+      const terms = clientTermsOf(co);
+      const rows = list.map((ph) => [ph.name || '', clientTypeLabel(ph.type), ph.contact_name || '', ph.phone || '', ph.address || '', ph.area || '', ph.status === 'approved' ? 'معتمد' : ph.status === 'pending' ? 'بانتظار الاعتماد' : (ph.status || '')]);
+      const buf = buildXlsx([{
+        name: terms.plural,
+        title: terms.plural + ' — ' + (co.name || ''),
+        subtitle: 'عدد العملاء: ' + list.length + ' • تاريخ التصدير: ' + dateKey(new Date()),
+        columns: [
+          { title: 'اسم العميل', width: 28 }, { title: 'النوع', width: 12 }, { title: 'المسئول', width: 18 },
+          { title: 'التليفون', width: 16 }, { title: 'العنوان', width: 34 }, { title: 'الفرع', width: 14 }, { title: 'الحالة', width: 16 },
+        ],
+        rows: rows.length ? rows : [['مفيش عملاء لسه', '', '', '', '', '', '']],
+      }]);
+      const fname = 'عملاء-' + safeFilePart(co.name || 'شركة') + '-' + dateKey(new Date()) + '.xlsx';
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="clients.xlsx"; filename*=UTF-8''${encodeURIComponent(fname)}`,
+        'Content-Length': buf.length, 'Cache-Control': 'no-store',
+      });
+      return res.end(buf);
     }
 
     /* --------------------------- مسارات المطالبات --------------------------- */

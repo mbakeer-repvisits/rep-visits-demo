@@ -157,6 +157,14 @@
           <input type="hidden" id="co-id">
           <div class="own-form">
             <div><label>اسم الشركة</label><input id="co-name" placeholder="مثال: شركة النيل للأدوية"></div>
+            <div><label>نوع العميل</label><select id="co-type">
+              <option value="pharmacy">صيدلية</option>
+              <option value="hospital">مستشفى</option>
+              <option value="clinic">عيادة</option>
+              <option value="store">مخزن</option>
+              <option value="hyper">هايبر</option>
+              <option value="distributor">موزع</option>
+            </select></div>
             <div><label>تليفون</label><input id="co-phone" placeholder="01..." inputmode="tel"></div>
             <div><label>الخطة</label><input id="co-plan" placeholder="باقة شهرية"></div>
             <div><label>السعر الشهري (ج.م)</label><input id="co-price" type="number" min="0" step="50" placeholder="4500"></div>
@@ -503,7 +511,9 @@ async function loadCompanies() {
     tb.innerHTML = COMPANIES.map((c) => {
       const lp = c.last_payment;
       return '<tr>' +
-        '<td><b>' + esc(c.name) + '</b>' + (c.phone ? '<div class="small muted" dir="ltr">' + esc(c.phone) + '</div>' : '') + '</td>' +
+        '<td><b>' + esc(c.name) + '</b>' +
+          '<div class="small muted">' + esc((c.client_terms || {}).plural || '') + '</div>' +
+          (c.phone ? '<div class="small muted" dir="ltr">' + esc(c.phone) + '</div>' : '') + '</td>' +
         '<td>' + esc(c.plan) + '</td>' +
         '<td class="mono2">' + money(c.price) + '</td>' +
         '<td>' + dstr(c.started_at) + '</td>' +
@@ -520,6 +530,7 @@ async function loadCompanies() {
         '<td><div class="own-actions">' +
           '<button class="btn ghost small" type="button" onclick="editCompany(\'' + c.id + '\')">تعديل</button>' +
           '<button class="btn ghost small" type="button" onclick="openPerms(\'' + c.id + '\')">الصلاحيات</button>' +
+          '<button class="btn ghost small" type="button" onclick="openCompanyClients(\'' + c.id + '\')">عملاء الشركة</button>' +
           '<button class="btn ghost small" type="button" onclick="jumpPay(\'' + c.id + '\')">دفعة</button>' +
           '<button class="btn ghost small" type="button" onclick="toggleCompany(\'' + c.id + '\',' + (c.status === 'stopped') + ')">' + (c.status === 'stopped' ? 'تشغيل' : 'إيقاف') + '</button>' +
         '</div></td></tr>';
@@ -534,6 +545,7 @@ function fillCompanySelects() {
 }
 
 function openCoForm(c) {
+  if ($('#co-type')) $('#co-type').value = (c && c.client_type) || 'pharmacy';
   $('#co-form-box').classList.remove('hidden');
   $('#co-form-title').textContent = c ? 'تعديل شركة' : 'شركة جديدة';
   $('#co-id').value = c ? c.id : '';
@@ -553,6 +565,7 @@ function editCompany(cid) {
 async function saveCompany() {
   const cid = $('#co-id').value;
   const body = {
+    client_type: ($('#co-type') || {}).value || 'pharmacy',
     name: $('#co-name').value.trim(),
     phone: $('#co-phone').value.trim(),
     plan: $('#co-plan').value.trim() || 'باقة شهرية',
@@ -1002,6 +1015,57 @@ $('#st-save').addEventListener('click', saveSettings);
     </div>
   </div>
 </div>
+<div id="clients-modal" style="display:none;position:fixed;inset:0;background:rgba(10,30,24,.45);z-index:82;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:18px;padding:18px;max-width:900px;width:100%;max-height:88vh;overflow:auto">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+      <h3 style="margin:0;font-size:17px" id="clients-title">عملاء الشركة</h3>
+      <div style="flex:1"></div>
+      <button class="btn ghost small" type="button" onclick="downloadCompanyClients()">⤓ نزّل شيت</button>
+      <button class="btn ghost small" type="button" onclick="closeCompanyClients()">إغلاق</button>
+    </div>
+    <div class="small muted" id="clients-sum" style="margin-bottom:10px"></div>
+    <div class="table-wrap"><table class="admin-table" id="clients-table">
+      <thead><tr><th>اسم العميل</th><th>النوع</th><th>المسئول</th><th>التليفون</th><th>العنوان</th><th>الفرع</th><th>الحالة</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </div>
+</div>
+<script>
+let CLIENTS_CID = null;
+async function openCompanyClients(cid) {
+  CLIENTS_CID = cid;
+  document.getElementById('clients-modal').style.display = 'flex';
+  const tb = document.querySelector('#clients-table tbody');
+  tb.innerHTML = '<tr><td colspan="7" class="small muted">جاري التحميل…</td></tr>';
+  try {
+    const d = await api('/api/owner/companies/' + cid + '/clients');
+    document.getElementById('clients-title').textContent = (d.company.client_terms || {}).plural || 'عملاء الشركة';
+    document.getElementById('clients-sum').textContent = (d.company.name || '') + ' — عدد العملاء: ' + d.count;
+    tb.innerHTML = (d.clients || []).length ? d.clients.map((c) =>
+      '<tr><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.type_label) + '</td><td>' + esc(c.contact_name || '—') + '</td>' +
+      '<td dir="ltr">' + esc(c.phone || '—') + '</td><td>' + esc(c.address || '—') + '</td><td>' + esc(c.area || '—') + '</td>' +
+      '<td>' + (c.status === 'approved' ? 'معتمد' : c.status === 'pending' ? 'بانتظار الاعتماد' : esc(c.status || '—')) + '</td></tr>').join('')
+      : '<tr><td colspan="7"><div class="empty">مفيش عملاء مسجلين للشركة دي لسه</div></td></tr>';
+  } catch (e) {
+    tb.innerHTML = '<tr><td colspan="7" class="small muted">' + esc(e.message) + '</td></tr>';
+  }
+}
+function closeCompanyClients() { document.getElementById('clients-modal').style.display = 'none'; }
+async function downloadCompanyClients() {
+  if (!CLIENTS_CID) return;
+  try {
+    const res = await fetch('/api/owner/clients.xlsx?company_id=' + CLIENTS_CID, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || 'التصدير فشل'); }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'عملاء-شركة.xlsx';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    toast('الشيت اتنزّل ✓');
+  } catch (e) { toast(e.message); }
+}
+</script>
 <script>
 const TAB_LABELS = { orders: 'الطلبات', clients: 'العملاء', reports: 'التقارير', team: 'الفريق', content: 'المحتوى', users: 'المستخدمين', settings: 'الإعدادات' };
 let PERM_CID = null;
