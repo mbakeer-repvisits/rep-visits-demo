@@ -332,6 +332,16 @@
 
   function openCollect(pid, nm) {
     fillColCustomers(pid, nm);
+    const cn = q('#col-cust-name');
+    const cs = q('#col-cust');
+    if (cn && cs) cn.textContent = (cs.options[cs.selectedIndex] || {}).text || nm || 'العميل';
+    if (cs && !cs.dataset.nameBound) {
+      cs.dataset.nameBound = '1';
+      cs.addEventListener('change', () => {
+        const el = q('#col-cust-name');
+        if (el) el.textContent = (cs.options[cs.selectedIndex] || {}).text || 'العميل';
+      });
+    }
     const note = q('#col-note'); if (note) note.value = '';
     const err = q('#col-err'); if (err) err.classList.add('hidden');
     const t = new Date();
