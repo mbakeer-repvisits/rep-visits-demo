@@ -55,6 +55,7 @@ const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const GEOFENCE_M = 50; // دايرة العميل الافتراضية بالمتر (بتتغير من إعدادات الشركة)
+const RESET_PASSWORD = '1234'; // الباسورد المؤقت بعد أي إعادة تعيين — بيتغيّر إجباري أول دخول
 
 // التجربة المجانية: كل حساب جديد بياخد TRIAL_DAYS يوم من تاريخ إنشاء الحساب، وبعدها السيرفر بيقفل
 const TRIAL_DAYS = 14;
@@ -4787,27 +4788,32 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // إعادة تعيين كلمة مرور مستخدم — للمالك بس، والباسورد الجديد بيظهر مرة واحدة
-    const rpM = /^\/api\/owner\/users\/([\w]+)\/reset-password$/.exec(p);
+    // إعادة تعيين كلمة مرور مستخدم — المالك لأي حد، ومسئول الشركة لمستخدمين شركته بس.
+    // الباسورد المؤقت ثابت (1234) والتغيير إجباري أول دخول.
+    const rpM = /^\/api\/(?:owner\/)?users\/([\w]+)\/reset-password$/.exec(p);
     if (rpM && req.method === 'POST') {
-      if (!isOwner(me)) return send(res, 403, { error: 'إعادة التعيين لصاحب البرنامج بس' });
       const u = (db.users || []).find((x) => x.id === rpM[1]);
       if (!u) return send(res, 404, { error: 'المستخدم مش موجود' });
       if (isOwner(u)) return send(res, 400, { error: 'باسورد المالك بيتغير من «كلمة مروري»' });
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let pw = '';
-      const bytes = crypto.randomBytes(8);
-      for (let i = 0; i < 8; i++) pw += chars[bytes[i] % chars.length];
-      u.password = pw;
+      const companyAdmin = isAdmin(me) && !isOwner(me) && !!me.company_id && u.company_id === me.company_id;
+      if (!isOwner(me) && !companyAdmin) {
+        return send(res, 403, { error: 'إعادة التعيين لصاحب البرنامج أو مسئول الشركة بس' });
+      }
+      if (!isOwner(me) && (isSuper(u) || u.role === 'admin')) {
+        return send(res, 403, { error: 'مش من حقك تعيد تعيين حساب مدير' });
+      }
+      u.password = RESET_PASSWORD;
       u.must_change_password = true;
       u.password_reset_at = now();
       u.password_reset_by = me.username;
       u.password_reset_by_name = me.name || me.username;
+      u.password_reset_forced = true;
       saveDb();
       return send(res, 200, {
-        ok: true, password: pw,
+        ok: true, password: RESET_PASSWORD, must_change_password: true,
         user: { id: u.id, name: u.name || '', username: u.username || '' },
         reset_at: u.password_reset_at,
+        reset_by: { username: me.username, name: me.name || me.username, owner: isOwner(me) },
       });
     }
 
