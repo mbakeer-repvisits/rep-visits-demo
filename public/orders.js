@@ -56,8 +56,9 @@ async function openOrderSheet({ pharmacyId, visitId, offer } = {}) {
   $('#ord-ph').textContent = ord.pharmacy_name;
   $('#ord-ph-select').innerHTML = state.pharmacies
     .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}${p.status === 'pending' ? ' — بانتظار الاعتماد' : ''}</option>`)
-    .join('');
+    .join('') + '<option value="__new__">＋ عميل جديد</option>';
   if (ord.pharmacy_id) $('#ord-ph-select').value = ord.pharmacy_id;
+  syncOrdNewcust();
   $('#ord-speech').value = '';
   $('#ord-q').value = '';
   $('#ord-results').classList.add('hidden');
@@ -657,6 +658,7 @@ async function persistOrder(status) {
     ord.pharmacy_id = pendingVisit.pharmacy_id;
     ord.pharmacy_name = pendingVisit.pharmacy_name;
   }
+  await ensureOrderCustomer();
   if (!ord.pharmacy_id) throw new Error('اختار العميل');
   if (!ord.items.length) throw new Error('ضيف صنف واحد على الأقل');
   await ensurePendingVisit();
@@ -1000,3 +1002,61 @@ $('#ord-ph-select').addEventListener('change', () => {
   ord.pharmacy_name = ph ? ph.name : '';
   $('#ord-ph').textContent = ord.pharmacy_name;
 });
+
+
+/* -------------------- عميل جديد في شاشة الطلب -------------------- */
+let ordNewPhoto = null;
+
+function syncOrdNewcust() {
+  const sel = $('#ord-ph-select');
+  const box = $('#ord-newcust');
+  if (!sel || !box) return;
+  box.classList.toggle('hidden', sel.value !== '__new__');
+}
+$('#ord-ph-select').addEventListener('change', syncOrdNewcust);
+
+const ordNcBtn = $('#ord-nc-photo-btn');
+if (ordNcBtn) ordNcBtn.addEventListener('click', () => { const i = $('#ord-nc-photo'); if (i) i.click(); });
+const ordNcFile = $('#ord-nc-photo');
+if (ordNcFile) ordNcFile.addEventListener('change', () => {
+  const f = ordNcFile.files && ordNcFile.files[0];
+  if (!f) return;
+  readPhoto(f, '#ord-nc-preview', (data) => {
+    ordNewPhoto = data;
+    const b = $('#ord-nc-photo-btn');
+    if (b) { const sp = b.querySelector('span'); if (sp) sp.textContent = 'الصورة اتاخدت ✓'; b.classList.add('done'); }
+  });
+});
+const ordNcName = $('#ord-nc-name');
+if (ordNcName) ordNcName.addEventListener('input', () => {
+  if ($('#ord-ph-select').value === '__new__') ord.pharmacy_name = ordNcName.value.trim() || 'عميل جديد';
+});
+
+async function ensureOrderCustomer() {
+  const sel = $('#ord-ph-select');
+  if (!sel || sel.value !== '__new__') return;
+  const errBox = $('#ord-nc-err');
+  const fail = (m) => { if (errBox) { errBox.textContent = m; errBox.classList.remove('hidden'); } throw new Error(m); };
+  if (errBox) errBox.classList.add('hidden');
+  const nm = ($('#ord-nc-name').value || '').trim();
+  if (!nm) fail('اكتب اسم العميل');
+  if (!ordNewPhoto) fail('صوّر يافطة المحل — الصورة مطلوبة');
+  const pos = await new Promise((res) => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition((p) => res(p.coords), () => res(null), { timeout: 9000, maximumAge: 60000 });
+  });
+  if (!pos) fail('فعّل الـGPS عشان نسجل مكان العميل الجديد');
+  const r = await api('/api/pharmacies', { method: 'POST', body: { name: nm, photo: ordNewPhoto, lat: pos.latitude, lng: pos.longitude } });
+  const ph = r && r.pharmacy;
+  if (!ph) throw new Error('معرفتش أسجل العميل');
+  if (typeof state !== 'undefined' && Array.isArray(state.pharmacies)) state.pharmacies.push(ph);
+  ord.pharmacy_id = ph.id;
+  ord.pharmacy_name = ph.name;
+  const hdr = $('#ord-ph'); if (hdr) hdr.textContent = ph.name;
+  sel.innerHTML = sel.innerHTML.replace('<option value="__new__">＋ عميل جديد</option>', '');
+  const o = document.createElement('option');
+  o.value = ph.id; o.textContent = ph.name + ' — بانتظار الاعتماد';
+  sel.insertBefore(o, sel.firstChild);
+  sel.value = ph.id;
+  syncOrdNewcust();
+}
