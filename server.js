@@ -55,9 +55,15 @@ const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const GEOFENCE_M = 100; // نصف قطر الدايرة بالمتر
+
+// التجربة المجانية: كل حساب جديد بياخد TRIAL_DAYS يوم من تاريخ إنشاء الحساب، وبعدها السيرفر بيقفل
+const TRIAL_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const DEFAULT_SETTINGS = {
   company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7,
   class_targets: { A: 4, B: 2, C: 1 }, // زيارات العميل في الشهر لكل تصنيف
+  trial_days: TRIAL_DAYS, trial_contact: '+201206664280', // رقم التجديد اللي بيظهر في شاشة القفل
 };
 
 // أسباب عدم الطلب في الزيارة
@@ -508,6 +514,99 @@ function sameBranch(admin, user) {
   return b.some((x) => a.includes(x));
 }
 
+/* ------------------------- التجربة والاشتراك ------------------------- */
+/* كل حساب جديد = تجربة TRIAL_DAYS يوم من تاريخ إنشاء الحساب.
+   الحساب اللي مربوط بشركة بياخد تجربة/اشتراك الشركة (فمش ممكن نعمل حساب تاني لنفس الشركة ونبدأ من الأول).
+   الحالة متخزنة في القاعدة على الحساب/الشركة نفسها، والقفل بيتحسب على السيرفر — مش في الواجهة. */
+
+function trialDays() {
+  const n = Number((db.settings || {}).trial_days);
+  return n > 0 ? Math.round(n) : TRIAL_DAYS;
+}
+function plusDays(iso, days) {
+  return new Date(new Date(iso).getTime() + days * DAY_MS).toISOString();
+}
+/** صاحب الاشتراك: الشركة لو الحساب مربوط بشركة موجودة، وإلا الحساب نفسه */
+function subTenantOf(u) {
+  if (!u) return null;
+  if (u.company_id) {
+    const co = (db.companies || []).find((c) => c.id === u.company_id);
+    if (co) return co;
+  }
+  return u;
+}
+function tenantEnd(t) {
+  if (!t) return null;
+  const plan = t.plan_until ? new Date(t.plan_until).getTime() : 0;
+  const trial = t.trial_ends_at ? new Date(t.trial_ends_at).getTime() : 0;
+  const m = Math.max(plan || 0, trial || 0);
+  return m ? new Date(m).toISOString() : null;
+}
+function tenantStatus(t) {
+  const end = tenantEnd(t);
+  if (!end || new Date(end).getTime() <= Date.now()) return 'expired';
+  if (t.plan_until && new Date(t.plan_until).getTime() > Date.now()) return 'active';
+  return 'trial';
+}
+function daysLeft(t) {
+  const end = tenantEnd(t);
+  if (!end) return 0;
+  return Math.max(0, Math.ceil((new Date(end).getTime() - Date.now()) / DAY_MS));
+}
+/** يبدأ التجربة لو لسه مالهاش تاريخ (بيتنادى عند إنشاء الحساب أو مرة واحدة للبيانات القديمة) */
+function ensureTrial(t, startedAt) {
+  if (!t) return t;
+  if (!t.trial_started_at) t.trial_started_at = startedAt || t.created_at || now();
+  if (!t.trial_ends_at) t.trial_ends_at = plusDays(t.trial_started_at, trialDays());
+  return t;
+}
+/** القفل: المالك مستثنى دايمًا، والباقي بيتقفل لو مفيش تجربة ولا اشتراك ساري */
+function accessBlocked(u) {
+  if (!u) return true;
+  if (isOwner(u)) return false;
+  return tenantStatus(subTenantOf(u)) === 'expired';
+}
+function trialInfo(u) {
+  const t = subTenantOf(u) || {};
+  const owner = isOwner(u);
+  return {
+    status: owner ? 'owner' : tenantStatus(t),
+    tenant: t && t.id === (u && u.id) ? 'account' : 'company',
+    tenant_name: t.name || '',
+    trial_started_at: t.trial_started_at || null,
+    trial_ends_at: t.trial_ends_at || null,
+    plan_until: t.plan_until || null,
+    ends_at: tenantEnd(t),
+    days_left: owner ? null : daysLeft(t),
+    trial_days: trialDays(),
+    contact: (db.settings || {}).trial_contact || '',
+  };
+}
+function trialExpiredPayload(u) {
+  return {
+    error: 'انتهت فترة التجربة — كلّم محمود للتجديد',
+    code: 'TRIAL_EXPIRED',
+    trial_expired: true,
+    trial: trialInfo(u),
+  };
+}
+/** مفتاح مقارنة التليفون: نشيل ٢٠ و الصفر اللي في الأول عشان 0100… و +20100… يتقارنوا صح */
+function phoneKey(v) {
+  let s = normPhone(v);
+  if (s.startsWith('20')) s = s.slice(2);
+  s = s.replace(/^0+/, '');
+  return s;
+}
+function endOfDayCairo(dateStr) {
+  const probe = new Date(dateStr + 'T12:00:00Z');
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'shortOffset' }).formatToParts(probe);
+  const raw = ((parts.find((x) => x.type === 'timeZoneName') || {}).value || 'GMT+2');
+  const m = /GMT([+-])(\d{1,2})/.exec(raw);
+  const hours = m ? Number(m[2]) * (m[1] === '-' ? -1 : 1) : 2;
+  const startUtc = new Date(dateStr + 'T00:00:00Z').getTime() - hours * 3600 * 1000;
+  return new Date(startUtc + DAY_MS - 1000).toISOString();
+}
+
 /* --------------------- إشعارات الفرع (رسايل من المشرف) --------------------- */
 /* المشرف بيكتب كومنت/إشعار ويوجّهه: للكل، أو لمناديب فرع/منطقة، أو لمندوب، أو لصيدلية */
 
@@ -672,6 +771,17 @@ function migrate() {
   db.offers = db.offers || [];
   db.offer_actions = db.offer_actions || [];
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+  // التجربة: الحسابات والشركات الموجودة بتاخد تاريخ بداية من النهاردة مرة واحدة بس
+  // (بعد كده التاريخ محفوظ في القاعدة ومش بيتغيّر مع أي إعادة تشغيل)
+  const trialBoot = now();
+  for (const u of db.users || []) {
+    if (u.phone === undefined) u.phone = '';
+    ensureTrial(u, trialBoot);
+  }
+  for (const c of db.companies || []) {
+    if (c.phone === undefined) c.phone = '';
+    ensureTrial(c, trialBoot);
+  }
   seedSuppliers();
   seedCodings();
   syncCatalogWithFile();
@@ -1861,11 +1971,14 @@ const server = http.createServer(async (req, res) => {
       );
       if (!u) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
       if (u.active === false) return send(res, 403, { error: 'الحساب ده متوقف — كلم المدير' });
+      // التجربة خلصت؟ مفيش توكن خالص — القفل على السيرفر
+      if (accessBlocked(u)) return send(res, 403, trialExpiredPayload(u));
       const token = tokenFor(u.id);
       return send(res, 200, {
         token,
         expires_in: AUTH.TTL_DAYS * 86400,
         user: { id: u.id, name: u.name, role: u.role, area: u.area || '', branches: branchesOf(u), must_change_password: !!u.must_change_password, owner: isOwner(u) },
+        trial: trialInfo(u),
       });
     }
 
@@ -1882,10 +1995,12 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/refresh' && req.method === 'POST') {
       const who = userFromReq(req);
       if (!who) return send(res, 401, { error: 'الجلسة انتهت' });
+      if (accessBlocked(who)) return send(res, 403, trialExpiredPayload(who));
       return send(res, 200, {
         token: tokenFor(who.id),
         expires_in: AUTH.TTL_DAYS * 86400,
         user: { id: who.id, name: who.name, role: who.role, area: who.area || '' },
+        trial: trialInfo(who),
       });
     }
 
@@ -1893,6 +2008,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/backup' && req.method === 'GET') {
       const who = userFromBackupReq(req, q);
       if (!who) return send(res, 401, { error: 'محتاج تسجيل دخول المشرف' });
+      if (accessBlocked(who)) return send(res, 403, trialExpiredPayload(who));
       if (!isAdmin(who)) return send(res, 403, { error: 'النسخة الاحتياطية للمشرف بس' });
       const fmt = String(q.get('format') || 'xlsx').toLowerCase();
       const st = backupStamp();
@@ -1930,6 +2046,8 @@ const server = http.createServer(async (req, res) => {
 
     const me = userFromReq(req);
     if (!me) return send(res, 401, { error: 'محتاج تسجيل دخول' });
+    // القفل: أي حساب تجربته خلصت بيترفض من السيرفر قبل أي شاشة أو بيانات
+    if (accessBlocked(me)) return send(res, 403, trialExpiredPayload(me));
 
     if (p === '/api/me') {
       return send(res, 200, {
@@ -1938,6 +2056,7 @@ const server = http.createServer(async (req, res) => {
           branches: branchesOf(me), must_change_password: !!me.must_change_password,
           owner: isOwner(me),
         },
+        trial: trialInfo(me),
       });
     }
 
@@ -3687,10 +3806,11 @@ const server = http.createServer(async (req, res) => {
       const perRep = Math.max(0, Number(b.per_rep) || 0);
       const pkg = Math.max(0, Number(b.package) || 0);
       const c = {
-        id: id('co'), name,
+        id: id('co'), name, phone: normPhone(b.phone) || '',
         billing: { mode, per_rep: Math.round(perRep * 100) / 100, package: Math.round(pkg * 100) / 100 },
         created_at: now(),
       };
+      ensureTrial(c, c.created_at);
       db.companies.push(c);
       saveDb();
       return send(res, 200, { company: c });
@@ -3745,6 +3865,125 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    /* -------------------- التجربة والاشتراكات (لوحة المالك) -------------------- */
+    function ownerTenant(type, tid) {
+      if (type === 'company') return (db.companies || []).find((c) => c.id === tid) || null;
+      return (db.users || []).find((u) => u.id === tid) || null;
+    }
+    function ownerAccountRow(t, type) {
+      const reps = type === 'company'
+        ? (db.users || []).filter((u) => u.company_id === t.id)
+        : [];
+      const ownerRow = type === 'user' && isOwner(t);
+      return {
+        type,
+        id: t.id,
+        name: t.name || '',
+        phone: t.phone || '',
+        username: type === 'user' ? (t.username || '') : '',
+        role: type === 'user' ? t.role : 'company',
+        owner: ownerRow,
+        active: t.active !== false,
+        created_at: t.created_at || null,
+        trial_started_at: t.trial_started_at || null,
+        trial_ends_at: t.trial_ends_at || null,
+        plan_until: t.plan_until || null,
+        ends_at: tenantEnd(t),
+        days_left: ownerRow ? null : daysLeft(t),
+        status: ownerRow ? 'owner' : tenantStatus(t),
+        reps: reps.map((u) => ({ id: u.id, name: u.name, username: u.username, role: u.role, phone: u.phone || '', active: u.active !== false })),
+        renewals: Array.isArray(t.renewals) ? t.renewals.slice(-5) : [],
+      };
+    }
+    function ownerAccountsPayload() {
+      const rows = [];
+      for (const c of db.companies || []) rows.push(ownerAccountRow(c, 'company'));
+      for (const u of db.users || []) {
+        // اللي مربوط بشركة موجودة بيتحسب مع الشركة — مش صف لوحده
+        if (u.company_id && (db.companies || []).some((c) => c.id === u.company_id)) continue;
+        rows.push(ownerAccountRow(u, 'user'));
+      }
+      // تنبيه التحايل: نفس رقم التليفون (أي حساب جوه الشركة) أو نفس اسم الشركة
+      const byPhone = {};
+      const byName = {};
+      const nameKey = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/^شركة\s+/, '');
+      const rowPhones = (r) => (r.type === 'company'
+        ? r.reps.map((x) => phoneKey(x.phone)).concat([phoneKey(r.phone)])
+        : [phoneKey(r.phone)]).filter((p) => p.length >= 7);
+      for (const r of rows) {
+        for (const ph of rowPhones(r)) if (!(byPhone[ph] || []).includes(r.id)) (byPhone[ph] = byPhone[ph] || []).push(r.id);
+        const nm = nameKey(r.name);
+        if (nm) (byName[nm] = byName[nm] || []).push(r.id);
+      }
+      const nameOf = (rid) => ((rows.find((x) => x.id === rid) || {}).name || rid);
+      for (const r of rows) {
+        const flags = [];
+        const dupPhones = [];
+        for (const ph of rowPhones(r)) {
+          for (const other of (byPhone[ph] || [])) if (other !== r.id && !dupPhones.includes(other)) dupPhones.push(other);
+        }
+        if (dupPhones.length) flags.push({ kind: 'phone', with: dupPhones.map(nameOf) });
+        const nm = nameKey(r.name);
+        if (nm) {
+          const others = (byName[nm] || []).filter((x) => x !== r.id);
+          if (others.length) flags.push({ kind: 'company', with: others.map(nameOf) });
+        }
+        r.flags = flags;
+      }
+      const summary = {
+        total: rows.length,
+        trial: rows.filter((r) => !r.owner && r.status === 'trial').length,
+        active: rows.filter((r) => r.status === 'active').length,
+        expired: rows.filter((r) => !r.owner && r.status === 'expired').length,
+        expiring_soon: rows.filter((r) => !r.owner && r.status !== 'expired' && r.days_left <= 3).length,
+        flagged: rows.filter((r) => r.flags.length).length,
+        trial_days: trialDays(),
+      };
+      const rank = (r) => (r.owner ? 2 : r.status === 'expired' ? 0 : 1);
+      rows.sort((a, b) => (rank(a) - rank(b)) || (a.days_left - b.days_left) || a.name.localeCompare(b.name));
+      return { accounts: rows, summary };
+    }
+
+    if (p === '/api/owner/accounts' && req.method === 'GET') {
+      if (!isOwner(me)) return send(res, 403, { error: 'الشاشة دي للمالك بس' });
+      return send(res, 200, ownerAccountsPayload());
+    }
+
+    // تجديد: بيمد آخر يوم من آخر يوم ساري (مش من النهاردة) عشان مايضيعش أيام مدفوعة
+    if (p === '/api/owner/renew' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'التجديد للمالك بس' });
+      const b = await readBody(req);
+      const t = ownerTenant(b.type, b.id);
+      if (!t) return send(res, 404, { error: 'الحساب مش موجود' });
+      const days = Math.round(Number(b.days));
+      if (!days || days < 1 || days > 3650) return send(res, 400, { error: 'المدة لازم تكون بين ١ و٣٦٥٠ يوم' });
+      const end = tenantEnd(t);
+      const baseMs = Math.max(Date.now(), end ? new Date(end).getTime() : 0);
+      t.plan_until = new Date(baseMs + days * DAY_MS).toISOString();
+      t.renewals = (Array.isArray(t.renewals) ? t.renewals : []).concat([{ at: now(), days, until: t.plan_until, by: me.username }]);
+      ensureTrial(t, t.created_at || now());
+      saveDb();
+      return send(res, 200, { ok: true, account: ownerAccountRow(t, b.type) });
+    }
+
+    // إنهاء التجربة حالًا (أو على تاريخ معيّن) — للمالك، وبيفيد في الدعم والاختبار
+    if (p === '/api/owner/trial-end' && req.method === 'POST') {
+      if (!isOwner(me)) return send(res, 403, { error: 'للمالك بس' });
+      const b = await readBody(req);
+      const t = ownerTenant(b.type, b.id);
+      if (!t) return send(res, 404, { error: 'الحساب مش موجود' });
+      if (b.date) {
+        const raw = String(b.date).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return send(res, 400, { error: 'التاريخ لازم يكون بصيغة YYYY-MM-DD' });
+        t.trial_ends_at = endOfDayCairo(raw);
+      } else {
+        t.trial_ends_at = new Date(Date.now() - 60 * 1000).toISOString();
+      }
+      if (b.clear_plan === true) t.plan_until = null;
+      saveDb();
+      return send(res, 200, { ok: true, account: ownerAccountRow(t, b.type) });
+    }
+
     /* ------------------------------ المستخدمين ------------------------------ */
     if (p === '/api/users' && req.method === 'GET') {
       if (!isAdmin(me)) return send(res, 403, { error: 'الشاشة دي للمدراء بس' });
@@ -3775,6 +4014,7 @@ const server = http.createServer(async (req, res) => {
       const username = String(b.username || '').trim().toLowerCase();
       const password = String(b.password || '').trim();
       if (!name || !username || password.length < 4) return send(res, 400, { error: 'الاسم واسم المستخدم وكلمة مرور ٤ حروف على الأقل' });
+      if (username === OWNER_USERNAME) return send(res, 400, { error: 'اسم الدخول ده محجوز للمالك' });
       if ((db.users || []).some((u) => u.username === username)) return send(res, 400, { error: 'اسم المستخدم مستخدم بالفعل' });
       let branches = Array.isArray(b.branches) ? b.branches.filter(Boolean) : (b.area ? [b.area] : []);
       if (!isSuper(me)) branches = branchesOf(me).filter((x) => branches.includes(x) || !branches.length);
@@ -3784,10 +4024,13 @@ const server = http.createServer(async (req, res) => {
       const u = {
         id: id('u'), name, username, password, role,
         company_id: cid0,
+        phone: normPhone(b.phone) || '',
         area: branches[0] || '', branches, active: true,
         must_change_password: !!b.must_change_password,
         created_by: me.id, created_at: now(),
       };
+      // كل حساب جديد بيبدأ تجربة من دلوقتي — القفل بيتحسب على السيرفر
+      ensureTrial(u, u.created_at);
       db.users.push(u);
       saveDb();
       return send(res, 200, { user: { id: u.id, name: u.name, username: u.username, role: u.role } });
@@ -3814,6 +4057,7 @@ const server = http.createServer(async (req, res) => {
         u.must_change_password = b.must_change !== false;
       }
       if (b.active === true || b.active === false) u.active = b.active;
+      if (b.phone !== undefined) u.phone = normPhone(b.phone) || '';
       if (b.company_id !== undefined) {
         const cid = b.company_id ? String(b.company_id) : null;
         if (cid && !(db.companies || []).some((c) => c.id === cid)) return send(res, 404, { error: 'الشركة مش موجودة' });
