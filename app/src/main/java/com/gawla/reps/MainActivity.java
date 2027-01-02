@@ -3,7 +3,9 @@ package com.gawla.reps;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +29,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +47,7 @@ public class MainActivity extends Activity {
     private static final int REQ_WEB = 1001;
     private static final int REQ_START = 1002;
     private static final int REQ_FILE = 1003;
+    private static final int REQ_BG = 1004;
 
     private WebView web;
     private LinearLayout loadingView;
@@ -55,6 +60,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback pendingGeo;
     private String pendingGeoOrigin;
+    private boolean askedBackground = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -228,16 +234,81 @@ public class MainActivity extends Activity {
 
     private void askStartupPermissions() {
         List<String> need = new ArrayList<>();
-        String[] wanted = {
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.CAMERA,
-                Manifest.permission.RECORD_AUDIO
-        };
+        List<String> wanted = new ArrayList<>();
+        wanted.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        wanted.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        wanted.add(Manifest.permission.CAMERA);
+        wanted.add(Manifest.permission.RECORD_AUDIO);
+        // إشعار الخدمة الدايم لازم إذن على أندرويد 13+
+        if (Build.VERSION.SDK_INT >= 33) wanted.add("android.permission.POST_NOTIFICATIONS");
         for (String p : wanted) if (!granted(p)) need.add(p);
         if (!need.isEmpty()) {
             requestPermissions(need.toArray(new String[0]), REQ_START);
+        } else {
+            maybeAskBackgroundLocation();
         }
+    }
+
+    /* ------------------- إذن «الموقع دايمًا» عشان التتبع في الخلفية ------------------- */
+
+    private boolean hasBackgroundLocation() {
+        if (Build.VERSION.SDK_INT < 29) return granted(Manifest.permission.ACCESS_FINE_LOCATION);
+        return granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+    }
+
+    /** شاشة الإذن: بنشرح للمندوب ليه محتاجين الموقع «دايمًا» قبل ما نطلبها */
+    private void maybeAskBackgroundLocation() {
+        if (Build.VERSION.SDK_INT < 29) return; // قبل أندرويد 10 مفيش إذن منفصل للخلفية
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            warnLocationOff();
+            return;
+        }
+        if (hasBackgroundLocation()) return;
+        if (askedBackground) return;
+        askedBackground = true;
+        new AlertDialog.Builder(this)
+                .setTitle("خلي المسار يتسجل وانت مش فاتح التطبيق")
+                .setMessage("مسار اليوم بيتبني من موقعك طول الشيفت. عشان يفضل شغال والتطبيق في الخلفية أو الشاشة مقفولة، محتاجين إذن «الموقع» على «السماح دائمًا»، وإشعار دايم بيوريك إن التسجيل شغال.\n\nمن غير الإذن ده، المسار بيتوقف أول ما تقفل الشاشة.")
+                .setPositiveButton("اسمح", (d, w) -> promptBackgroundLocation())
+                .setNegativeButton("مش دلوقتي", (d, w) -> warnBackgroundOff())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void promptBackgroundLocation() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            // أندرويد 11+: النظام بيمنع طلبها من الديالوج — لازم من شاشة الإعدادات
+            openAppSettings();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BG);
+        }
+    }
+
+    /** تنبيه لو رفض: المسار هيبقى ناقص وده اللي بيعمله */
+    private void warnBackgroundOff() {
+        new AlertDialog.Builder(this)
+                .setTitle("التتبع هيتوقف في الخلفية")
+                .setMessage("لو رفضت «الموقع دايمًا»، المسار بيتسجل بس وانت فاتح التطبيق، والمشاوير بين العملاء هتبان ناقصة. تقدر تفعّلها في أي وقت من إعدادات التطبيق ← الأذونات ← الموقع ← السماح دائمًا.")
+                .setPositiveButton("افتح الإعدادات", (d, w) -> openAppSettings())
+                .setNegativeButton("تمام", null)
+                .show();
+    }
+
+    private void warnLocationOff() {
+        new AlertDialog.Builder(this)
+                .setTitle("إذن الموقع مقفول")
+                .setMessage("من غير إذن الموقع، مفيش مسار ومفيش تحقق من مكان الزيارة. فعّل «الموقع» للتطبيق من الإعدادات.")
+                .setPositiveButton("افتح الإعدادات", (d, w) -> openAppSettings())
+                .setNegativeButton("تمام", null)
+                .show();
+    }
+
+    private void openAppSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) { }
     }
 
     private boolean granted(String perm) {
@@ -259,6 +330,18 @@ public class MainActivity extends Activity {
                 pendingWebPermission.grant(pendingWebPermission.getResources());
             }
             pendingWebPermission = null;
+        }
+
+        if (code == REQ_START) {
+            maybeAskBackgroundLocation();
+        }
+        if (code == REQ_BG) {
+            boolean ok = false;
+            for (int i = 0; i < perms.length; i++) {
+                if (Manifest.permission.ACCESS_BACKGROUND_LOCATION.equals(perms[i])
+                        && results[i] == PackageManager.PERMISSION_GRANTED) ok = true;
+            }
+            if (!ok) warnBackgroundOff();
         }
 
         if (pendingGeo != null) {
@@ -301,17 +384,67 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** واجهة للصفحة: فتح إعدادات التطبيق عشان المستخدم يفعّل إذن الموقع */
+    /** الجسر بين الصفحة والجزء النيتف: التوكن + حالة الشيفت + إذن الموقع */
     public class AppBridge {
+
+        /** الصفحة بتقول للنيتف مين المندوب (التوكن) وعنوان السيرفر */
+        @JavascriptInterface
+        public void setAuth(String token, String base) {
+            SharedPreferences.Editor e = TrackUploader.prefs(MainActivity.this).edit();
+            if (token != null && !token.isEmpty()) e.putString(TrackUploader.KEY_TOKEN, token);
+            if (base != null && !base.isEmpty()) e.putString(TrackUploader.KEY_BASE, base);
+            e.apply();
+        }
+
+        /** الشيفت بدأ/خلص: الخدمة بتشتغل أو بتقف، والـinterval بيتبعت من السيرفر */
+        @JavascriptInterface
+        public void setShift(boolean active, int intervalMin) {
+            SharedPreferences.Editor e = TrackUploader.prefs(MainActivity.this).edit();
+            e.putBoolean(TrackUploader.KEY_ACTIVE, active);
+            if (intervalMin > 0) e.putInt(TrackUploader.KEY_INTERVAL, intervalMin);
+            e.apply();
+            if (active) {
+                TrackService.start(MainActivity.this);
+            } else {
+                TrackService.stop(MainActivity.this);
+            }
+        }
+
+        /** إرسال فوري للنقط المتراكمة (بعد ما النت يرجع مثلاً) */
+        @JavascriptInterface
+        public void syncNow() {
+            new Thread(() -> TrackUploader.flush(MainActivity.this)).start();
+        }
+
+        /** حالة الأذونات + الخدمة، بشكل JSON للصفحة */
+        @JavascriptInterface
+        public String locationStatus() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("fine", granted(Manifest.permission.ACCESS_FINE_LOCATION));
+                o.put("background", hasBackgroundLocation());
+                o.put("notifications", Build.VERSION.SDK_INT < 33
+                        || granted("android.permission.POST_NOTIFICATIONS"));
+                o.put("active", TrackUploader.prefs(MainActivity.this).getBoolean(TrackUploader.KEY_ACTIVE, false));
+                o.put("queued", TrackStore.count(MainActivity.this));
+                o.put("interval_min", TrackUploader.intervalMin(MainActivity.this));
+                o.put("last_error", TrackUploader.prefs(MainActivity.this).getString(TrackUploader.KEY_LAST_ERROR, ""));
+            } catch (Exception ignored) { }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void requestBackgroundLocation() {
+            runOnUiThread(() -> {
+                if (hasBackgroundLocation()) return;
+                askedBackground = true;
+                promptBackgroundLocation();
+            });
+        }
+
         @JavascriptInterface
         public void openLocationSettings() {
-            runOnUiThread(() -> {
-                try {
-                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    i.setData(Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
-                } catch (Exception ignored) { }
-            });
+            runOnUiThread(MainActivity.this::openAppSettings);
         }
     }
 }
