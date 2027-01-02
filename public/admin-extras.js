@@ -563,6 +563,7 @@ document.addEventListener('click', async (e) => {
   if (add) {
     const body = {
       name: ($('#u-name').value || '').trim(),
+      employee_code: ($('#u-empcode') ? ($('#u-empcode').value || '').trim() : ''),
       username: ($('#u-username').value || '').trim(),
       password: ($('#u-password').value || '').trim(),
       role: $('#u-role').value,
@@ -576,6 +577,7 @@ document.addEventListener('click', async (e) => {
       await api('/api/users', { method: 'POST', body });
       toast('المستخدم اتضاف ✓');
       $('#u-name').value = ''; $('#u-username').value = ''; $('#u-password').value = '';
+      if ($('#u-empcode')) $('#u-empcode').value = '';
       if ($('#u-phone')) $('#u-phone').value = '';
       await loadUsers();
     } catch (err) { toast(err.message); }
