@@ -593,6 +593,12 @@ function inScope(me, target) {
   return tb.some((b) => sc.branches.includes(b));
 }
 function userById(uid) { return (db.users || []).find((x) => x.id === uid) || null; }
+/** الكود الوظيفي: حروف/أرقام إنجليزي، 2 لـ20، وميتكررش */
+function normEmpCode(v) { return String(v || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20); }
+function empCodeTaken(code, exceptId) {
+  if (!code) return false;
+  return (db.users || []).some((u) => u.id !== exceptId && String(u.employee_code || '').toUpperCase() === code);
+}
 /** كل المستخدمين اللي في نطاق المستخدم الحالي (null = الكل) */
 function repIdsInScope(me) {
   const sc = scopeOf(me);
@@ -2001,7 +2007,7 @@ function buildOrdersZip(list, params) {
 /* --------------------------- النسخة الاحتياطية --------------------------- */
 /* تصدير كامل للبيانات من غير أي تعديل فيها:
    GET /api/backup              → ملف Excel بعدة شيتات (بيتفتح في Excel على طول)
-   GET /api/backup?format=zip   → ZIP: الإكسل + db.json + json/ و csv/ لكل جدول + الصور (لو حجمها معقول) + اقرأني
+   GET /api/backup?format=zip   → ZIP: نفس الإكسل + db.json كامل + الصور (لو حجمها معقول) + اقرأني
    GET /api/backup?format=json  → JSON خام زي ملف القاعدة بالظبط
    محمي بتسجيل دخول المشرف: Authorization: Bearer <token> أو ?token=<token>. */
 
@@ -2072,30 +2078,12 @@ const BACKUP_LABELS = {
   value: 'القيمة',
   key: 'المفتاح',
   data: 'البيانات (JSON)',
-  amount: 'المبلغ',
-  balance: 'الرصيد',
-  method: 'طريقة الدفع',
-  date: 'التاريخ',
-  due_date: 'تاريخ الاستحقاق',
-  paid_at: 'وقت الدفع',
-  paid: 'مدفوع',
-  company_id: 'كود الشركة',
-  company: 'الشركة',
-  user_id: 'كود المستخدم',
-  claim_id: 'كود المطالبة',
-  claim_no: 'رقم المطالبة',
-  receipt_no: 'رقم الإيصال',
-  ref: 'المرجع',
-  ref_no: 'رقم المرجع',
 };
 
 const BACKUP_COLLECTIONS = [
   { key: 'pharmacies', sheet: 'العملاء', title: 'العملاء (صيدليات / عيادات / موزعين)' },
   { key: 'visits', sheet: 'الزيارات', title: 'الزيارات' },
   { key: 'orders', sheet: 'الطلبات', title: 'الطلبات' },
-  { key: 'collections', sheet: 'التحصيلات', title: 'التحصيلات' },
-  { key: 'payments', sheet: 'المدفوعات', title: 'المدفوعات' },
-  { key: 'claims', sheet: 'المطالبات', title: 'المطالبات' },
   { key: 'deals', sheet: 'الديلات', title: 'الديلات' },
   { key: 'users', sheet: 'المستخدمون', title: 'المستخدمون' },
   { key: 'items', sheet: 'الأصناف', title: 'كتالوج الأصناف' },
@@ -2213,45 +2201,6 @@ function backupPhotoNames() {
   return Array.from(names);
 }
 
-/** خطة التصدير: الجداول المعروفة بالترتيب، وبعدها أي جدول جديد ظهر في القاعدة
-    (زي المطالبات والمدفوعات والتحصيلات اللي اتضافت بعد أول نسخة) */
-function backupSheetPlan() {
-  const known = BACKUP_COLLECTIONS.filter((c) => db[c.key] !== undefined);
-  const covered = new Set(known.map((c) => c.key));
-  covered.add('settings');
-  const extras = Object.keys(db || {})
-    .filter((k) => !covered.has(k))
-    .filter((k) => Array.isArray(db[k]) || (db[k] && typeof db[k] === 'object'))
-    .map((k) => ({ key: k, sheet: String(k).slice(0, 28), title: String(k) }));
-  return known.concat(extras);
-}
-
-/** كل مفاتيح الجداول اللي بتتصدّر (بما فيها الإعدادات) */
-function backupAllKeys() {
-  const keys = backupSheetPlan().map((c) => c.key);
-  if (db.settings && !keys.includes('settings')) keys.push('settings');
-  return keys;
-}
-
-/** صفوف جدول كـCSV (UTF-8 مع BOM عشان Excel يفتح العربي صح) */
-function backupCsv(rows, labels) {
-  const keys = [];
-  const seen = new Set();
-  for (const r of rows) {
-    for (const k of Object.keys(r || {})) {
-      if (!seen.has(k)) { seen.add(k); keys.push(k); }
-    }
-  }
-  const esc = (v) => {
-    const raw = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : v);
-    const str = String(raw);
-    return /[",\r\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
-  };
-  const head = keys.map((k) => esc((labels && labels[k]) || k)).join(',');
-  const body = rows.map((r) => keys.map((k) => esc(r[k])).join(','));
-  return '\ufeff' + [head].concat(body).join('\r\n') + '\r\n';
-}
-
 /** كل الداتا كملف Excel بعدة شيتات */
 function buildBackupXlsx() {
   const st = backupStamp();
@@ -2259,8 +2208,7 @@ function buildBackupXlsx() {
   const sheets = [];
 
   // شيت الملخص
-  const plan = backupSheetPlan();
-  const counts = plan.map((c) => [c.title, backupRowsOf(c.key).length]);
+  const counts = BACKUP_COLLECTIONS.map((c) => [c.title, backupRowsOf(c.key).length]);
   const ordersTotal = (db.orders || []).reduce((s, o) => s + (orderTotals(o).total || 0), 0);
   const summaryRows = [
     ['التاريخ', st.full + ' (بتوقيت القاهرة)'],
@@ -2296,7 +2244,7 @@ function buildBackupXlsx() {
   sheets.push(backupSheet('الإعدادات', 'إعدادات الشركة', st.full, settingsRows));
 
   // باقي الجداول
-  for (const c of plan) {
+  for (const c of BACKUP_COLLECTIONS) {
     const rows = backupEnrich(c.key, backupRowsOf(c.key));
     sheets.push(backupSheet(c.sheet, c.title, st.full + ' • ' + rows.length + ' صف', rows));
   }
@@ -2317,8 +2265,8 @@ function backupJsonPayload() {
     exported_at: st.iso,
     exported_at_cairo: st.full,
     storage: STORE.MODE,
-    counts: backupAllKeys().reduce((acc, key) => {
-      acc[key] = backupRowsOf(key).length;
+    counts: BACKUP_COLLECTIONS.reduce((acc, c) => {
+      acc[c.key] = backupRowsOf(c.key).length;
       return acc;
     }, {}),
     photos: backupPhotoNames(),
@@ -2361,23 +2309,6 @@ async function buildBackupZip() {
   const files = [];
   files.push({ name: `بيانات-جولة-${st.date}.xlsx`, data: buildBackupXlsx() });
   files.push({ name: 'db.json', data: JSON.stringify(backupJsonPayload(), null, 1) });
-  // ملف JSON و CSV لكل جدول — مقروءة لوحدها من غير ما تفتح حاجة
-  const keys = backupAllKeys();
-  for (const key of keys) {
-    const rows = backupEnrich(key, backupRowsOf(key));
-    files.push({
-      name: `json/${key}.json`,
-      data: JSON.stringify({
-        app: 'rep-visits-demo',
-        exported_at: st.iso,
-        exported_at_cairo: st.full,
-        collection: key,
-        count: rows.length,
-        rows,
-      }, null, 1),
-    });
-    files.push({ name: `csv/${key}.csv`, data: backupCsv(rows, BACKUP_LABELS) });
-  }
   const readme = [
     'نسخة احتياطية — جولة (زيارات المندوبين)',
     'التاريخ: ' + st.full + ' (بتوقيت القاهرة)',
@@ -2386,8 +2317,6 @@ async function buildBackupZip() {
     'المحتوى:',
     `- بيانات-جولة-${st.date}.xlsx : كل البيانات في شيتات تقدر تفتحها في Excel.`,
     '- db.json : نسخة كاملة من قاعدة البيانات زي ما هي (للاسترجاع).',
-    `- json/ : ${keys.length} ملف JSON، ملف لكل جدول (العملاء، الزيارات، الطلبات، المستخدمين، المطالبات، المدفوعات، التحصيلات، الإعدادات…).`,
-    '- csv/ : نفس الجداول بصيغة CSV تفتح في Excel على طول.',
     photos.files.length
       ? `- صور/ : ${photos.files.length} صورة من الزيارات والعملاء (${Math.round(photos.total / 1024)} كيلوبايت).`
       : '- صور/: مفيش صور في النسخة دي (مفيش صور مرفوعة، أو حجمها أكبر من الحد).',
@@ -2500,8 +2429,11 @@ const server = http.createServer(async (req, res) => {
     /* ------------------------------- الدخول ------------------------------- */
     if (p === '/api/login' && req.method === 'POST') {
       const b = await readBody(req);
+      const uname = String(b.username || '').trim();
+      const ucode = uname.toUpperCase();
       const u = db.users.find(
-        (x) => x.username === String(b.username || '').trim() && x.password === String(b.password || '')
+        (x) => (x.username === uname || (x.employee_code && String(x.employee_code).toUpperCase() === ucode)) &&
+          x.password === String(b.password || '')
       );
       if (!u) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
       if (u.active === false) return send(res, 403, { error: 'الحساب ده متوقف — كلم المدير' });
@@ -5504,6 +5436,7 @@ const server = http.createServer(async (req, res) => {
       const coName = (cid) => ((db.companies || []).find((c) => c.id === cid) || {}).name || '';
       return send(res, 200, {
         users: (db.users || []).map((u) => ({
+          employee_code: u.employee_code || '',
           id: u.id, name: u.name || '', username: u.username || '', role: u.role || 'rep',
           owner: isOwner(u), company_id: u.company_id || null, company_name: coName(u.company_id),
           active: u.active !== false, phone: u.phone || '',
@@ -5553,8 +5486,15 @@ const server = http.createServer(async (req, res) => {
       const cid = b.company_id ? String(b.company_id) : null;
       if (cid && !(db.companies || []).some((c) => c.id === cid)) return send(res, 404, { error: 'الشركة مش موجودة' });
       const role = ['rep', 'admin', 'super'].includes(b.role) ? b.role : 'rep';
+      const empCode = normEmpCode(b.employee_code);
+      if (b.employee_code && !empCode) return send(res, 400, { error: 'الكود الوظيفي لازم حروف أو أرقام إنجليزي' });
+      if (empCodeTaken(empCode)) return send(res, 400, { error: 'الكود الوظيفي مستخدم بالفعل' });
+      if (empCode && (db.users || []).some((x) => x.username === empCode.toLowerCase())) {
+        return send(res, 400, { error: 'الكود الوظيفي متعارض مع اسم دخول موجود' });
+      }
       const u = {
         id: id('u'), name, username, password, role, company_id: cid,
+        employee_code: empCode || '',
         phone: normPhone(b.phone) || '', active: true, created_at: now(),
       };
       ensureTrial(u, u.created_at);
@@ -5762,6 +5702,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         users: list.map((u) => ({
           id: u.id, name: u.name, username: u.username, role: u.role,
+          employee_code: u.employee_code || '',
           role_label: roleLabel(u), role_key: roleOf(u),
           owner: isOwner(u),
           area: u.area || '', branches: branchesOf(u), active: u.active !== false,
@@ -5851,6 +5792,12 @@ const server = http.createServer(async (req, res) => {
         u.must_change_password = b.must_change !== false;
       }
       if (b.active === true || b.active === false) u.active = b.active;
+      if (b.employee_code !== undefined) {
+        const ec = normEmpCode(b.employee_code);
+        if (b.employee_code && !ec) return send(res, 400, { error: 'الكود الوظيفي لازم حروف أو أرقام إنجليزي' });
+        if (empCodeTaken(ec, u.id)) return send(res, 400, { error: 'الكود الوظيفي مستخدم بالفعل' });
+        u.employee_code = ec || '';
+      }
       if (b.phone !== undefined) u.phone = normPhone(b.phone) || '';
       if (b.company_id !== undefined) {
         const cid = b.company_id ? String(b.company_id) : null;
