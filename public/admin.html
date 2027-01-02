@@ -206,16 +206,22 @@
           <button class="btn ghost small" type="button" onclick="closeCoUsers()">إغلاق</button>
         </div>
         <div class="table-wrap"><table class="admin-table" id="co-users-list">
-          <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <thead><tr><th>الاسم</th><th>الكود الوظيفي</th><th>اسم الدخول</th><th>الدور</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody></tbody>
         </table></div>
         <div style="border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#fbfdfc">
           <div class="small" style="font-weight:800;margin-bottom:8px">إضافة مستخدم للشركة دي</div>
           <div class="own-form">
             <div><label>الاسم</label><input id="nu-name" placeholder="اسم المندوب"></div>
+            <div><label>الكود الوظيفي</label><input id="nu-empcode" dir="ltr" placeholder="مثال: EMP1024"></div>
             <div><label>اسم الدخول</label><input id="nu-username" dir="ltr" placeholder="username"></div>
             <div><label>كلمة المرور</label><input id="nu-password" dir="ltr" placeholder="٤ حروف على الأقل"></div>
-            <div><label>الدور</label><select id="nu-role"><option value="rep">مندوب</option><option value="admin">مشرف</option></select></div>
+            <div><label>الدور</label><select id="nu-role">
+              <option value="rep">مندوب</option>
+              <option value="branch_manager">مدير فرع</option>
+              <option value="area_manager">مدير منطقة</option>
+              <option value="company_admin">مسئول الشركة</option>
+            </select></div>
           </div>
           <div class="own-actions" style="margin-top:10px"><button class="btn primary small" type="button" onclick="addCompanyUser()">إضافة المستخدم</button></div>
         </div>
@@ -651,6 +657,7 @@ function renderCoUsers(cid) {
   $('#co-users-title').textContent = 'مستخدمو ' + (c ? c.name : 'الشركة') + ' (' + list.length + ')';
   $('#co-users-list tbody').innerHTML = list.length ? list.map((u) => '<tr>' +
     '<td><b>' + esc(u.name) + '</b></td>' +
+    '<td dir="ltr" class="small">' + (u.employee_code ? '<b>' + esc(u.employee_code) + '</b>' : '<span class="muted">—</span>') + '</td>' +
     '<td dir="ltr" class="small">' + esc(u.username) + '</td>' +
     '<td>' + roleAr(u) + '</td>' +
     '<td>' + stateChip(u) + '</td>' +
@@ -658,13 +665,14 @@ function renderCoUsers(cid) {
       '<button class="btn ghost small" type="button" onclick="toggleUser(\'' + u.id + '\',' + (u.active === false) + ')">' + (u.active === false ? 'تشغيل' : 'إيقاف') + '</button>' +
       '<button class="btn ghost small" type="button" onclick="resetPassword(\'' + u.id + '\',\'' + esc(u.name).replace(/'/g, '') + '\')">إعادة تعيين الباسورد</button>' +
       '<button class="btn ghost small" type="button" onclick="unlinkUser(\'' + u.id + '\')">فك الربط</button>' +
-    '</div></td></tr>').join('') : '<tr><td colspan="5"><div class="empty">الشركة دي ملهاش مستخدمين لسه — ضيف واحد من تحت.</div></td></tr>';
+    '</div></td></tr>').join('') : '<tr><td colspan="6"><div class="empty">الشركة دي ملهاش مستخدمين لسه — ضيف واحد من تحت.</div></td></tr>';
 }
 
 async function addCompanyUser() {
   if (!OPEN_COMPANY) return;
   const body = {
     name: $('#nu-name').value.trim(),
+    employee_code: ($('#nu-empcode') || {}).value ? $('#nu-empcode').value.trim() : '',
     username: $('#nu-username').value.trim(),
     password: $('#nu-password').value.trim(),
     role: $('#nu-role').value,
@@ -674,6 +682,7 @@ async function addCompanyUser() {
   try {
     await api('/api/owner/users', { method: 'POST', body: JSON.stringify(body) });
     $('#nu-name').value = ''; $('#nu-username').value = ''; $('#nu-password').value = '';
+    if ($('#nu-empcode')) $('#nu-empcode').value = '';
     toast('المستخدم اتضاف');
     await loadUsers();
     await loadCompanies();
