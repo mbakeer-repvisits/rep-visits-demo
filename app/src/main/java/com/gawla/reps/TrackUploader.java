@@ -165,6 +165,26 @@ public class TrackUploader {
         }
     }
 
+    /** أقرب العملاء حوالين المندوب (لإشعار الوصول) — GET /api/arrivals */
+    public static JSONObject nearby(Context ctx, double lat, double lng) {
+        try {
+            String token = prefs(ctx).getString(KEY_TOKEN, "");
+            if (token == null || token.isEmpty()) return null;
+            HttpURLConnection c = openGet(base(ctx) + "/api/arrivals?lat=" + lat + "&lng=" + lng, token);
+            int code = c.getResponseCode();
+            String text = readAll(code >= 400 ? c.getErrorStream() : c.getInputStream());
+            c.disconnect();
+            if (code == 401) {
+                if (refreshToken(ctx, token)) return nearby(ctx, lat, lng);
+                return null;
+            }
+            if (code != 200) return null;
+            return new JSONObject(text);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** حالة الشيفت من السيرفر: true/false، أو null لو مش قادر يوصل */
     public static Boolean shiftActive(Context ctx) {
         try {

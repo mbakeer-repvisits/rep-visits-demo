@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.provider.Settings;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -17,6 +18,9 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +38,10 @@ import java.util.concurrent.Executors;
 public class TrackService extends Service implements LocationListener {
 
     public static final String CHANNEL_ID = "gawla_track";
+    public static final String ARRIVAL_CHANNEL_ID = "gawla_arrival";
     public static final int NOTIF_ID = 4711;
+    private static final long NEAR_CHECK_MS = 45 * 1000L; // فحص القرب كل 45 ثانية بالكتير
+    private long lastNearCheck = 0;
 
     public static final String ACTION_START = "com.gawla.reps.TRACK_START";
     public static final String ACTION_STOP = "com.gawla.reps.TRACK_STOP";
@@ -125,6 +132,13 @@ public class TrackService extends Service implements LocationListener {
         ch.setShowBadge(false);
         ch.setSound(null, null);
         nm.createNotificationChannel(ch);
+
+        // إشعار الوصول لعميل: عالي الأولوية عشان يبان فورًا
+        NotificationChannel arr = new NotificationChannel(ARRIVAL_CHANNEL_ID, "وصلت لعميل", NotificationManager.IMPORTANCE_HIGH);
+        arr.setDescription("لما المندوب يدخل دايرة عميل مسجل وهو في الشيفت");
+        arr.setShowBadge(true);
+        arr.enableVibration(true);
+        nm.createNotificationChannel(arr);
     }
 
     /** «كل دقيقتين» مش «كل 2 دقيقة» */
@@ -239,11 +253,105 @@ public class TrackService extends Service implements LocationListener {
         String id = "tp_" + ts + "_" + Math.abs((loc.getLatitude() + "," + loc.getLongitude()).hashCode());
         TrackStore.enqueue(this, id, ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy());
         refreshNotification();
+        maybeAnnounceArrival(loc.getLatitude(), loc.getLongitude());
         if (executor != null) executor.execute(() -> {
             TrackUploader.flush(TrackService.this);
             refreshNotification();
         });
     }
+
+    /* --------------------- «أنت عند صيدلية X» --------------------- */
+
+    /** بيسأل السيرفر عن أقرب العملاء؛ لو المندوب دخل دايرة عميل مسجل بينبّهه */
+    private void maybeAnnounceArrival(final double lat, final double lng) {
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastNearCheck < NEAR_CHECK_MS) return;
+        lastNearCheck = nowMs;
+        if (executor == null || executor.isShutdown()) return;
+        executor.execute(() -> {
+            JSONObject r = TrackUploader.nearby(TrackService.this, lat, lng);
+            if (r == null) return;
+            // برة الشيفت مفيش إزعاج
+            if (!r.optBoolean("shift_active", false)) return;
+            int repeatHours = r.optInt("repeat_hours", 4);
+            boolean overlay = r.optBoolean("overlay", false);
+            JSONArray near = r.optJSONArray("near");
+            if (near == null || near.length() == 0) return;
+
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < near.length(); i++) {
+                JSONObject ph = near.optJSONObject(i);
+                if (ph == null) continue;
+                // عميل اتزار النهاردة: مفيش تنبيه تاني
+                if (ph.optBoolean("visited_today", false)) continue;
+                String pid = ph.optString("id", "");
+                if (pid.isEmpty()) continue;
+                long last = TrackUploader.prefs(TrackService.this).getLong("arr_" + pid, 0L);
+                if (last > 0 && now - last < repeatHours * 3600_000L) continue; // مرة كل 4 ساعات
+                TrackUploader.prefs(TrackService.this).edit().putLong("arr_" + pid, now).apply();
+                showArrival(ph, overlay, now);
+                break; // إشعار واحد بس في المرة
+            }
+        });
+    }
+
+    private void showArrival(JSONObject ph, boolean overlay, long now) {
+        final String pid = ph.optString("id", "");
+        final String name = ph.optString("name", "عميل");
+        final int dist = ph.optInt("distance_m", -1);
+        final String area = ph.optString("area", "");
+
+        Intent open = new Intent(this, ArrivalActivity.class);
+        open.putExtra(ArrivalActivity.EXTRA_ID, pid);
+        open.putExtra(ArrivalActivity.EXTRA_NAME, name);
+        open.putExtra(ArrivalActivity.EXTRA_DISTANCE, dist);
+        open.putExtra(ArrivalActivity.EXTRA_AREA, area);
+        open.putExtra(ArrivalActivity.EXTRA_AT, now);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+
+        // الخيار الاختياري: الشاشة فوق أي تطبيق (لو الإذن متاح والشركة فعّلته)
+        if (overlay && Settings.canDrawOverlays(this)) {
+            try {
+                startActivity(open);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+
+        PendingIntent pi = PendingIntent.getActivity(this, pid.hashCode() & 0xffff, open,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_UPDATE_CURRENT);
+
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, ARRIVAL_CHANNEL_ID)
+                : new Notification.Builder(this);
+        b.setContentTitle("أنت عند " + name)
+                .setContentText(dist >= 0 ? "على بعد " + dist + " متر · اضغط لتبدأ الزيارة" : "اضغط لتبدأ الزيارة")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pi)
+                .setPriority(Notification.PRIORITY_HIGH)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .addAction(0, "ابدأ الزيارة", pi);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            b.setCategory(Notification.CATEGORY_RECOMMENDATION);
+        }
+        // لو النظام بيسمح، الشاشة تفتح لوحدها زي المكالمة (مش إجباري)
+        try {
+            if (Build.VERSION.SDK_INT < 34 || ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).canUseFullScreenIntent()) {
+                b.setFullScreenIntent(pi, true);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(ARRIVAL_NOTIF_BASE + (Math.abs(pid.hashCode()) % 1000), b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static final int ARRIVAL_NOTIF_BASE = 5200;
 
     @Override
     public void onProviderEnabled(String provider) {

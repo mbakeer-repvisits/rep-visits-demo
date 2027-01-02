@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback pendingGeo;
     private String pendingGeoOrigin;
     private boolean askedBackground = false;
+    private String arrivalId = null; // عميل وصله إشعار «أنت عند» — بيفتح تأكيد الزيارة
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -100,6 +101,8 @@ public class MainActivity extends Activity {
                 if (errorView.getVisibility() == View.VISIBLE) return; // سيب شاشة الخطأ زي ما هي
                 pageReady = true;
                 showContent();
+                // الصفحة قرأت ?arrival= — منسيبها في الـURL تاني
+                arrivalId = null;
             }
 
             @Override
@@ -183,12 +186,35 @@ public class MainActivity extends Activity {
         // جسر بسيط: الصفحة تقدر تفتح إعدادات إذن الموقع من زرار «اسمح بالموقع»
         web.addJavascriptInterface(new AppBridge(), "AndroidApp");
 
+        handleArrivalIntent(getIntent());
         loadApp();
         askStartupPermissions();
     }
 
     private String startUrl() {
-        return "https://" + HOSTS[hostIndex] + "/?source=apk";
+        String url = "https://" + HOSTS[hostIndex] + "/?source=apk";
+        if (arrivalId != null && !arrivalId.isEmpty()) {
+            url += "&arrival=" + Uri.encode(arrivalId);
+        }
+        return url;
+    }
+
+    /** جاي من إشعار/شاشة الوصول: بنفتح التطبيق على تأكيد زيارة نفس العميل */
+    private boolean handleArrivalIntent(Intent intent) {
+        if (intent == null) return false;
+        String id = intent.getStringExtra("arrival");
+        if (id == null || id.isEmpty()) return false;
+        arrivalId = id;
+        return true;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (handleArrivalIntent(intent)) {
+            loadHost();
+        }
     }
 
     private void loadApp() {
@@ -439,6 +465,29 @@ public class MainActivity extends Activity {
                 if (hasBackgroundLocation()) return;
                 askedBackground = true;
                 promptBackgroundLocation();
+            });
+        }
+
+        /** هل إذن «العرض فوق التطبيقات» متاح؟ (خيار شاشة الوصول فوق أي تطبيق) */
+        @JavascriptInterface
+        public boolean hasOverlay() {
+            if (Build.VERSION.SDK_INT < 23) return false;
+            try {
+                return Settings.canDrawOverlays(MainActivity.this);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void requestOverlayPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 23) return;
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception ignored) { }
             });
         }
 

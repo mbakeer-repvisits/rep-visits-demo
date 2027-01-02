@@ -4,6 +4,7 @@ const DEMO_POS = { lat: 30.79, lng: 31.001 }; // وسط طنطا - موقع اح
 
 const state = {
   token: localStorage.getItem('rv_token') || null,
+  settings: null, // إعدادات الشركة (منها دايرة العميل geofence_m)
   user: null,
   pos: null,
   accuracy: null,
@@ -254,6 +255,11 @@ async function enterApp() {
   if (state.shift && state.shift.active && state.watchId == null) startTracking();
 }
 
+/** دايرة العميل بالمتر — بتيجي من إعدادات الشركة (افتراضي 50) */
+function geofenceM() {
+  return (state.settings && state.settings.geofence_m) || 50;
+}
+
 /* ------------------------------ الخريطة ------------------------------ */
 const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
@@ -397,7 +403,7 @@ function renderPharmacies() {
     .slice(0, 12);
   const list = $('#ph-list');
   const items = usable.map((p) => {
-    const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= 100;
+    const near = p.status === 'approved' && p.distance_m != null && p.distance_m <= geofenceM();
     const clsBadge = `<span style="display:inline-block;font-size:10px;font-weight:800;background:#eef6f3;color:#1f6f5c;border:1px solid #cfe6df;border-radius:7px;padding:1px 6px;margin-inline-start:5px">${escapeHtml(p.class || 'C')}</span>`;
     const overdueBadge = ''; // مكرر مع «س/ص زيارة الشهر»
     return `<li data-id="${p.id}">
@@ -620,7 +626,7 @@ async function openVisitModal(preselectId) {
   };
   const fresh = fillList();
   const chosen = preselectId ? fresh.find((p) => p.id === preselectId) : null;
-  const nearest = chosen || fresh.find((p) => p.distance_m != null && p.distance_m <= 100) || fresh[0];
+  const nearest = chosen || fresh.find((p) => p.distance_m != null && p.distance_m <= geofenceM()) || fresh[0];
   $('#visit-pharmacy-name').value = nearest ? nearest.name : '';
   $('#visit-pharmacy').value = nearest ? nearest.id : '';
   $('#visit-ph-warn').classList.add('hidden');
@@ -770,7 +776,7 @@ function openLocModal(data) {
   locCtx = data;
   const d = data.distance_m == null ? '' : data.distance_m + ' متر';
   $('#loc-warn').textContent = (data.pharmacy ? data.pharmacy.name + ' — ' : '') +
-    'المسافة بينك وبين العميل ' + d + '، والنطاق المسموح ' + (data.geofence_m || 100) + ' متر.';
+    'المسافة بينك وبين العميل ' + d + '، والنطاق المسموح ' + (data.geofence_m || geofenceM()) + ' متر.';
   $('#loc-note').value = '';
   $('#loc-modal').classList.remove('hidden');
 }

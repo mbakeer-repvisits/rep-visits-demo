@@ -288,6 +288,7 @@ const track = {
   lastShiftFlag: null,
   timer: null,
   warned: false,
+  overlayWanted: false,
   pollTimer: null,
 };
 
@@ -471,8 +472,90 @@ async function initTrackSettings() {
   try {
     const r = await api('/api/settings');
     track.intervalMin = (r.track && r.track.interval_min) || r.settings.track_interval_min || 2;
+    state.settings = r.settings || null; // منها دايرة العميل (geofence_m)
   } catch (e) { /* تجاهل */ }
+  maybeOverlayBanner();
   paintTrackNote();
+}
+
+/* ---------- تنبيه إذن «العرض فوق التطبيقات» + بادج على جرس الإشعارات ---------- */
+const OVERLAY_DISMISSED_KEY = 'rv_overlay_dismissed';
+
+function overlayDismissed() {
+  try { return localStorage.getItem(OVERLAY_DISMISSED_KEY) === '1'; } catch (e) { return false; }
+}
+
+function overlayGranted() {
+  if (!track.native) return true;
+  try { return !!window.AndroidApp.hasOverlay(); } catch (e) { return false; }
+}
+
+/** نقطة حمرا على جرس الإشعارات طول ما التنبيه شغال */
+function overlayBadge(show) {
+  const bell = document.getElementById('rh-bell');
+  if (!bell) return;
+  let dot = document.getElementById('rh-overlay-dot');
+  if (!show) { if (dot) dot.remove(); return; }
+  if (!dot) {
+    bell.style.position = 'relative';
+    dot = document.createElement('span');
+    dot.id = 'rh-overlay-dot';
+    dot.style.cssText = 'position:absolute;top:1px;left:1px;width:9px;height:9px;border-radius:50%;'
+      + 'background:#d92d20;box-shadow:0 0 0 2px rgba(255,255,255,.95)';
+    bell.appendChild(dot);
+  }
+}
+
+function hideOverlayBanner() {
+  const el = document.getElementById('overlay-banner');
+  if (el) el.remove();
+}
+
+/** التنبيه بيفضل ظاهر لحد ما الإذن يتفعّل أو المندوب يلغي (وساعتها ميتكررش) */
+function maybeOverlayBanner() {
+  if (!track.native) { hideOverlayBanner(); overlayBadge(false); return; }
+  if (overlayGranted() || overlayDismissed()) { hideOverlayBanner(); overlayBadge(false); return; }
+  overlayBadge(true);
+  if (document.getElementById('overlay-banner')) return;
+  const el = document.createElement('div');
+  el.id = 'overlay-banner';
+  el.className = 'geo-banner';
+  el.style.margin = '8px 0';
+  el.style.alignItems = 'center';
+  el.innerHTML = '<span style="flex:1">فعّل إذن «العرض فوق التطبيقات» عشان شاشة «وصلت للعميل» تظهرلك فوق أي تطبيق وانت شغال.</span>'
+    + '<button type="button" id="overlay-allow">اسمح</button>'
+    + '<button type="button" id="overlay-cancel" style="background:transparent;border:0;color:#5E7376;font-weight:700">إلغاء</button>';
+  const host = document.querySelector('.rh-content') || document.body;
+  host.insertBefore(el, host.firstChild);
+  const allow = el.querySelector('#overlay-allow');
+  const cancel = el.querySelector('#overlay-cancel');
+  if (allow) allow.addEventListener('click', () => {
+    try { window.AndroidApp.requestOverlayPermission(); } catch (e) { /* تجاهل */ }
+  });
+  if (cancel) cancel.addEventListener('click', () => {
+    try { localStorage.setItem(OVERLAY_DISMISSED_KEY, '1'); } catch (e) { /* تجاهل */ }
+    hideOverlayBanner();
+    overlayBadge(false);
+  });
+}
+
+// أول ما المندوب يرجع للتطبيق: نشيك لو الإذن اتفعّل، ونشيل التنبيه والبادج لوحدهما
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) maybeOverlayBanner();
+});
+window.addEventListener('focus', () => maybeOverlayBanner());
+
+/** جاي من إشعار «أنت عند صيدلية X»؟ نفتح تأكيد الزيارة لنفس العميل */
+async function openArrivalVisit() {
+  let id = null;
+  try { id = new URLSearchParams(location.search).get('arrival'); } catch (e) { id = null; }
+  if (!id) return;
+  try {
+    if (!state.pharmacies || !state.pharmacies.length) await loadPharmacies();
+    if (typeof openVisitModal === 'function') await openVisitModal(id);
+    const clean = location.pathname + location.hash;
+    try { history.replaceState(null, '', clean); } catch (e) { /* تجاهل */ }
+  } catch (e) { /* لو فشل يفضل الشغل العادي */ }
 }
 
 /* تشغيل عند الدخول */
@@ -483,6 +566,7 @@ enterApp = async function () {
   track.status = nativeStatus();
   syncNative();
   refreshTrackCount();
+  openArrivalVisit();
   if (track.pollTimer) clearInterval(track.pollTimer);
   track.pollTimer = setInterval(() => {
     if (state.shift && state.shift.active) refreshTrackCount();

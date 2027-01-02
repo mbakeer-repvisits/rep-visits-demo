@@ -54,7 +54,7 @@ function brandManifest(b) {
 const DATA_DIR = path.join(ROOT, 'data');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const GEOFENCE_M = 100; // نصف قطر الدايرة بالمتر
+const GEOFENCE_M = 50; // دايرة العميل الافتراضية بالمتر (بتتغير من إعدادات الشركة)
 
 // التجربة المجانية: كل حساب جديد بياخد TRIAL_DAYS يوم من تاريخ إنشاء الحساب، وبعدها السيرفر بيقفل
 const TRIAL_DAYS = 14;
@@ -62,6 +62,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_SETTINGS = {
   company: 'شركة النيل للأدوية', track_interval_min: 2, stale_days: 7, shift_auto_close_hour: 23,
+  geofence_m: 50, // دايرة العميل بالمتر (افتراضي 50)
+  arrival_repeat_hours: 4, // أقل مدة بين إشعار وصول وإشعار تاني لنفس العميل
+  arrival_overlay: false, // عرض شاشة الوصول فوق التطبيقات (محتاج إذن ومقفول افتراضيًا)
   class_targets: { A: 4, B: 2, C: 1 }, // زيارات العميل في الشهر لكل تصنيف
   trial_days: TRIAL_DAYS, trial_contact: '+201206664280', // رقم التجديد اللي بيظهر في شاشة القفل
 };
@@ -939,7 +942,7 @@ function evaluateGeofence(repId, pos, allowCreate = true) {
     const d = distanceM(pos, p);
     if (d < best) { best = d; nearest = p; }
   }
-  if (!nearest || best > GEOFENCE_M) return { nearest, distance_m: best === Infinity ? null : best, suggestion: null };
+  if (!nearest || best > geofenceM()) return { nearest, distance_m: best === Infinity ? null : best, suggestion: null };
   if (!allowCreate) return { nearest, distance_m: best, suggestion: null };
 
   const open = db.suggestions.find(
@@ -1122,6 +1125,12 @@ const TRACK_KEEP_DAYS = 120; // بعد كده النقط القديمة بتتش
 function settings() {
   db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
   return db.settings;
+}
+
+/** دايرة العميل بالمتر — قابلة للضبط من إعدادات الشركة (30 لـ1000) */
+function geofenceM() {
+  const v = Number(settings().geofence_m);
+  return isFinite(v) && v >= 20 && v <= 1000 ? Math.round(v) : GEOFENCE_M;
 }
 
 function trackFile(date) {
@@ -2447,7 +2456,7 @@ const server = http.createServer(async (req, res) => {
           days_since: cs.days_since,
         };
       });
-      return send(res, 200, { pharmacies: list, geofence_m: GEOFENCE_M });
+      return send(res, 200, { pharmacies: list, geofence_m: geofenceM() });
     }
 
     if (p === '/api/pharmacies' && req.method === 'POST') {
@@ -2514,7 +2523,7 @@ const server = http.createServer(async (req, res) => {
       if (!ph && b.lat && b.lng) {
         // لو مفيش صيدلية مختارة، خد أقرب صيدلية معتمدة جوه 100 متر
         const ev = evaluateGeofence(me.id, { lat, lng }, false);
-        if (ev.nearest && ev.distance_m <= GEOFENCE_M) ph = ev.nearest;
+        if (ev.nearest && ev.distance_m <= geofenceM()) ph = ev.nearest;
       }
       // شرط التكويد: مينفعش تسجيل زيارة لصيدلية مش متكوّدة (بالمندوب نفسه أو من الشركة)
       if (ph && !isCodedFor(ph.id, me.id)) {
@@ -2527,12 +2536,12 @@ const server = http.createServer(async (req, res) => {
       // شرط الموقع: الزيارة متتسجلش من بره نطاق العميل
       if (ph) {
         const dist = distanceM({ lat, lng }, ph);
-        if (dist > GEOFENCE_M) {
+        if (dist > geofenceM()) {
           return send(res, 409, {
-            error: 'انت بعيد عن العميل ' + dist + ' متر — مينفعش تسجل زيارة من بره النطاق (' + GEOFENCE_M + ' متر)',
+            error: 'انت بعيد عن العميل ' + dist + ' متر — مينفعش تسجل زيارة من بره النطاق (' + geofenceM() + ' متر)',
             code: 'out_of_range',
             distance_m: dist,
-            geofence_m: GEOFENCE_M,
+            geofence_m: geofenceM(),
             pharmacy: { id: ph.id, name: ph.name, lat: ph.lat, lng: ph.lng },
           });
         }
@@ -2728,7 +2737,52 @@ const server = http.createServer(async (req, res) => {
         shift: s,
         nearest: ev.nearest ? { id: ev.nearest.id, name: ev.nearest.name, distance_m: ev.distance_m } : null,
         suggestion: ev.suggestion,
-        geofence_m: GEOFENCE_M,
+        geofence_m: geofenceM(),
+      });
+    }
+
+    /* --------------------- وصول المندوب لعميل (للإشعار) --------------------- */
+    // الخدمة في الـAPK بتنده ده مع قراءات الموقع، وبتقرر لوحدها لو هتنبّه
+    // المندوب. قراءة بس: مابيعملش مرشح ولا زيارة.
+    if (p === '/api/arrivals' && req.method === 'GET') {
+      const lat = parseFloat(q.get('lat'));
+      const lng = parseFloat(q.get('lng'));
+      if (!isFinite(lat) || !isFinite(lng)) return send(res, 400, { error: 'إحداثيات غير صالحة' });
+      const radius = geofenceM();
+      const today = dateKey();
+      const sh = shiftOf(me.id);
+      const near = db.pharmacies
+        .filter((ph) => ph.status === 'approved' && ph.lat != null && ph.lng != null)
+        .map((ph) => {
+          const visitsToday = db.visits.filter(
+            (v) => v.rep_id === me.id && v.pharmacy_id === ph.id && dateKey(new Date(v.created_at)) === today
+          );
+          const lastVisit = db.visits
+            .filter((v) => v.rep_id === me.id && v.pharmacy_id === ph.id)
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+          return {
+            id: ph.id,
+            name: ph.name,
+            area: ph.area || '',
+            lat: ph.lat,
+            lng: ph.lng,
+            distance_m: distanceM({ lat, lng }, ph),
+            coded: isCodedFor(ph.id, me.id),
+            visited_today: visitsToday.length > 0,
+            visits_today: visitsToday.length,
+            last_visit_at: lastVisit ? lastVisit.created_at : null,
+          };
+        })
+        .filter((ph) => ph.distance_m <= radius)
+        .sort((a, b) => a.distance_m - b.distance_m)
+        .slice(0, 3);
+      return send(res, 200, {
+        geofence_m: radius,
+        shift_active: !!sh.active,
+        repeat_hours: Number(settings().arrival_repeat_hours) || 4,
+        overlay: settings().arrival_overlay === true,
+        server_time: now(),
+        near,
       });
     }
 
@@ -2974,7 +3028,7 @@ const server = http.createServer(async (req, res) => {
           .map(publicVisit),
         pending: db.pharmacies.filter((x) => x.status === 'pending'),
         pharmacies: db.pharmacies,
-        geofence_m: GEOFENCE_M,
+        geofence_m: geofenceM(),
       });
     }
 
@@ -4028,6 +4082,9 @@ const server = http.createServer(async (req, res) => {
       if (b.track_interval_min != null) s2.track_interval_min = Math.max(1, Math.min(60, Math.round(Number(b.track_interval_min) || 2)));
       if (b.stale_days != null) s2.stale_days = Math.max(1, Math.min(90, Math.round(Number(b.stale_days) || 7)));
       if (b.shift_auto_close_hour != null) s2.shift_auto_close_hour = Math.max(0, Math.min(23, Math.round(Number(b.shift_auto_close_hour) || 0)));
+      if (b.geofence_m != null) s2.geofence_m = Math.max(20, Math.min(1000, Math.round(Number(b.geofence_m) || 50)));
+      if (b.arrival_repeat_hours != null) s2.arrival_repeat_hours = Math.max(1, Math.min(24, Math.round(Number(b.arrival_repeat_hours) || 4)));
+      if (b.arrival_overlay != null) s2.arrival_overlay = !!b.arrival_overlay;
       if (b.company) s2.company = String(b.company).slice(0, 80);
       db.settings = s2;
       saveDb();
